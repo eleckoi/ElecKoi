@@ -85,7 +85,7 @@ it('commits one call containing outer strings and ends the turn without another 
   expect(requests).toBe(1)
   expect(outcome).toEqual({ kind: 'completed' })
   expect(replySchemas[0].parameters.properties).toEqual({ 合成角色甲: { type: 'string' } })
-  expect(replySchemas[0].description).toContain('当前可发言的角色名单：["合成角色甲"]。')
+  expect(replySchemas[0].description).toContain('Eligible speakers for this turn: ["合成角色甲"].')
   expect(frames.some(frame => frame.chunk?.type === 'tool-call-delta')).toBe(true)
   const results = events.filter(event => event.type === 'tool/result')
   expect(results).toHaveLength(1)
@@ -99,16 +99,19 @@ it('commits one call containing outer strings and ends the turn without another 
 })
 
 it('uses the submitted field order and exact string contents in preview and history', async () => {
-  const first = '他说 "好"。\n\nconst path = "C:\\\\test";'
-  const second = '<div class="speech">我来按回放。</div>'
+  const first = '```js\nconst path = "fixture\\\\test";\n```'
+  const second = '<panel-data>{"status":"准备好了"}</panel-data>\n\n<div class="speech">我来按回放。</div>'
   const { replySchemas, events, advertisedTools, requests, messages, catalogPreview } = await runTurn([
     { fields: { ScenePartner: first, 合成角色甲: second } }
   ], true, () => [...cast, { name: '未出场角色', id: 'absent' }])
   expect(requests).toBe(1)
   expect(advertisedTools[0].filter(name => name === ROLEPLAY_REPLY_TOOL)).toEqual([ROLEPLAY_REPLY_TOOL])
-  expect(replySchemas[0].description).toMatch(/^提交角色扮演正文。/)
-  expect(replySchemas[0].description).not.toContain('玩家看不到')
-  expect(replySchemas[0].description).toContain('当前可发言的角色名单：["合成角色甲","ScenePartner","未出场角色"]。')
+  expect(replySchemas[0].description).toMatch(/^Submit the complete roleplay reply\./)
+  expect(replySchemas[0].description).toContain('Eligible speakers for this turn: ["合成角色甲","ScenePartner","未出场角色"].')
+  expect(replySchemas[0].description).toContain('The reply body can be in any format.')
+  expect(replySchemas[0].description).toContain('Follow the setting library and the user’s instructions.')
+  expect(replySchemas[0].description).toContain('Include any required status bars, panels, or other custom sections in the reply fields.')
+  expect(replySchemas[0].description).toContain('Preserve the required formatting, markers, and placement.')
   expect(Object.keys(replySchemas[0].parameters.properties)).toEqual(['合成角色甲', 'ScenePartner', '未出场角色'])
   const replies = roleplayReplyMessages(events)
   const text = 'ScenePartner：' + first + '\n\n合成角色甲：' + second
@@ -128,7 +131,7 @@ it.each(['合成角色123', '合成角色"小队长"', '合成角色"小队长""
       return current
     })
   expect(replySchemas[0].parameters.properties).toEqual({ [name]: { type: 'string' } })
-  expect(replySchemas[0].description).toContain(`当前可发言的角色名单：${JSON.stringify([name])}。`)
+  expect(replySchemas[0].description).toContain(`Eligible speakers for this turn: ${JSON.stringify([name])}.`)
   expect(roleplayReplyMessages(events)).toMatchObject([{ content: name + '：角色发言。',
     blocks: [{ speakerId: 'new', speakerName: name, text: '角色发言。' }] }])
 })

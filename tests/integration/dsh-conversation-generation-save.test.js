@@ -152,9 +152,9 @@ describe('official Session and product save boundary', { timeout: 30_000 }, () =
     expect(requests).toHaveLength(1);
     const tool = requests[0].tools.find(tool => tool.name === 'eleckoi_roleplay_reply')
     expect(Object.keys(tool.parameters.properties)).toEqual(members.map(member => member.name))
-    expect(tool.description).toContain('当前可发言的角色名单：["合成角色甲","合成角色乙"]。')
-    expect(tool.description).toContain('开头不要加「角色名：」或历史中的发言者标签')
-    expect(tool.description).not.toContain('玩家看不到')
+    expect(tool.description).toContain('Eligible speakers for this turn: ["合成角色甲","合成角色乙"].')
+    expect(tool.description).toContain('The reply body can be in any format.')
+    expect(tool.description).toContain('Do not prepend a redundant "Character Name:" prefix or speaker labels from the chat history.')
     const systemText = request => request.messages.filter(message => message.role === 'system')
       .flatMap(message => message.content.map(block => block.text)).join('\n')
     expect(systemText(requests[0])).not.toMatch(/合成角色甲|合成角色乙/)
@@ -187,7 +187,7 @@ describe('official Session and product save boundary', { timeout: 30_000 }, () =
     }))
     const nextTool = requests[1].tools.find(tool => tool.name === 'eleckoi_roleplay_reply');
     expect(Object.keys(nextTool.parameters.properties)).toEqual([...members, newMember].map(member => member.name));
-    expect(nextTool.description).toContain('当前可发言的角色名单：["合成角色甲","合成角色乙","新角色"]。')
+    expect(nextTool.description).toContain('Eligible speakers for this turn: ["合成角色甲","合成角色乙","新角色"].')
     expect(systemText(requests[1])).not.toMatch(/合成角色甲|合成角色乙|新角色/);
     expect(roleplayReplyMessages(readDshSessionLog(join(f.root, 'sessions'), f.conversationId).events).at(-1)?.blocks)
       .toMatchObject([{ kind: 'speech', text: nextBlocks[0].text, speakerName: newMember.name, speakerId: newMember.id }]);

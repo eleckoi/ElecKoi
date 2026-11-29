@@ -171,11 +171,12 @@ function defineRoleplayReply(agent, fields, allowFrames, readOutput) {
   return defineTool({
     name: ROLEPLAY_REPLY_TOOL,
     description: [
-      '提交角色扮演正文。',
-      `当前可发言的角色名单：${JSON.stringify(speakerNames)}。`,
-      '只填写本轮发言角色对应的参数字段。多人发言时，按发言顺序填写。',
-      '字段值直接从台词、动作或叙述开始，开头不要加「角色名：」或历史中的发言者标签。'
-    ].join(''),
+      'Submit the complete roleplay reply.',
+      `Eligible speakers for this turn: ${JSON.stringify(speakerNames)}.`,
+      'Fill only the fields for speakers in this reply, in speaking order.',
+      'The reply body can be in any format. Follow the setting library and the user’s instructions. Include any required status bars, panels, or other custom sections in the reply fields. Preserve the required formatting, markers, and placement.',
+      'Do not prepend a redundant "Character Name:" prefix or speaker labels from the chat history.'
+    ].join(' '),
     parameters: {
       ...Object.fromEntries(Object.entries(fields).map(([field, { speakerName }]) => [
         field, { type: 'string', ...(field !== speakerName ? { description: speakerName + '的正文' } : {}) }
