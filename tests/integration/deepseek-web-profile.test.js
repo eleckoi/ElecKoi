@@ -70,6 +70,7 @@ it.each(['desktop', 'android'])('%s sends preset custom positions while regenera
   const defaultPrompt = readFileSync(bundledHiddenToolTimeline, 'utf8').replaceAll('\r\n', '\n').trimEnd()
   expect(defaultPrompt).toMatch(/^<roleplay_output_protocol>\nreply_phase:\n  output: "[^\n]*eleckoi_roleplay_reply/)
   expect(defaultPrompt).toMatch(/output: "[^\n]*严禁绕过该工具直接输出任何有关角色的回复内容。/)
+  expect(defaultPrompt).toContain('先在推理中判断下一步要不要调用 eleckoi_roleplay_reply')
   expect(defaultPrompt.indexOf('eleckoi_roleplay_reply')).toBeLessThan(defaultPrompt.indexOf('eleckoi_glob_setting_files'))
   expect(preset.entries.find(entry => entry.kind === 'hidden_tool_timeline')?.content).toBe(defaultPrompt)
   let activePrompt = defaultPrompt
@@ -386,7 +387,7 @@ it.each(['desktop', 'android'])('%s keeps authored removals out of actual model 
   cleanups.push(() => rm(root, { recursive: true, force: true, maxRetries: 3 }))
   let f = await start(platform, root), ctx = f.ctx, step = 0
   const checkToolDescription = tool => expect(tool?.description).toMatch(
-    /^eleckoi_roleplay_reply 可用时，务必按 <roleplay_output_protocol> 判断本轮是否需要调用该工具，严禁绕过该工具直接输出任何有关角色的回复内容。/)
+    /^接下来必须思考下一步要不要调用 eleckoi_roleplay_reply 工具，务必按 <roleplay_output_protocol> 判断本轮是否需要调用该工具，严禁绕过该工具直接输出任何有关角色的回复内容。/)
   class Adapter extends LlmAdapter {
     async resolveModel(provider, id) { return { provider, id, name: id, context: { contextWindow: 1000000 }, defaultMaxTokens: 8192 } }
     async listModels(provider) { return [await this.resolveModel(provider, 'synthetic-removal-model')] }
@@ -399,12 +400,17 @@ it.each(['desktop', 'android'])('%s keeps authored removals out of actual model 
       const current = step++
       if (current > 0 && current <= calls.length) {
         const userIndex = options.messages.findLastIndex(message => message.source.kind === 'user')
-        expect(options.messages[userIndex + 1].content[0].text).toMatch(/^<roleplay_output_protocol>/)
+        const protocol = options.messages[userIndex + 1].content[0].text
+        expect(protocol).toMatch(/^<roleplay_output_protocol>/)
+        expect(protocol).toContain('必须重新判断下一步要不要调用 eleckoi_roleplay_reply')
+        expect(protocol).toContain('没有设定、没有变量，所以直接扮演')
         const system = options.messages.filter(message => message.role === 'system')
           .flatMap(message => message.content.map(block => block.text)).join('\n')
-        expect(system).toContain('每轮先查看 <roleplay_output_protocol>')
-        expect(system).toContain('禁止示例：本轮没调用 subagent，只查询了设定库和变量')
-        expect(system).toContain('即使查询结果为空，也必须调用 eleckoi_roleplay_reply')
+        expect(system).toContain('Start each turn by checking <roleplay_output_protocol>')
+        expect(system).toContain('decide in your reasoning whether your next step should be to call eleckoi_roleplay_reply')
+        expect(system).toContain('you must revisit that decision before proceeding')
+        expect(system).toContain(`Prohibited reasoning: "No settings, no variables, so I'll just roleplay directly."`)
+        expect(system).toContain('you must call eleckoi_roleplay_reply to submit the roleplay reply even if the lookups returned nothing')
         const results = options.messages.filter(item => item.role === 'tool')
         const result = results.find(item => item.toolCallId === `synthetic-removal-${current - 1}-${calls[current - 1].length - 1}`)
         const value = JSON.parse(result.content.map(block => block.text).join(''))

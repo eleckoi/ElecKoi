@@ -14,7 +14,7 @@ export const roleplayReplyEnabled = snapshot => !snapshot?.disabledToolGroupIds?
 export function withRoleplayReplyProtocolReminder(definition) {
   return {
     ...definition,
-    description: `${ROLEPLAY_REPLY_TOOL} 可用时，务必按 <roleplay_output_protocol> 判断本轮是否需要调用该工具，严禁绕过该工具直接输出任何有关角色的回复内容。\n\n${definition.description}`
+    description: `接下来必须思考下一步要不要调用 ${ROLEPLAY_REPLY_TOOL} 工具，务必按 <roleplay_output_protocol> 判断本轮是否需要调用该工具，严禁绕过该工具直接输出任何有关角色的回复内容。\n\n${definition.description}`
   }
 }
 

@@ -13,9 +13,9 @@ export const name = 'eleckoi-conversation-context'
 export const projectionPlugin = 'eleckoi-request-projection'
 
 const roleplayReplyInstructions = [
-  `每轮先查看 <roleplay_output_protocol> 并判断谁来提交扮演正文。严禁绕过 ${ROLEPLAY_REPLY_TOOL} 直接输出任何有关角色的回复内容。`,
-  `禁止示例：本轮没调用 subagent，只查询了设定库和变量，随后直接用普通助手消息输出角色台词、动作或叙述。即使查询结果为空，也必须调用 ${ROLEPLAY_REPLY_TOOL} 提交扮演正文。`,
-  '只有 subagent 已提交扮演正文且正文已显示在对话中，才无需重复提交。'
+  `Start each turn by checking <roleplay_output_protocol>. Before planning any character dialogue, actions, or narration, decide in your reasoning whether your next step should be to call ${ROLEPLAY_REPLY_TOOL}. After receiving setting library or variable lookup results, you must revisit that decision before proceeding.`,
+  `Prohibited reasoning: "No settings, no variables, so I'll just roleplay directly." If you did not call subagent this turn, you must call ${ROLEPLAY_REPLY_TOOL} to submit the roleplay reply even if the lookups returned nothing. Never put any character reply content directly in a regular assistant message.`,
+  'You may skip the call only if a subagent has already submitted the roleplay reply and that reply is visible in the chat.'
 ].join('\n')
 
 /** Install product-owned prompt contributions for every root turn. */

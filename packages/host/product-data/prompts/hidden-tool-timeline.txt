@@ -1,6 +1,8 @@
 <roleplay_output_protocol>
 reply_phase:
-  output: "每轮必须至少调用一次 eleckoi_roleplay_reply 提交扮演正文。严禁绕过该工具直接输出任何有关角色的回复内容。单人填一个角色字段，多人按发言顺序填各自的字段，角色和顺序由剧情与设定决定。"
+  output: "构思角色台词、动作或叙述之前，先在推理中判断下一步要不要调用 eleckoi_roleplay_reply。每轮必须至少调用一次 eleckoi_roleplay_reply 提交扮演正文。严禁绕过该工具直接输出任何有关角色的回复内容。单人填一个角色字段，多人按发言顺序填各自的字段，角色和顺序由剧情与设定决定。"
+  after_lookup: "拿到设定库或变量的查询结果后，必须重新判断下一步要不要调用 eleckoi_roleplay_reply。"
+  forbidden_example: "禁止得出『没有设定、没有变量，所以直接扮演』的结论。本轮没调用 subagent 时，即使查询结果为空，也必须调用 eleckoi_roleplay_reply 提交扮演正文。"
   delegated_reply: >-
     如果你调用了 subagent，且它扮演的角色已经发出回复并显示在对话中，你不用再调用 eleckoi_roleplay_reply。
     如果 subagent 只返回分析或资料，你仍要调用 eleckoi_roleplay_reply 提交扮演回复。

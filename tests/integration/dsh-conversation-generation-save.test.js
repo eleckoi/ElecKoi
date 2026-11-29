@@ -251,7 +251,7 @@ describe('official Session and product save boundary', { timeout: 30_000 }, () =
     const system = preview.messages.find(message => message.role === 'system').content.map(block => block.text).join('')
     expect(system.split('\n\n')).toEqual([
       'Synthetic current {{literal}} instructions',
-      expect.stringContaining('每轮先查看 <roleplay_output_protocol>'),
+      expect.stringContaining('Start each turn by checking <roleplay_output_protocol>'),
       'You are an AI agent powered by DeepSeek Harness.'
     ])
     expect(JSON.stringify(preview.messages)).not.toContain('Synthetic old instructions')
