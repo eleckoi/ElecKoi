@@ -1510,7 +1510,7 @@ describe('DSH ElecKoi conversation client model', () => {
       }
       const projected = officialChatFixture().replace(fallback.map(({ event }) => event.type === 'assistant/message'
         ? { ...event, surfaceOp: 'append' } : event))
-      nodes = new Map(projected.order.map(key => [key, projected.nodes.get(key)]))
+      nodes = new Map(projected.order.map((key: string) => [key, projected.nodes.get(key)]))
       turns = new Map([[5, projected.timeline.turns.get(5)]])
       for (const listener of targetListeners) listener()
       await vi.waitFor(() => expect(changes.find(change => change.name === 'agent.run.finished' && change.payload.turn === 5)?.payload)

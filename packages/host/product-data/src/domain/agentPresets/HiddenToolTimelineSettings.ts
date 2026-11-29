@@ -56,13 +56,14 @@ export class HiddenToolTimelineSettingsFile {
   transaction<T>(operation: (db: ElecKoiDatabase) => T, snapshot?: HiddenToolTimelineSettingsRecords): T {
     if (this.pending) return this.store.withWriteTx(operation)
     const before = snapshot ?? this.load()
-    this.pending = structuredClone(before)
+    const pending = structuredClone(before)
+    this.pending = pending
     let installed = false
     try {
       return this.store.withWriteTx(db => {
         const result = operation(db)
-        if (JSON.stringify(this.pending) !== JSON.stringify(before)) {
-          writeHiddenTimelineSettings(this.path, this.pending)
+        if (JSON.stringify(pending) !== JSON.stringify(before)) {
+          writeHiddenTimelineSettings(this.path, pending)
           installed = true
         }
         return result

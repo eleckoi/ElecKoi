@@ -30,7 +30,7 @@ function fixture() {
   const remote = { workspace: vi.fn(async () => ({ ok: true, value: value(0) })),
     changes: vi.fn((_owner: any, signal: AbortSignal) => { const feed = new Feed(signal); feeds.push(feed); return feed }),
   }
-  const connection = { generation: { getSnapshot: () => ({ id: 1, host: {} }), subscribe: () => () => {} } }
+  const connection = { generation: { getSnapshot: () => ({ id: 1, host: { home: 'synthetic-home' } }), subscribe: () => () => {} } }
   const client = new NativeFrontendClient({
     eleckoiAuthorFrontends: remote as any,
     eleckoiCharacterAssets: {} as any,
