@@ -9,7 +9,20 @@
   <strong>English</strong>
 </p>
 
-ElecKoi is a free, open-source app powered by [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) for Agent roleplay and character-card creation on Windows PC and Android. You can chat with AI characters, explore stories, and create or edit your own character cards with AI help to develop their personalities and backgrounds.
+ElecKoi is a free, open-source app powered by [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) for Agent roleplay and character-card creation on Windows and Linux desktops, and on Android. You can chat with AI characters, explore stories, and create or edit your own character cards with AI help to develop their personalities and backgrounds.
+
+<p align="center">
+  <a href="https://github.com/eleckoi/ElecKoi/stargazers"><img src="https://img.shields.io/github/stars/eleckoi/ElecKoi?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=github&amp;label=Stars&amp;color=f9cc57" alt="Stars"></a>
+  <a href="https://github.com/eleckoi/ElecKoi/graphs/contributors"><img src="https://img.shields.io/github/contributors/eleckoi/ElecKoi?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=github&amp;label=Contributors&amp;color=218038" alt="Contributors"></a>
+  <a href="https://github.com/eleckoi/ElecKoi/releases"><img src="https://img.shields.io/github/downloads/eleckoi/ElecKoi/total?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=github&amp;label=Downloads&amp;color=197ec3" alt="Downloads"></a>
+  <br>
+  <a href="https://github.com/eleckoi/ElecKoi/releases/download/v0.3.11/ElecKoi-0.3.11-x64-setup.exe"><img src="https://img.shields.io/badge/Windows%20x64-v0.3.11-C24E11?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D" alt="Download Windows x64 installer"></a>
+  <a href="https://github.com/eleckoi/ElecKoi/releases/download/v0.3.11/eleckoi_0.3.11_amd64.deb"><img src="https://img.shields.io/badge/Linux%20.deb-v0.3.11-C24E11?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=linux" alt="Download Linux amd64 .deb package"></a>
+  <a href="https://github.com/eleckoi/ElecKoi/releases/download/v0.3.11/ElecKoi-0.3.11-android-arm64-standard.apk"><img src="https://img.shields.io/badge/Android%20Standard-v0.3.11-C24E11?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=android" alt="Download Android Standard ARM64 APK"></a>
+  <a href="https://github.com/eleckoi/ElecKoi/releases/download/v0.3.11/ElecKoi-0.3.11-android-arm64-compat.apk"><img src="https://img.shields.io/badge/Android%20Compat-v0.3.11-C24E11?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=android" alt="Download Android Compatibility ARM64 APK"></a>
+  <br>
+  <a href="https://github.com/eleckoi/ElecKoi/releases">All releases</a>
+</p>
 
 - [User guide (Chinese)](https://eleckoi.github.io/ElecKoi/tutorial/) · Installation, model setup, and character cards.
 - [Author SDK documentation](https://eleckoi.github.io/ElecKoi/docs/plugins/author-sdk.html) · Native scripts, character frontends, API reference, and importable examples.
@@ -68,7 +81,7 @@ ElecKoi explores more than AI character conversations. It also covers AI-driven 
 
 ElecKoi aims to provide an open toolset for this work over the long term and to bring together people who believe in the same goal. One person can only do so much. If the project earns revenue in the future, I hope to invite capable developers, designers, and creators to join, compensate them fairly, and build the project better and for longer.
 
-I promise that ElecKoi's official Windows and Android clients will remain free and open source and will not become closed-source products. Official clients will not include paid features or recommend any API relay service. Users choose and configure the model providers they trust.
+I promise that ElecKoi's official clients will remain free and open source and will not become closed-source products. Official clients will not include paid features or recommend any API relay service. Users choose and configure the model providers they trust.
 
 If the project gains sustainable revenue, the current direction is to build a resource and services platform for the AI character-creation ecosystem. It would help creators showcase, publish, and trade character works, original-character commissions, art assets, interface designs, plugins, extensions, and other creative content and services, while continuing to maintain their work. The platform may eventually earn revenue through transparent service fees, sponsorships, or donations. That revenue would support infrastructure, compensate collaborators, build a professional team, and fund long-term maintenance. Specific rules will be published before any related service launches.
 
@@ -84,7 +97,7 @@ If a design-resource and services platform launches in the future, it will only 
 
 Thank you to the following open-source projects and creators for advancing the AI Agent and roleplay ecosystems:
 
-- Special thanks to [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) for providing the Agent execution framework. ElecKoi's Agent runtime is based on DSH and connects it to character sessions, creation tools, permission approval, subagents, and the Windows and Android runtime environments. DSH and its upstream code remain subject to the MIT License and their respective third-party licenses.
+- Special thanks to [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) for providing the Agent execution framework. ElecKoi's Agent runtime is based on DSH and connects it to character sessions, creation tools, permission approval, subagents, and the Windows, Linux, and Android runtime environments. DSH and its upstream code remain subject to the MIT License and their respective third-party licenses.
 - Thanks to [SillyTavern](https://github.com/SillyTavern/SillyTavern) for advancing the ecosystem around character cards, presets, lorebooks, regex rules, and rich-content creation. ElecKoi selectively supports some of its content formats and authoring conventions, but does not aim to reproduce its frontend, extension runtime, or complete behavioral system.
 - Thanks to [Tavern-Helper](https://github.com/N0VI028/JS-Slash-Runner) and the MVU content ecosystem for advancing variable-driven roleplay. ElecKoi carries forward the creative direction of letting state participate in the narrative, implementing it through its own hierarchical data model, Agent tools, patch protocol, Zod validation, message snapshots, and transactional commits.
 - Thanks to [EJS](https://github.com/mde/ejs) for establishing its template syntax and creative ecosystem. ElecKoi uses a precisely pinned EJS runtime to evaluate templates in regex replacements and lore entries; its upstream MIT license is retained with the app.
@@ -114,7 +127,7 @@ If you also want AI character-card design to become a fuller, more compliant, an
 
 ## Project Direction and Contribution Terms
 
-ElecKoi's official Windows and Android clients will remain free and open source. The project may eventually be connected to an independent resource and services platform for AI character creation. That platform would support long-term development and fair compensation for collaborators through services, sponsorships, or donations; fulfilling those commitments is an obligation and responsibility.
+ElecKoi's official clients will remain free and open source. The project may eventually be connected to an independent resource and services platform for AI character creation. That platform would support long-term development and fair compensation for collaborators through services, sponsorships, or donations; fulfilling those commitments is an obligation and responsibility.
 
 ### Shared Understanding of the Project Direction
 
@@ -135,7 +148,7 @@ pnpm build
 
 Use `pnpm dev` for local development. `pnpm build` compiles and checks the source code.
 
-Windows and Android share this repository. Windows x64 installers are generated by the [GitHub Actions release workflow](.github/workflows/release-windows.yml); see the [Windows release guide](docs/WINDOWS_RELEASE.md). Build instructions for both Android variants are in the [Android guide](apps/android/README.md).
+Windows, Linux, and Android share this repository. The [Windows release workflow](.github/workflows/release-windows.yml) builds the Windows x64 installer. See the [Windows release guide](docs/WINDOWS_RELEASE.md) for details. The [Linux release workflow](.github/workflows/release-linux.yml) builds the Linux amd64 `.deb` package. Build instructions for both Android variants are in the [Android guide](apps/android/README.md).
 
 ## Open-source License
 

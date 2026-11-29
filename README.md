@@ -9,7 +9,20 @@
   <a href="./README.en.md">English</a>
 </p>
 
-电子爱是一款由 [DeepSeek Harness（DSH）](https://github.com/deepseek-ai/deepseek-harness) 驱动的免费开源 Agent 角色扮演和角色卡创作软件，支持 Windows PC 和 Android。你可以与 AI 角色聊天、体验故事，也可以创建和编辑自己的角色卡，让 AI 帮你完善角色设定。
+电子爱是一款由 [DeepSeek Harness（DSH）](https://github.com/deepseek-ai/deepseek-harness) 驱动的免费开源 Agent 角色扮演和角色卡创作软件，支持 Windows 与 Linux 桌面版，以及 Android。你可以与 AI 角色聊天、体验故事，也可以创建和编辑自己的角色卡，让 AI 帮你完善角色设定。
+
+<p align="center">
+  <a href="https://github.com/eleckoi/ElecKoi/stargazers"><img src="https://img.shields.io/github/stars/eleckoi/ElecKoi?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=github&amp;label=%E6%98%9F%E6%A0%87&amp;color=f9cc57" alt="星标"></a>
+  <a href="https://github.com/eleckoi/ElecKoi/graphs/contributors"><img src="https://img.shields.io/github/contributors/eleckoi/ElecKoi?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=github&amp;label=%E8%B4%A1%E7%8C%AE%E8%80%85&amp;color=218038" alt="贡献者"></a>
+  <a href="https://github.com/eleckoi/ElecKoi/releases"><img src="https://img.shields.io/github/downloads/eleckoi/ElecKoi/total?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=github&amp;label=%E4%B8%8B%E8%BD%BD%E9%87%8F&amp;color=197ec3" alt="下载量"></a>
+  <br>
+  <a href="https://github.com/eleckoi/ElecKoi/releases/download/v0.3.11/ElecKoi-0.3.11-x64-setup.exe"><img src="https://img.shields.io/badge/Windows%20x64-v0.3.11-C24E11?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D" alt="下载 Windows x64 安装包"></a>
+  <a href="https://github.com/eleckoi/ElecKoi/releases/download/v0.3.11/eleckoi_0.3.11_amd64.deb"><img src="https://img.shields.io/badge/Linux%20.deb-v0.3.11-C24E11?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=linux" alt="下载 Linux amd64 .deb 安装包"></a>
+  <a href="https://github.com/eleckoi/ElecKoi/releases/download/v0.3.11/ElecKoi-0.3.11-android-arm64-standard.apk"><img src="https://img.shields.io/badge/%E5%AE%89%E5%8D%93%E6%A0%87%E5%87%86%E7%89%88-v0.3.11-C24E11?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=android" alt="下载安卓标准版 ARM64 APK"></a>
+  <a href="https://github.com/eleckoi/ElecKoi/releases/download/v0.3.11/ElecKoi-0.3.11-android-arm64-compat.apk"><img src="https://img.shields.io/badge/%E5%AE%89%E5%8D%93%E5%85%BC%E5%AE%B9%E7%89%88-v0.3.11-C24E11?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=android" alt="下载安卓兼容版 ARM64 APK"></a>
+  <br>
+  <a href="https://github.com/eleckoi/ElecKoi/releases">所有版本</a>
+</p>
 
 - [使用教程](https://eleckoi.github.io/ElecKoi/tutorial/) · 下载安装、模型配置和角色卡操作。
 - [作者 SDK 文档](https://eleckoi.github.io/ElecKoi/docs/plugins/author-sdk.html) · 原生脚本、角色前端、接口参考和可导入示例。
@@ -68,7 +81,7 @@
 
 电子爱想为这件事提供一套长期开放的工具，也希望聚集同样相信这件事的人。一个人能够做到的事情很有限；如果未来项目拥有收入，我希望能够邀请真正有能力的开发者、设计师和创作者加入，给予他们应得的报酬，一起把这个项目做得更好、更久。
 
-我承诺：电子爱官方发布的 Windows 与 Android 客户端将一直保持免费开源，不会转为闭源产品。官方客户端不内置任何付费功能，不内置推荐任何 API 中转站；用户自主选择并配置自己信任的模型服务。
+我承诺：电子爱官方发布的客户端将一直保持免费开源，不会转为闭源产品。官方客户端不内置任何付费功能，不内置推荐任何 API 中转站；用户自主选择并配置自己信任的模型服务。
 
 如果项目未来获得持续收入，目前设想的主要方向是建立面向 AI 角色创作生态的资源与服务平台，帮助创作者展示、发布和交易角色作品、OC 定制、美术素材、界面设计、插件与扩展及其他创作内容与服务，并持续维护自己的作品。平台未来可能通过公开透明的平台服务、赞助或捐赠获得收入，用于基础设施、支付协作者报酬、组建专业团队以及项目长期维护。具体规则将在相关服务上线前公开说明。
 
@@ -84,7 +97,7 @@
 
 感谢下列开源项目与创作者对 AI Agent 和角色扮演生态所做的探索：
 
-- 特别感谢 [DeepSeek Harness（DSH）](https://github.com/deepseek-ai/deepseek-harness) 提供 Agent 执行框架。电子爱基于 DSH 构建 Agent 运行时，并在其上连接角色会话、创作工具、权限审批、子 Agent，以及 Windows 与 Android 运行环境。DSH 及其上游代码继续遵守 MIT 许可证和各自的第三方许可。
+- 特别感谢 [DeepSeek Harness（DSH）](https://github.com/deepseek-ai/deepseek-harness) 提供 Agent 执行框架。电子爱基于 DSH 构建 Agent 运行时，并在其上连接角色会话、创作工具、权限审批、子 Agent，以及 Windows、Linux 和 Android 运行环境。DSH 及其上游代码继续遵守 MIT 许可证和各自的第三方许可。
 - 感谢 [SillyTavern](https://github.com/SillyTavern/SillyTavern) 推动角色卡、预设、世界书、正则和富内容创作生态的发展。电子爱对其中部分内容格式和创作习惯提供选择性兼容，但不以复刻其前端、扩展运行环境或全部体系行为为目标。
 - 感谢 [Tavern-Helper](https://github.com/N0VI028/JS-Slash-Runner) 及 MVU 内容生态推动变量驱动角色扮演的实践。电子爱延续了“状态能够参与叙事”的创作方向，并以自己的层级数据模型、Agent 工具、补丁协议、Zod 校验、消息快照和事务提交机制实现。
 - 感谢 [EJS](https://github.com/mde/ejs) 建立的模板语法与创作生态。电子爱使用精确锁定的 EJS 运行库计算正则替换和设定中的模板；上游 MIT 许可证随应用保留。
@@ -114,7 +127,7 @@
 
 ## 项目方向与贡献约定
 
-电子爱官方 Windows 与 Android 客户端将持续免费开源。项目未来可能与独立的 AI 角色创作资源与服务平台有联系，平台将通过服务、赞助或捐赠支持长期开发和支付协作者报酬，这是必须履行的义务与职责。
+电子爱官方客户端将持续免费开源。项目未来可能与独立的 AI 角色创作资源与服务平台有联系，平台将通过服务、赞助或捐赠支持长期开发和支付协作者报酬，这是必须履行的义务与职责。
 
 ### 关于项目方向的共同认知
 
@@ -135,7 +148,7 @@ pnpm build
 
 本地开发运行使用 `pnpm dev`，`pnpm build` 编译并检查源码。
 
-Windows 与 Android 共用本仓库的源码。Windows x64 安装包由 [GitHub Actions 发布工作流](.github/workflows/release-windows.yml)生成，流程见 [Windows 发布说明](docs/WINDOWS_RELEASE.md)；Android 标准版与兼容版的构建方法见 [Android 构建说明](apps/android/README.md)。
+Windows、Linux 和 Android 共用本仓库的源码。Windows x64 安装包由 [Windows 发布工作流](.github/workflows/release-windows.yml)生成，流程见 [Windows 发布说明](docs/WINDOWS_RELEASE.md)。Linux amd64 的 `.deb` 包由 [Linux 发布工作流](.github/workflows/release-linux.yml)生成。Android 标准版与兼容版的构建方法见 [Android 构建说明](apps/android/README.md)。
 
 ## 开源许可证
 
