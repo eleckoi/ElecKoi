@@ -520,6 +520,14 @@ export interface ElecKoiRegexEditor {
 
 源码：[packages/client/features/dsh-client-character-configuration/src/client/types.ts:274](../../packages/client/features/dsh-client-character-configuration/src/client/types.ts#L274)
 
+## FrontendRemote
+
+```ts
+export type FrontendRemote = Pick<Context['remote'], '$stream' | 'eleckoiAuthorFrontends' | 'eleckoiCharacterAssets'>;
+```
+
+源码：[packages/client/features/dsh-client-author/src/frontends.ts:7](../../packages/client/features/dsh-client-author/src/frontends.ts#L7)
+
 ## ModelCatalogSnapshot
 
 ```ts
