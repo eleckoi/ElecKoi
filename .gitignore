@@ -60,6 +60,9 @@ __pycache__/
 /docs/screenshots/roleplay-chat.png
 /docs/screenshots/agent-details.png
 
+# Wrangler local development state
+/apps/report-relay/.wrangler/
+
 # Local logs and OS/editor noise
 *.log
 *.local

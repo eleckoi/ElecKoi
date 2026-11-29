@@ -131,7 +131,15 @@ export function buildBugReportFormUrl(
   }
 
   // 第二档：只带摘要。全文由调用方交给剪贴板。
-  const summary = formatBugReportSummary(report)
+  const summary = formatBugReportSummary(report, {},
+    '本表单已预填摘要。完整报告可从应用复制并粘贴到报告内容，或导出后添加附件。')
+  const diagnostics = report.failures.map(({ code, message }) => `${code}：${message}`).join('\n')
+  if (diagnostics) {
+    const diagnosticUrl = compose(`${summary}\n\n${diagnostics}`)
+    if (diagnosticUrl.length <= maxLength) {
+      return { url: diagnosticUrl, summarized: true, truncatedLogTail: false, reasons: ['summarized'] }
+    }
+  }
   const summaryUrl = compose(summary)
   if (summaryUrl.length <= maxLength) {
     return { url: summaryUrl, summarized: true, truncatedLogTail: false, reasons: ['summarized'] }

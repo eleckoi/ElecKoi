@@ -4,7 +4,7 @@ import { autoIllustrationSchema } from '@shared/contracts/presets/autoIllustrati
 import { pluginToolGroupSchema } from '@shared/contracts/agent/tools'
 import { roleplayPlanSettingsSchema } from '@shared/contracts/presets/roleplayPlan'
 import type { AgentPresetPurpose } from '@shared/contracts/presets/schemas'
-import { HIDDEN_TOOL_TIMELINE_ENTRY_ID, HIDDEN_TOOL_TIMELINE_PROMPT_POSITION_ID, isHiddenToolTimelineEntry, normalizeAgentPresetPrompts } from '@shared/contracts/presets/builtIns'
+import { HIDDEN_TOOL_TIMELINE_DEFAULT_PLACEMENT, HIDDEN_TOOL_TIMELINE_ENTRY_ID, HIDDEN_TOOL_TIMELINE_PROMPT_POSITION_ID, isHiddenToolTimelineEntry, normalizeAgentPresetPrompts } from '@shared/contracts/presets/builtIns'
 import { settingLibraryStoredEntrySchema } from '@shared/contracts/settingLibrary/schemas'
 import type { SettingLibraryEntry, SettingLibraryPromptPosition } from '@shared/contracts/settingLibrary/schemas'
 import { ELECKOI_FAILURE_CODES } from '@shared/contracts/errors/codes'
@@ -25,7 +25,7 @@ export const toolConfigurationSchema = z.object({
   autoIllustration: autoIllustrationSchema.default({ enabled: false, modelConfigId: '' })
 })
 
-const defaultTimelineSettings = { enabled: true, position: 'insert_point_5', promptPositionId: HIDDEN_TOOL_TIMELINE_PROMPT_POSITION_ID } as const
+const defaultTimelineSettings = { enabled: true, position: HIDDEN_TOOL_TIMELINE_DEFAULT_PLACEMENT.anchor, promptPositionId: HIDDEN_TOOL_TIMELINE_PROMPT_POSITION_ID } as const
 
 export function readStoredPrompts(readSettings: ReadHiddenToolTimelineSettings, id: string, versionId: string, entries: SettingLibraryEntry[], positions: SettingLibraryPromptPosition[], purpose: AgentPresetPurpose) {
   if (purpose === 'creator') return normalizeAgentPresetPrompts(entries, positions, purpose)

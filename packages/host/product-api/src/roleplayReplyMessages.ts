@@ -26,6 +26,7 @@ export function isToolBackedRoleplayReply(event: unknown): event is Extract<Sess
 }
 
 type TurnEnd = Extract<SessionEvent, { type: 'turn/end' }>
+type AssistantEvent = Extract<SessionEvent, { type: 'assistant/message' }>
 type ProcessOnly = { event: TurnEnd; processMessageIds: string[] }
 type RoleplayReply = {
   event: Extract<SessionEvent, { type: typeof ROLEPLAY_OUTPUT_EVENT }>
@@ -48,6 +49,8 @@ export function createRoleplayReplyAccumulator() {
     bodyParts: { messageId: string; blockId: string; text: string }[]
     processMessageIds: string[]
     toolFields: boolean
+    lastAssistant?: AssistantEvent
+    directReply?: RoleplayReply['event']
     calls: Map<string, { block: ToolCallBlock; messageId: string }>
     selections: Map<number, Array<{ callId: string; speakers: ReturnType<typeof roleplayReplySpeakers> }>>
   }>()
@@ -59,6 +62,7 @@ export function createRoleplayReplyAccumulator() {
       const turn = turns.get(event.data.turn)
       if (!turn) return
       turn.processMessageIds.push(event.data.message.id)
+      turn.lastAssistant = event
       if (event.data.interrupted) return
       if (turn.toolFields) {
         for (const block of event.data.message.content) {
@@ -109,6 +113,9 @@ export function createRoleplayReplyAccumulator() {
       const selections = turn.selections.get(bodyStep) ?? []
       selections.push({ callId: event.data.message.source.callId, speakers })
       turn.selections.set(bodyStep, selections)
+    } else if (event.type === ROLEPLAY_OUTPUT_EVENT && event.data.directReply) {
+      const turn = turns.get(event.data.turn)
+      if (turn) turn.directReply = event
     } else if (isToolBackedRoleplayReply(event)) {
       const turn = turns.get(event.data.turn)
       if (turn) {
@@ -130,7 +137,16 @@ export function createRoleplayReplyAccumulator() {
     } else if (event.type === 'turn/end') {
       const turn = turns.get(event.data.turn)
       turns.delete(event.data.turn)
-      if (turn) return { event, processMessageIds: turn.processMessageIds }
+      if (!turn) return
+      const { lastAssistant, directReply, processMessageIds } = turn
+      if (event.data.reason.kind === 'completed' && directReply && lastAssistant
+        && directReply.data.replySeq === lastAssistant.seq && !lastAssistant.data.interrupted) {
+        const messageId = lastAssistant.data.message.id
+        const content = lastAssistant.data.message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('')
+        if (content.trim()) return { event: directReply, messageId, content, blocks: [], bodyParts: [],
+          addressSeq: Number(lastAssistant.seq), processMessageIds }
+      }
+      return { event, processMessageIds }
     }
   }
 }

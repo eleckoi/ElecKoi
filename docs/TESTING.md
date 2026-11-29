@@ -179,6 +179,8 @@ Vitest 默认最多两个工作进程，并保留文件隔离。一次只运行�
 
 更新界面改动还需在桌面运行包及 Web Client 构建就绪后运行 `pnpm exec electron scripts/probe-eleckoi-desktop-client.cjs --updates-check`。该场景使用隔离数据目录、正式更新控制器、Preload 和构建后的完整界面，覆盖官方八语言切换与 Host 重开保留、头像上方的更新入口、下载进度、官方独立更新文档、取消和活跃任务安装确认；只在更新网络与安装执行边界使用合成实现，不下载或执行安装器。Android 更新组件另按其 APK 流程回归。
 
+Linux 更新回归检查 GitHub 发布与 `latest-linux.yml` 对应的 amd64 包、SHA-512、安装授权取消及重试。Ubuntu 发布任务核对 `.deb` 内的更新配置、实包安装与启动。已编译 Desktop Preload 时运行 `pnpm exec electron scripts/probe-eleckoi-updates-scenario.cjs --linux-preview` 可用正式更新弹窗录出提醒、进度、安装确认三帧，保存到 `build/linux-update-preview`。预览用合成下载和安装结果，系统授权及覆盖安装仍须在 Linux 上验收。
+
 工作区定时任务入口使用同一探针的 `--workspace-schedule-check`，核对仅在工作区侧栏显示官方图标与文字、任务页保留侧栏、插件与更多仍在最左导航，并覆盖六组深浅主题及窗口宽度。`deepseek-web-profile.test.js` 在隔离正式 profile 中通过官方创作工具创建、暂停任务并重开核对；任务位于测试临时目录，不影响用户任务。
 
 `deepseek-web-profile.test.js` 另在正式 desktop／android 两种组合中分别关闭工作区、任务、协作、联网、插件发现、创作能力以及全部工具组，检查保存及冷重开、工作室列表、新建和实际合成模型请求中的权限；工具不会被强制开启。预设配置无效的冷启动场景须仍能列出已有会话，新建／打开返回具体配置错误，并在修正后原进程恢复。Android 渲染进程退出后的重试改动另核对两种原生变体编译、原平台传输／启动／输入导航回归及浏览器官方失效对象合同；这些检查不能替代真机终止渲染进程、重建页面及后台 Host 存活验收。

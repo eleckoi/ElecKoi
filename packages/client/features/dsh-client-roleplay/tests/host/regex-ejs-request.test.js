@@ -1,6 +1,6 @@
 import { runtimeContextsFor } from '../../../../../../tests/helpers/runtime-contexts.js'
 import { describe, expect, it } from 'vitest';
-import { createUserMessage } from '@deepseek-ai/dsh-llm';
+import { createSystemMessage, createUserMessage } from '@deepseek-ai/dsh-llm';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,18 +29,28 @@ describe('regex EJS actual request computation', () => {
       const contexts = runtimeContextsFor(sessionId, { conversationContext: { currentPromptText: template }, variables: { enabled: true, state: { score: 12 } } });
       writeSessionSnapshot(directory, sessionId, { conversationId: 'synthetic-chat', variablesEnabled: true });
       const original = createUserMessage({ content: [{ type: 'text', text: 'Synthetic original' }], source: { kind: 'user' } });
-      const session = { deriveMessages: () => [original] };
+      const inert = '<!-- eleckoi:regex-ejs:start --><% throw new Error("Stored history is literal") %><!-- eleckoi:regex-ejs:end -->';
+      const oldReasoning = { id: 'previous-reasoning', role: 'assistant', source: { kind: 'model' },
+        content: [{ type: 'reasoning', text: inert }] };
+      const toolResult = { id: 'previous-result', role: 'tool', source: { kind: 'tool', callId: 'old-call' }, toolCallId: 'old-call',
+        content: [{ type: 'text', text: inert }] };
+      const instructions = createSystemMessage(template, 'synthetic-instructions');
+      const messages = [instructions, oldReasoning, toolResult, original];
+      const session = { deriveMessages: () => messages };
       let captured;
       const agent = { id: sessionId, session, ctx: {
         eleckoiRuntimeContexts: contexts, on: () => () => {},
         sessionProjections: { stateOf: () => ({ inputs: [{ messageId: original.id }] }) }
       } };
       dispose = installConversationContext(agent, directory, { capture: (_session, options) => { captured = options; } });
-      const request = { sessionId, messages: [original], signal: new AbortController().signal };
+      const request = { sessionId, messages, signal: new AbortController().signal };
       const projected = await agent.projectModelRequest(request, { turn: 1, step: 1 });
       const sent = { ...request, messages: projected.messages };
       projected.onDispatch(sent);
       expect(sent.messages[0].content[0].text).toBe('Score 12');
+      expect(sent.messages[1]).toBe(oldReasoning);
+      expect(sent.messages[2]).toBe(toolResult);
+      expect(sent.messages.at(-1).content[0].text).toBe('Score 12');
       expect(captured.messages).toBe(sent.messages);
       expect(original.content[0].text).toBe('Synthetic original');
     } finally { dispose?.(); rmSync(directory, { recursive: true, force: true }); }

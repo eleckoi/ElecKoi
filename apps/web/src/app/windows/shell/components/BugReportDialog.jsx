@@ -3,7 +3,7 @@ import { useProductTranslation } from "../../../i18n/ProductLocaleContext.jsx";
 import { ELECKOI_FAILURE_CODES } from "@shared/contracts/errors/codes";
 import { DesktopError } from "@shared/foundation/DesktopError";
 import { buildBugReportFormUrl, isBugReportFormConfig } from "@shared/contracts/bugReport/form";
-import { hasBugReportChannel } from "@shared/contracts/bugReport/delivery";
+import { BUG_REPORT_FEISHU_PROVIDER, hasBugReportChannel } from "@shared/contracts/bugReport/delivery";
 import { formatBugReportBody, buildBugReportMailto } from "@shared/contracts/bugReport/mailto";
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives';
 import '../../../../ui/styles/product-dialogs.css';
@@ -140,6 +140,12 @@ function formUrlFor(report, delivery) {
 function mailtoFor(report, delivery) {
   if (!report || !delivery?.mailbox) return undefined;
   return buildBugReportMailto(report, delivery.mailbox, letterOf(delivery));
+}
+
+function assertReportSent(result, needsReceipt) {
+  if (result?.sent !== true || (needsReceipt && !result.receipt)) {
+    throw new DesktopError(ELECKOI_FAILURE_CODES.netOperationFailed, "报告没能发出去。", { operation: "request", what: "报告接收服务" });
+  }
 }
 
 /** 邮件按钮的文案：目的地有显示名就用它。 */
@@ -316,38 +322,37 @@ export function BugReportDialog({ open, onClose, onNotify, initialNotes = "" }) 
     const saved = await saveDraftQuietly();
     const resolved = resolveFailure(cause, { fallback: tUi("报告没能发出去。") });
     setError(saved ? `${resolved.text}${tUi(DRAFT_SAVED_SUFFIX)}` : resolved.text);
-    if (channel) {
+    if (channel && copied !== undefined) {
       markChannelFailed(channel, cause);
       setNotice(copied ? tUi(COPY_READY_NOTICE) : tUi(COPY_FAILED_NOTICE));
+    } else if (copied === undefined) {
+      setNotice("");
     }
   }, [saveDraftQuietly]);
 
   /**
-   * 投递动作的统一承载（决定 13）：重新收集 → 尽力复制全文 → 打开外部程序。顺序固定；
-   * 复制失败不阻断；打开失败不自动改开别的通道。
+   * 更新预览后执行投递。外部通道先尝试复制正文，飞书直发直接等待收件回执。
    */
   async function deliver(channel, action) {
-    attemptedRef.current = true;
+    const direct = channel === "relay" && preview?.delivery.relay?.provider === BUG_REPORT_FEISHU_PROVIDER;
+    attemptedRef.current = !direct;
     setBusy(true);
     setError("");
-    setNotice("");
-    let fresh;
+    setNotice(direct ? tUi("正在提交到飞书…") : "");
+    let ready = false;
+    let copied;
     try {
-      fresh = await collect();
-      setPreview(fresh);
-    } catch (cause) {
-      setError(resolveFailure(cause, { fallback: tUi("报告没能发出去。") }).text);
-      setBusy(false);
-      return;
-    }
-    const copied = await copyReportText(fresh.report, fresh.delivery);
-    try {
+      const fresh = direct ? preview : await collect();
+      if (!direct) setPreview(fresh);
+      copied = direct ? undefined : await copyReportText(fresh.report, fresh.delivery);
+      ready = true;
       await action(fresh, copied);
-      // 这一条通道又能用了：把它从降级位上放回去（用户可能刚装好浏览器）。
       clearChannelFailure(channel);
     } catch (cause) {
-      await failDelivery(channel, cause, copied);
+      if (ready) await failDelivery(channel, cause, copied);
+      else setError(resolveFailure(cause, { fallback: tUi("报告没能发出去。") }).text);
     } finally {
+      attemptedRef.current = false;
       setBusy(false);
     }
   }
@@ -373,7 +378,10 @@ export function BugReportDialog({ open, onClose, onNotify, initialNotes = "" }) 
         includeLogTail: stateRef.current.includeLogTail,
         ...(noteText === "" ? {} : { notes: noteText }),
       });
-      const where = fresh.delivery.mailboxName ? tUi("到 {value0}", {value0: fresh.delivery.mailboxName}) : "";
+      const feishu = fresh.delivery.relay?.provider === BUG_REPORT_FEISHU_PROVIDER;
+      assertReportSent(result, feishu);
+      const where = feishu ? tUi("到 {value0}", {value0: "飞书"})
+        : fresh.delivery.mailboxName ? tUi("到 {value0}", {value0: fresh.delivery.mailboxName}) : "";
       const receipt = result?.receipt ? tUi("（回执 {value0}）", {value0: result.receipt}) : "";
       setNotice(tUi("报告已发送{value0}{value1}，谢谢！", {value0: where, value1: receipt}));
     });
@@ -430,22 +438,30 @@ export function BugReportDialog({ open, onClose, onNotify, initialNotes = "" }) 
   }
 
   /**
-   * 重新送出草稿：用草稿里的报告走表单通道，没配表单就只复制正文。
-   *
-   * 打开浏览器只说明系统接住了调用，**不等于提交**（决定 13 / 14）：草稿保留，等用户确认提交后
-   * 自己点「丢弃」。处理完重新拉一次列表，块按剩余份数更新。
+   * 飞书确认收件后移除已提交的草稿。通过浏览器表单发送时，由用户确认提交后丢弃草稿。
    */
   async function resendDraft() {
     const draft = pendingDrafts[0];
     if (!draft) return;
     setBusy(true);
     setError("");
-    setNotice("");
     const delivery = preview?.delivery;
-    const built = formUrlFor(draft.report, delivery);
+    const direct = delivery?.relay?.provider === BUG_REPORT_FEISHU_PROVIDER;
+    setNotice(direct ? tUi("正在提交到飞书…") : "");
+    const built = direct ? null : formUrlFor(draft.report, delivery);
     let copied = false;
     try {
       const bridge = bridgeOrFail();
+      if (direct) {
+        const result = await bridge.send({ draftKey: draft.key, includeLogTail: false });
+        assertReportSent(result, true);
+        setPendingDrafts((current) => current.filter((item) => item.key !== draft.key));
+        setDraftKept(false);
+        setNotice(tUi("报告已发送{value0}{value1}，谢谢！", {
+          value0: tUi("到 {value0}", {value0: "飞书"}), value1: tUi("（回执 {value0}）", {value0: result.receipt}),
+        }));
+        return;
+      }
       copied = await copyReportText(draft.report, delivery);
       if (!built && !copied) {
         // 既没有表单可走、正文又没复制出去：这份草稿不能删，否则用户手里什么都没了。
@@ -463,7 +479,10 @@ export function BugReportDialog({ open, onClose, onNotify, initialNotes = "" }) 
       await refreshDrafts();
     } catch (cause) {
       // 失败保留草稿：下次还能再试。
-      await failDelivery(built ? "form" : null, cause, copied);
+      if (direct) {
+        setNotice("");
+        setError(resolveFailure(cause, { fallback: tUi("报告没能发出去。") }).text);
+      } else await failDelivery(built ? "form" : null, cause, copied);
     } finally {
       setBusy(false);
     }
@@ -513,9 +532,11 @@ export function BugReportDialog({ open, onClose, onNotify, initialNotes = "" }) 
    * 第一个没降级的通道（表单 > 邮件 > 代发 > 复制）。
    */
   const channelActions = [];
-  if (formUrl) channelActions.push({ key: "form", label: tUi("提交到飞书"), failure: formFailure, onClick: sendToForm });
+  const directFeishu = delivery?.relay?.provider === BUG_REPORT_FEISHU_PROVIDER;
+  if (directFeishu) channelActions.push({ key: "relay", label: tUi("提交到飞书"), onClick: sendDirectly });
+  if (formUrl && !directFeishu) channelActions.push({ key: "form", label: tUi("提交到飞书"), failure: formFailure, onClick: sendToForm });
   if (mailto) channelActions.push({ key: "mail", label: mailButtonLabel(delivery, tUi), failure: mailFailure, onClick: sendByMail });
-  if (delivery?.relay) channelActions.push({ key: "relay", label: tUi("直接发送"), failure: relayFailure, onClick: sendDirectly });
+  if (delivery?.relay && !directFeishu) channelActions.push({ key: "relay", label: tUi("直接发送"), failure: relayFailure, onClick: sendDirectly });
   const healthyActions = channelActions.filter((action) => action.failure === undefined);
   const failedActions = channelActions.filter((action) => action.failure !== undefined);
   const primaryKey = healthyActions[0]?.key ?? "copy";

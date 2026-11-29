@@ -5,6 +5,7 @@ import type { Context, Plugin } from '@deepseek-ai/cordis'
 import type { Logger } from 'pino'
 import { UpdateService } from './UpdateService'
 import { configureGitHubApiUpdates } from './GitHubApiProvider'
+import { LinuxDebUpdater } from './LinuxDebUpdater'
 import { DESKTOP_SHELL_IPC } from '@shared/contracts/desktopShell'
 import { LOG_ACTIONS } from '@shared/contracts/logActions'
 import { ELECKOI_FAILURE_CODES } from '@shared/contracts/errors/codes'
@@ -46,7 +47,10 @@ export const updatesPlugin = {
   inject: ['appPaths', 'appLog', 'pluginHost', 'electronWindows'],
   provide: 'updates',
   apply(ctx: Context) {
-    const updater = electronUpdater.autoUpdater
+    const platformUpdater = electronUpdater.autoUpdater
+    const debian = app.isPackaged && process.platform === 'linux' && process.arch === 'x64'
+      && platformUpdater instanceof electronUpdater.DebUpdater
+    const updater = debian ? new LinuxDebUpdater() : platformUpdater
     const appLog = ctx.appLog
     const pluginHost = ctx.pluginHost
     const windows = ctx.electronWindows
@@ -56,7 +60,7 @@ export const updatesPlugin = {
     let hostStopped = false
     const detachUpdaterLogger = attachUpdaterLogger(updater, appLog)
 
-    const enabled = app.isPackaged && process.platform === 'win32'
+    const enabled = debian || app.isPackaged && process.platform === 'win32'
     preserveWindowsUpdateInstallDirectory(updater, process.execPath, app.isPackaged, process.platform)
     const updates = new UpdateService({
       updater,

@@ -17,6 +17,7 @@ import type { BugReport } from './report'
 import { bugReportSubject } from './report'
 import { formatBugReportBody, type BugReportLetterOptions } from './mailto'
 import {
+  BUG_REPORT_FEISHU_PROVIDER,
   isBugReportRelayProvider,
   type BugReportRelayConfig
 } from './delivery'
@@ -65,7 +66,7 @@ export function buildBugReportRelayRequest(
   if (!isHttpsUrl(relay.endpoint)) return undefined
   if (relay.provider === 'web3forms' && relay.accessKey.trim() === '') return undefined
 
-  if (relay.provider === BUG_REPORT_RELAY_WORKER_PROVIDER) {
+  if (relay.provider === BUG_REPORT_RELAY_WORKER_PROVIDER || relay.provider === BUG_REPORT_FEISHU_PROVIDER) {
     const name = letter.mailboxName?.trim() ?? ''
     const subscribe = letter.subscribeUrl?.trim() ?? ''
     const envelope: BugReportRelayEnvelope = {

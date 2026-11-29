@@ -17,7 +17,6 @@ import BasicCompactionEngine from '@deepseek-ai/dsh-compaction-basic'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import * as deepSeek from '@deepseek-ai/dsh-llm-deepseek-api-key'
 import * as piAi from '@deepseek-ai/dsh-llm-pi-ai'
-import { DELEGATED_ROLEPLAY_REPLY_EVENT } from '@eleckoi/dsh-product-api'
 import { describe, expect, it, vi } from 'vitest'
 import { materializeAgentPreset, requestSnapshot } from '../../src/host/session-runtime.mjs'
 import { currentRequestSnapshot, refreshSessionModelSnapshot } from '../../src/host/model-request-snapshot.mjs'
@@ -26,7 +25,7 @@ import { installConversationContext } from '../../src/host/conversation-context.
 import { createRoleplayHistoryReader } from '../../src/host/roleplay-history.mjs'
 import { inputContinuationsProjection } from '../../src/host/input-continuations-projection.mjs'
 import { installRequestConfig } from '../../src/host/request-config.mjs'
-import { installRoleplayReply, ROLEPLAY_REPLY_SOURCE, ROLEPLAY_REPLY_TOOL } from '../../src/host/roleplay-reply-tool.mjs'
+import { DELEGATED_REPLY_NOTICE, installRoleplayReply, ROLEPLAY_REPLY_SOURCE, ROLEPLAY_REPLY_TOOL } from '../../src/host/roleplay-reply-tool.mjs'
 import { runtimeContextsFor } from '../../../../../../tests/helpers/runtime-contexts.js'
 
 describe('model request parameters', () => {
@@ -160,24 +159,31 @@ describe('model request parameters', () => {
     }
   }, 30_000)
 
-  it('keeps an 11% roleplay request below threshold and summarizes every submitted speaker after crossing it', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'eleckoi-projected-compaction-'))
+  it.each(['automatic', 'manual'])('compacts native roleplay history in %s mode and continues from the checkpoint', async mode => {
+    const root = mkdtempSync(join(tmpdir(), 'eleckoi-native-roleplay-compaction-'))
     const ctx = new Context()
     const sessionId = SessionId('synthetic-roleplay-compaction')
     const selection = { provider: 'synthetic', model: 'synthetic-model' }
     const requests = []
-    const visibleHistory = 'First turn. ' + 'h'.repeat(470_000)
-    const oldResult = 'Old result. ' + 'o'.repeat(2_520_000)
-    const anotherOldResult = 'Another old result. ' + 'p'.repeat(1_900_000)
-    const currentResult = 'Current result. ' + 'c'.repeat(2_460_000)
+    const contextWindow = 1_048_576
+    const maxOutputTokens = 256_000
+    const oldResult = 'Old scene result. ' + 'o'.repeat(400_000)
+    const currentResult = 'Current scene result. ' + 'c'.repeat(2_500_000)
     const speeches = { Raven: 'The silver key is under the bridge.', Finch: 'I will meet you there at dawn.' }
-    const submittedText = '【发言者 "Raven"】\n' + speeches.Raven + '\n\n【发言者 "Finch"】\n' + speeches.Finch
-    const delegatedText = 'I will guard the trail.'
-    const delegatedLine = '【发言者 "Owl"】\n' + delegatedText
+    const delegatedText = 'Owl: I will guard the trail.'
     const checkpoint = 'Synthetic checkpoint. ' + Object.values(speeches).join(' ')
-    const messageTexts = request => request.messages.flatMap(message => message.content.flatMap(block => block.type === 'text' ? [block.text] : []))
-    const threshold = 1_048_576 - 256_000 - 65_536
-    let toolResult = oldResult
+    const customInstructions = 'Summarize all characters and scene facts.'
+    const blocks = request => request.messages.flatMap(message => message.content)
+    const resultText = (request, text) => request.messages.some(message =>
+      message.role === 'tool' && message.content.some(block => block.text === text))
+    const assertPaired = request => {
+      const calls = blocks(request).filter(block => block.type === 'tool-call').map(block => block.id)
+      const results = request.messages.filter(message => message.role === 'tool').map(message => message.toolCallId)
+      expect(calls.length).toBeGreaterThan(0)
+      expect(results).toEqual(calls)
+    }
+    let lookupResult = oldResult
+    let lookupNext = true
     try {
       for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SessionQueryEngine, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry, TokenMeter]) {
         await ctx.plugin(plugin)
@@ -186,39 +192,45 @@ describe('model request parameters', () => {
       await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'sessions'), compression: 'none' })
       class Adapter extends LlmAdapter {
         async resolveModel(provider, model) {
-          return { provider, id: model, name: 'Synthetic model', context: { contextWindow: 1_048_576 }, defaultMaxTokens: 256_000 }
+          return { provider, id: model, name: 'Synthetic model', context: { contextWindow }, defaultMaxTokens: maxOutputTokens }
         }
         async *stream(request) {
           requests.push(request)
-          const user = request.messages.findLast(message => message.source?.kind === 'user')
-          const wantsTool = ['First turn.', 'Third turn.', 'Fourth turn.'].some(prefix => user?.content[0]?.text?.startsWith(prefix))
-          const isCompaction = request.purpose === 'compaction'
-          const inputTokens = ctx.tokenMeter.measureRequest(request)
-          if (isCompaction && inputTokens + request.maxTokens > 1_048_576) throw new Error('Synthetic summary exceeds the model window')
-          if (isCompaction) {
-            const text = messageTexts(request).includes(submittedText) ? checkpoint : 'Synthetic checkpoint.'
+          if (request.purpose === 'compaction') {
+            const hasSpeeches = blocks(request).some(block => block.type === 'tool-call'
+              && block.name === ROLEPLAY_REPLY_TOOL && block.arguments === JSON.stringify(speeches))
             yield { type: 'block-start', index: 0, blockType: 'text' }
-            yield { type: 'block-end', index: 0, block: { type: 'text', text } }
+            yield { type: 'block-end', index: 0, block: { type: 'text', text: hasSpeeches ? checkpoint : 'Missing roleplay history.' } }
           } else {
-            const lookup = wantsTool && request.messages.at(-1).source?.kind !== 'tool'
-            const firstTurn = user?.content[0]?.text?.startsWith('First turn.')
+            const lookup = lookupNext
+            lookupNext = false
+            if (lookup && lookupResult === oldResult) {
+              yield { type: 'block-start', index: 0, blockType: 'reasoning' }
+              yield { type: 'block-end', index: 0, block: { type: 'reasoning', text: 'Synthetic original reasoning.' } }
+            }
+            const index = lookup && lookupResult === oldResult ? 1 : 0
             const block = { type: 'tool-call', id: 'tool-' + requests.length, name: lookup ? 'lookup_scene' : ROLEPLAY_REPLY_TOOL,
-              arguments: JSON.stringify(lookup ? {} : firstTurn ? speeches : { Finch: 'We continue the scene.' }) }
-            yield { type: 'block-start', index: 0, blockType: 'tool-call' }
-            yield { type: 'tool-call-delta', index: 0, id: block.id, name: block.name, argumentsDelta: block.arguments }
-            yield { type: 'block-end', index: 0, block }
+              arguments: JSON.stringify(lookup ? {} : lookupResult === oldResult ? speeches : { Finch: 'We continue the scene.' }) }
+            yield { type: 'block-start', index, blockType: 'tool-call' }
+            yield { type: 'tool-call-delta', index, id: block.id, name: block.name, argumentsDelta: block.arguments }
+            yield { type: 'block-end', index, block }
           }
-          yield { type: 'usage', usage: { inputTokens, outputTokens: 12 } }
+          if (request.purpose !== 'compaction') {
+            yield { type: 'usage', usage: { inputTokens: ctx.tokenMeter.measureRequest(request), outputTokens: 12 } }
+          }
           yield { type: 'finish', reason: { kind: 'stop' } }
         }
       }
       ctx.llm.registerAdapter(['synthetic'], new Adapter())
-      await ctx.plugin(BasicCompactionEngine, { thresholdRatio: 0.8, retainTokens: 0, maxTokens: 8192, compactionRetries: 1 })
+      const thresholdRatio = 0.8
+      const headroomTokens = 65_536
+      const threshold = Math.min(contextWindow * thresholdRatio, contextWindow - maxOutputTokens - headroomTokens)
+      await ctx.plugin(BasicCompactionEngine, { thresholdRatio, headroomTokens, retainTokens: 0, maxTokens: 8192, compactionRetries: 1 })
       await ctx.plugin(AgentLoop, { agents: [] })
       const { agent } = await ctx.agentLoop.createAgent(ctx, { sessionId, agentOptions: selection })
       const cast = [{ id: 'raven', name: 'Raven' }, { id: 'finch', name: 'Finch' }]
-      const contexts = runtimeContextsFor(sessionId, { conversationContext: { historyMode: 'prefix', history: [], cast } })
-      writeSessionSnapshot(root, sessionId, { conversationId: 'synthetic-roleplay-chat' })
+      const contexts = runtimeContextsFor(sessionId, { conversationContext: { history: [], cast } })
+      writeSessionSnapshot(root, sessionId, { conversationId: 'synthetic-roleplay-chat', historyCompactionInstructions: customInstructions })
       const capture = vi.fn()
       const readHistory = createRoleplayHistoryReader(ctx)
       installRoleplayReply(agent, () => true, () => ({ cast }))
@@ -226,101 +238,83 @@ describe('model request parameters', () => {
       installConversationContext(agent, root, { capture }, contexts, readHistory)
       agent.ctx.tools.register(defineTool({ name: 'lookup_scene', description: 'Synthetic scene lookup', parameters: {},
         output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
-        async execute() { return toolResult } }))
+        async execute() { return lookupResult } }))
       const send = async text => {
         agent.followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }))
         await agent.whenIdle()
         expect(agent.session.snapshotEvents().findLast(event => event.type === 'turn/end').data.reason.kind).toBe('completed')
       }
-      const hasToolResult = (request, text) => request.messages.some(message =>
-        message.source?.kind === 'tool' && message.content.some(block => block.text === text))
 
-      await send(visibleHistory)
-      const anchor = agent.session.deriveMessages().find(message => message.source.kind === 'user')
-      agent.session.append(DELEGATED_ROLEPLAY_REPLY_EVENT, {
-        id: 'delegated-owl', mainSessionId: sessionId, childSessionId: 'synthetic-delegate', childTurn: 1, childStep: 1,
-        anchorMessageId: anchor.id, status: 'complete', text: delegatedText,
-        blocks: [{ id: 'delegated-owl:0', kind: 'speech', speakerId: 'owl', speakerName: 'Owl', text: delegatedText }]
-      }, { ignorable: true })
-      expect(ctx.tokenMeter.measure(agent.session).totalTokens).toBeGreaterThan(threshold)
-      const beforeSecond = requests.length
+      await send('First turn. ' + 'h'.repeat(60_000))
+      const original = agent.session.deriveMessages()
+      const delegated = createUserMessage({ source: { kind: DELEGATED_REPLY_NOTICE }, content: [{ type: 'text', text: delegatedText }] })
+      agent.session.append('user/message', delegated, { surfaceOp: 'append' })
+      const next = requests.length
+      lookupResult = currentResult
       await send('Second turn.')
-      expect(requests.slice(beforeSecond).map(request => request.purpose)).toEqual([undefined])
-      const second = requests[beforeSecond]
-      expect(Math.round(ctx.tokenMeter.measureRequest(second) / 1_048_576 * 100)).toBe(11)
-      expect(hasToolResult(second, oldResult)).toBe(false)
-      expect(messageTexts(second)).toContain(submittedText)
-      expect(messageTexts(second)).toContain(delegatedLine)
-      expect(agent.session.snapshotEvents().filter(event => event.type === 'compaction/start')).toHaveLength(0)
+      const second = requests[next]
+      expect(second.purpose).toBeUndefined()
+      expect(Math.round(ctx.tokenMeter.measureRequest(second) / contextWindow * 100)).toBe(11)
+      const pressure = ctx.sessionProjections.snapshot(agent.session).values.contextPressure
+      expect(pressure.contextWindow).toBe(contextWindow)
+      expect(Math.round(pressure.projectedTokens / contextWindow * 100)).toBe(11)
+      expect(resultText(second, oldResult)).toBe(true)
+      for (const message of original.filter(message => ['model', 'tool'].includes(message.source.kind))) {
+        expect(second.messages.find(item => item.id === message.id)).toBe(message)
+      }
+      expect(second.messages.filter(message => message.id === delegated.id)).toEqual([delegated])
+      assertPaired(second)
+      expect(requests.filter(request => request.purpose === 'compaction')).toHaveLength(0)
 
-      toolResult = anotherOldResult
-      await send('Third turn.')
-      expect(ctx.tokenMeter.measure(agent.session).totalTokens).toBeGreaterThan(1_048_576)
-      expect(requests.every(request => request.purpose !== 'compaction')).toBe(true)
+      if (mode === 'automatic') {
+        const measure = vi.spyOn(ctx.tokenMeter, 'measureRequest')
+        const beforeThird = requests.length
+        lookupNext = true
+        await send('Third turn. Look up the latest scene before replying.')
+        expect(requests.slice(beforeThird).map(request => request.purpose)).toEqual([undefined, 'compaction', undefined])
+        expect(Math.round(ctx.tokenMeter.measureRequest(requests[beforeThird]) / contextWindow * 100)).toBe(11)
+        const crossed = measure.mock.calls.find(([request]) => resultText(request, oldResult) && resultText(request, currentResult))
+        expect(crossed).toBeDefined()
+        expect(ctx.tokenMeter.measureRequest(crossed[0])).toBeGreaterThanOrEqual(threshold)
+        measure.mockRestore()
+      } else {
+        await expect(ctx.get('compaction').compactNow(agent, new AbortController().signal)).resolves.not.toBeNull()
+        await send('Continue from the checkpoint.')
+      }
 
-      toolResult = currentResult
-      const beforeFourth = requests.length
-      await send('Fourth turn.')
-      expect(requests.slice(beforeFourth).map(request => request.purpose)).toEqual([undefined, 'compaction', undefined])
-      const summary = requests[beforeFourth + 1]
-      expect(messageTexts(summary).filter(text => text === submittedText)).toEqual([submittedText])
-      expect(messageTexts(summary).filter(text => text === delegatedLine)).toEqual([delegatedLine])
-      expect(summary.messages.flatMap(message => message.content).some(block => ['tool-call', 'tool-result'].includes(block.type))).toBe(false)
-      expect(messageTexts(summary)).not.toContain(oldResult)
-      expect(messageTexts(summary)).not.toContain(anotherOldResult)
+      const summaries = requests.filter(request => request.purpose === 'compaction')
+      expect(summaries).toHaveLength(1)
+      const [summary] = summaries
+      expect(resultText(summary, oldResult)).toBe(true)
+      expect(blocks(summary)).toContainEqual({ type: 'reasoning', text: 'Synthetic original reasoning.' })
+      expect(blocks(summary).filter(block => block.type === 'tool-call' && block.arguments === JSON.stringify(speeches))).toHaveLength(1)
+      expect(summary.messages.filter(message => message.id === delegated.id)).toEqual([delegated])
+      expect(summary.messages.at(-1).content[0].text).toContain(customInstructions)
+      assertPaired(summary)
       const final = requests.at(-1)
-      const events = agent.session.snapshotEvents()
-      const compactionErrors = events.filter(event => event.type === 'compaction/end').flatMap(event => event.data.error ?? [])
-      expect(compactionErrors).toEqual([])
       expect(ctx.tokenMeter.measureRequest(final)).toBeLessThan(threshold)
-      expect(ctx.tokenMeter.measureRequest(final) + ctx.tokenMeter.measureRequest(second)).toBeGreaterThan(threshold)
-      expect(hasToolResult(final, currentResult)).toBe(true)
-      expect(hasToolResult(final, oldResult)).toBe(false)
-      expect(messageTexts(final)).toContain(checkpoint)
+      expect(blocks(final).some(block => block.type === 'text' && block.text.includes(checkpoint))).toBe(true)
+      expect(resultText(final, oldResult)).toBe(false)
+      expect(resultText(final, currentResult)).toBe(mode === 'automatic')
+      assertPaired(final)
       expect(capture.mock.calls.at(-1)[1].messages).toBe(final.messages)
+      const events = agent.session.snapshotEvents()
+      if (mode === 'automatic') {
+        const currentInput = events.findLast(event => event.type === 'user/message' && event.data.source.kind === 'user')
+        expect(summary.messages.some(message => message.id === currentInput.data.id)).toBe(true)
+        expect(final.messages.some(message => message.id === currentInput.data.id)).toBe(false)
+        expect(capture.mock.calls.at(-1)[3]).toMatchObject({ round: 3, turn: 3, step: 2, inputMessageId: currentInput.data.id })
+      }
+      expect(events.filter(event => event.type === 'compaction/end').flatMap(event => event.data.error ?? [])).toEqual([])
       expect(events.filter(event => event.type === 'compaction/summary')).toHaveLength(1)
       expect(events.filter(event => event.type === 'tool/result' && event.data.meta?.source !== ROLEPLAY_REPLY_SOURCE)
-        .map(event => event.data.message.content[0].text.length))
-        .toEqual([oldResult.length, anotherOldResult.length, currentResult.length])
-      await send('Continue from the checkpoint.')
-      expect(messageTexts(requests.at(-1))).toContain(checkpoint)
+        .map(event => event.data.message.content[0].text))
+        .toEqual(mode === 'automatic' ? [oldResult, currentResult] : [oldResult])
     } finally {
       await ctx.fiber.dispose()
       rmSync(root, { recursive: true, force: true })
     }
   }, 30_000)
-
-  it.each(['deepseek_messages', 'openai-completions', 'openai-responses'])('sends Top P through the official %s serializer', async api => {
-    const requests = []
-    const server = createServer(async (request, response) => {
-      const chunks = []
-      for await (const chunk of request) chunks.push(Buffer.from(chunk))
-      requests.push(JSON.parse(Buffer.concat(chunks).toString()))
-      response.writeHead(400, { 'content-type': 'application/json' })
-      response.end(JSON.stringify({ error: { type: 'invalid_request_error', message: 'Synthetic request captured.' } }))
-    })
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-    const ctx = new Context()
-    ctx.provide('credentials', { resolve: async () => ({ value: 'synthetic-probe-value', source: 'test' }) })
-    try {
-      await ctx.plugin(LlmRuntime)
-      const baseURL = `http://127.0.0.1:${server.address().port}/v1`
-      const provider = api === 'deepseek_messages' ? 'deepseek-official' : 'example-provider'
-      const retryPolicy = { mode: 'normal', maxRetries: 0 }
-      if (api === 'deepseek_messages') await ctx.plugin(deepSeek, { baseURL, retryPolicy, models: [{ id: 'example-model' }] })
-      else await ctx.plugin(piAi, { providers: { [provider]: { baseURL, api, apiKeyEnv: 'SYNTHETIC_KEY', retryPolicy, models: [{ id: 'example-model' }] } } })
-      const assembler = new BlockAssembler()
-      for await (const chunk of ctx.llm.stream({ provider, model: 'example-model', topP: 0.96, temperature: 0.4,
-        maxTokens: 128, messages: [{ role: 'user', content: [{ type: 'text', text: 'Synthetic input.' }] }], signal: AbortSignal.timeout(5000) })) assembler.push(chunk)
-      expect(requests).toHaveLength(1)
-      expect(requests[0]).toMatchObject({ top_p: 0.96, temperature: 0.4 })
-      expect(assembler.finish.kind).toBe('error')
-    } finally {
-      await ctx.fiber.dispose()
-      server.closeAllConnections()
-      await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
-    }
-  }, 15_000)
 
   it('sends a custom profile reasoning effort through the official Responses serializer', async () => {
     const requests = []

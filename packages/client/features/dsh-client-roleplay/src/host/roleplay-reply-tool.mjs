@@ -7,6 +7,9 @@ export const ROLEPLAY_REPLY_TOOL = 'eleckoi_roleplay_reply'
 export const ROLEPLAY_REPLY_GROUP_ID = 'builtin:roleplay-reply'
 export const DELEGATED_REPLY_NOTICE = 'plugin:eleckoi-delegated-roleplay-reply'
 
+// The collaboration preset registers these two native delegation tools.
+const preventsDirectReply = name => name === ROLEPLAY_REPLY_TOOL || name === 'subagent' || name === 'subagent_fork'
+
 export const roleplayReplyEnabled = snapshot => !snapshot?.disabledToolGroupIds?.includes(ROLEPLAY_REPLY_GROUP_ID)
 export const roleplayReplyPreview = text => [...text.trim()].slice(0, 240).join('')
 
@@ -92,9 +95,22 @@ export function installRoleplayReply(agent, isEnabled = () => true, readConversa
       for (const callId of output.delegated.keys()) settleDelegated(callId)
     }
   })
+  if (!readMainSession) ctx.on('subagent/start', (_info, owner) => {
+    if (owner === agent && output) output.calledReplyOrSubagent = true
+  })
   ctx.on('session/event', (owner, event) => {
-    if (owner !== session || !output || event.data?.turn !== output.turn) return
-    if (event.type === 'assistant/message') output.latestAssistant = event
+    if (owner !== session || !output) return
+    // A nested dispatch is logged during its parent call and has no turn field.
+    if (event.type === 'tool/ptc-dispatch-start' && preventsDirectReply(event.data.name)) {
+      output.calledReplyOrSubagent = true
+    }
+    if (event.data?.turn !== output.turn) return
+    if (event.type === 'assistant/message') {
+      output.latestAssistant = event
+      if (event.data.message.content.some(block => block.type === 'tool-call' && preventsDirectReply(block.name))) {
+        output.calledReplyOrSubagent = true
+      }
+    }
     if (event.type === 'tool/result') {
       const callId = event.data.message.source.callId
       const result = roleplayReplyResult(event)
@@ -120,8 +136,17 @@ export function installRoleplayReply(agent, isEnabled = () => true, readConversa
     }
   })
   ctx.on('agent/turn-stopping', ({ agent: owner, turn }) => {
-    if (owner !== agent || output?.turn !== turn || !output.enabled || output.replySeq === undefined) return
-    session.append(ROLEPLAY_OUTPUT_EVENT, { turn, replySeq: output.replySeq, toolBacked: true, toolFields: fields }, { ignorable: true })
+    if (owner !== agent || output?.turn !== turn || !output.enabled) return
+    if (output.replySeq !== undefined) {
+      session.append(ROLEPLAY_OUTPUT_EVENT, { turn, replySeq: output.replySeq, toolBacked: true, toolFields: fields }, { ignorable: true })
+      return
+    }
+    const assistant = output.latestAssistant
+    if (readMainSession || output.calledReplyOrSubagent || !assistant || assistant.data.interrupted
+      || output.directReplySeq === assistant.seq
+      || !assistant.data.message.content.some(block => block.type === 'text' && block.text.trim())) return
+    output.directReplySeq = assistant.seq
+    session.append(ROLEPLAY_OUTPUT_EVENT, { turn, replySeq: assistant.seq, directReply: true }, { ignorable: true })
   })
 }
 

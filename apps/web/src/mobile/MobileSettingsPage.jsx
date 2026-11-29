@@ -3,7 +3,7 @@ import { useProductTranslation } from "../app/i18n/ProductLocaleContext.jsx";
 import { MobileSaveFeedback } from './MobileSaveFeedback.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { useMainPageView } from '../app/windows/MainPageContext.jsx';
-import { ArrowsOutLineVertical, BatteryFull, ChartBar, ChatCenteredText, ChatCircleDots, Check, Clock, Cpu, Image, Info, ListNumbers, Palette, SlidersHorizontal, Tabs, TextT, UserCircle } from '../ui/icons/interfaceIcons.jsx';
+import { ArrowsOutLineVertical, BatteryFull, ChartBar, ChatCenteredText, ChatCircleDots, Check, Clock, Cpu, DownloadSimple, Image, Info, ListNumbers, Palette, SlidersHorizontal, Tabs, TextT, UserCircle } from '../ui/icons/interfaceIcons.jsx';
 import { Avatar } from '../ui/ui/Avatar.jsx';
 import { TunerSliderRow } from '../ui/ui/TunerSliderRow.jsx';
 import { UnsavedChangesDialog } from '../ui/ui/UnsavedChangesDialog.jsx';
@@ -179,6 +179,16 @@ export function MobileSettingsPage() {
   const scroll = useMobileScroll(`settings:${page}`);
   const replyNotifications = window.ElecKoiPlatform?.replyNotifications;
   const backgroundRun = window.ElecKoiPlatform?.backgroundRun;
+  const exportDiagnostics = window.ElecKoiPlatform?.diagnostics?.export;
+  const [diagnosticsExportFailed, setDiagnosticsExportFailed] = useState(false);
+  async function exportRuntimeLogs() {
+    setDiagnosticsExportFailed(false);
+    try { await exportDiagnostics(); }
+    catch (error) {
+      console.error('Android runtime log export could not open:', error);
+      setDiagnosticsExportFailed(true);
+    }
+  }
   function back() {
     if (page.startsWith('chat:')) open('chat');
     else if (page !== 'home') open('home');
@@ -202,11 +212,13 @@ export function MobileSettingsPage() {
         <SettingsRow icon={Image} label={tUi("列表角色图")} value={localizeUiCopy(artworkChoices, tUi).find(item => item.id === appearance.sidebarCharacterArtwork)?.label} onClick={() => open('artwork')} />
         {view.renderLanguageSettings && <LanguageSettings renderLanguageSettings={view.renderLanguageSettings} />}
       </SettingsGroup>
-      {(settingsSections.length > 0 || replyNotifications || backgroundRun) && <SettingsGroup title={tUi("应用")}>
+      {(settingsSections.length > 0 || replyNotifications || backgroundRun || exportDiagnostics) && <SettingsGroup title={tUi("应用")}>
         {settingsSections.map(section => <SettingsRow key={section.id} icon={SlidersHorizontal} label={section.label} onClick={() => open(`dsh:${section.id}`)} />)}
         {replyNotifications && <SettingsRow icon={ChatCircleDots} label={tUi("回复完成通知")} onClick={() => open('notifications')} />}
         {backgroundRun && <SettingsRow icon={Cpu} label={tUi("后台运行")} onClick={() => open('background')} />}
+        {exportDiagnostics && <SettingsRow icon={DownloadSimple} label={tUi("导出运行日志")} onClick={exportRuntimeLogs} />}
       </SettingsGroup>}
+      {diagnosticsExportFailed && <p className="mobile-settings-error" role="alert">{tUi("导出失败。")}</p>}
       <SettingsGroup title={tUi("关于")}><SettingsRow icon={Info} label={tUi("关于 ElecKoi")} onClick={() => open('about')} /></SettingsGroup>
     </>;
   } else if (page === 'profile') {

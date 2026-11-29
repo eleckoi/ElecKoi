@@ -1,0 +1,141 @@
+name: ElecKoi Linux Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag, for example v0.3.10
+        required: true
+        type: string
+      publish_to_release:
+        description: Attach the verified .deb and Linux update manifest to the existing GitHub Release
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and verify the Linux amd64 package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      package: ${{ steps.version.outputs.package }}
+
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.32.1
+          run_install: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Verify tag matches package version
+        id: version
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          version=$(node -p "require('./apps/desktop/package.json').version")
+          if [[ "$RELEASE_TAG" != "v$version" ]]; then
+            echo "::error::Release tag must match apps/desktop/package.json (v$version)."
+            exit 1
+          fi
+          echo "package=eleckoi_${version}_amd64.deb" >> "$GITHUB_OUTPUT"
+
+      - name: Install runner libraries for Electron and the startup check
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2t64 libgbm1 libgtk-3-0t64 libnss3 xauth xvfb
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Electron, the Host, and the web client
+        run: pnpm build
+
+      - name: Rebuild and verify the Linux Electron runtime
+        run: |
+          pnpm rebuild:electron
+          pnpm check:electron-sqlite
+          pnpm check:electron-dsh
+
+      - name: Build the Debian installer
+        run: pnpm exec electron-builder --projectDir apps/desktop --config electron-builder.config.mjs --linux deb --x64 --publish never
+
+      - name: Install and verify the actual Debian package
+        env:
+          PACKAGE: ${{ steps.version.outputs.package }}
+        run: |
+          package="./release/$PACKAGE"
+          test "$(dpkg-deb -f "$package" Architecture)" = amd64
+          test "$(dpkg-deb -f "$package" Package)" = eleckoi
+          node scripts/verify-linux-update-metadata.mjs "$package" release/latest-linux.yml
+          sudo apt-get install -y --no-install-recommends "$package"
+          executable=$(readlink -f /usr/bin/eleckoi)
+          test "$(cat "$(dirname "$executable")/resources/package-type")" = deb
+          test -s "$(dirname "$executable")/resources/app-update.yml"
+          ELECKOI_UNPACKED_DIR="$(dirname "$executable")" pnpm verify:packaged-dsh
+          xvfb-run -a node scripts/verify-linux-desktop-startup.mjs
+
+      - name: Upload the verified package
+        uses: actions/upload-artifact@v4
+        with:
+          name: eleckoi-linux-amd64
+          path: |
+            release/${{ steps.version.outputs.package }}
+            release/latest-linux.yml
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: Attach the Debian package and update manifest to the existing release
+    needs: build
+    if: inputs.publish_to_release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download the verified package
+        uses: actions/download-artifact@v4
+        with:
+          name: eleckoi-linux-amd64
+
+      - name: Publish the Debian package before its update manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          PACKAGE: ${{ needs.build.outputs.package }}
+        run: |
+          assets=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" --jq '.assets')
+          upload() {
+            local file="$1" existing sum
+            existing=$(jq -c --arg name "$file" '[.[] | select(.name == $name)]' <<< "$assets")
+            if [[ "$existing" == '[]' ]]; then
+              gh release upload --repo "$GITHUB_REPOSITORY" "$RELEASE_TAG" "$file"
+            else
+              sum=$(sha256sum "$file")
+              jq -e --arg digest "sha256:${sum%% *}" 'length == 1 and .[0].state == "uploaded" and .[0].digest == $digest' <<< "$existing" >/dev/null || {
+                echo "::error::Published asset $file does not match this build."
+                return 1
+              }
+            fi
+          }
+          upload "$PACKAGE"
+          upload latest-linux.yml

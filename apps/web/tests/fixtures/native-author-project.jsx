@@ -70,7 +70,16 @@ window.mountNativeCharacterFixture = runtime => {
       check(owner); files.set(JSON.stringify([id, file.path]), file.content); workspace.projects.find(item => item.id === id).updatedAt = String(workspace.revision + 1); return updated();
     },
   };
-  const service = new NativeFrontendClient(remote), root = createRoot(document.querySelector('#author-root'));
+  const service = new NativeFrontendClient({
+    eleckoiAuthorFrontends: remote,
+    $stream({ open }) {
+      const controller = new AbortController(), feed = open(controller.signal);
+      return {
+        async *[Symbol.asyncIterator]() { for await (const value of feed) yield { value, accept() {} }; },
+        async dispose() { controller.abort(); },
+      };
+    },
+  }), root = createRoot(document.querySelector('#author-root'));
   const connection = value => ({ getSnapshot: () => value, subscribe: () => () => {} });
   const catalog = { refresh: async () => ({ items: [{ id: characterId, name: 'Synthetic character', persona: {} }] }) };
   function Fixture() {

@@ -1,17 +1,18 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@eleckoi/dsh-product-api/remote'
-import type { FrontendOwner, FrontendWorkspace } from '@eleckoi/dsh-product-api/frontends'
+import type { FrontendOwner, FrontendWorkspace, NativeFrontendChange } from '@eleckoi/dsh-product-api/frontends'
 import { productFailure, ELECKOI_FAILURE_CODES } from '@eleckoi/dsh-product-api'
 import type { CharacterAssetCatalog } from '@eleckoi/dsh-product-api/types'
 
-type Remote = Context['remote']['eleckoiAuthorFrontends']
+type FrontendRemote = Pick<Context['remote'], '$stream' | 'eleckoiAuthorFrontends' | 'eleckoiCharacterAssets'>
 type Watch = { start(): void; close(): void }
 
 /** Native file projects use the generated Remote, independently of chat/script readiness. */
 export class NativeFrontendClient {
   private readonly watchers = new Set<Watch>()
   private closed = false
-  constructor(readonly projects: Remote, readonly assets?: Context['remote']['eleckoiCharacterAssets']) {}
+  constructor(private readonly remote: FrontendRemote) {}
+  get projects(): FrontendRemote['eleckoiAuthorFrontends'] { return this.remote.eleckoiAuthorFrontends }
 
   /** 订阅明确工作区的最新状态，串行重读并释放旧连接。
    * @param owner - 应用或明确角色的工作区。
@@ -47,16 +48,27 @@ export class NativeFrontendClient {
             if (!failed && current() && requested > accepted) read()
           })
         }
-        const stream = this.projects.changes(fixedOwner, generation.signal)
+        const stream = this.remote.$stream<NativeFrontendChange>({
+          name: 'ElecKoi native frontend changes',
+          open: signal => this.projects.changes(fixedOwner, signal),
+          ended: () => Object.assign(new Error(), productFailure(ELECKOI_FAILURE_CODES.lifecycleDisposed,
+            'Native frontend changes stream ended', { what: '原生前端变更流' })),
+          carrierFailed: error => { if (current()) console.warn('前端项目连接中断，正在重新连接。', error) },
+        })
+        const dispose = () => { void stream.dispose() }
+        generation.signal.addEventListener('abort', dispose, { once: true })
         void (async () => {
           try {
-            for await (const change of stream) {
+            for await (const packet of stream) {
               if (!current()) return
+              packet.accept()
+              const change = packet.value
               requested = Math.max(requested, change.revision); read()
             }
-            if (current()) throw productFailure(ELECKOI_FAILURE_CODES.lifecycleDisposed, 'Native frontend changes stream ended', { what: '原生前端变更流' })
-          } catch (error) { if (current()) onError(error) }
-          finally { await stream.dispose() }
+          } finally {
+            generation.signal.removeEventListener('abort', dispose)
+            await stream.dispose()
+          }
         })().catch(error => { if (current()) onError(error) })
       },
       close: () => { stopped = true; abort?.abort(new Error('Frontend workspace released')); this.watchers.delete(watch) },
@@ -73,8 +85,8 @@ export class NativeFrontendClient {
    * @returns 释放订阅。
    */
   watchAssets(characterId: string, listener: (catalog: CharacterAssetCatalog) => void, onError: (error: unknown) => void): () => void {
-    if (!this.assets || this.closed) throw productFailure(ELECKOI_FAILURE_CODES.lifecycleNotReady, '资产服务尚未就绪。', { what: '资产服务' })
-    const remote = this.assets
+    if (this.closed) throw productFailure(ELECKOI_FAILURE_CODES.lifecycleNotReady, '资产服务尚未就绪。', { what: '资产服务' })
+    const remote = this.remote.eleckoiCharacterAssets
     let abort: AbortController | undefined, stopped = false
     const watcher: Watch = {
       start: () => {

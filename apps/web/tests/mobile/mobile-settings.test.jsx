@@ -113,6 +113,24 @@ describe('Android settings presentation with shared PC contracts', () => {
     expect(container.textContent).not.toContain('已放行');
     expect(container.textContent).not.toContain('未限制');
   });
+  it('places runtime log export directly below background running and opens it from settings', async () => {
+    const exportDiagnostics = vi.fn().mockResolvedValue(undefined);
+    window.ElecKoiPlatform = { backgroundRun: {}, diagnostics: { export: exportDiagnostics } };
+    await mount();
+    const rows = [...container.querySelectorAll('button.mobile-settings-row')];
+    const index = rows.findIndex(row => row.textContent === '后台运行');
+    expect(rows[index + 1].textContent).toBe('导出运行日志');
+    await click('导出运行日志');
+    expect(exportDiagnostics).toHaveBeenCalledOnce();
+    expect(view.settingsPage).toBe('home');
+
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    exportDiagnostics.mockRejectedValueOnce(new Error('Synthetic native export failure'));
+    await click('导出运行日志');
+    expect(container.querySelector('[role="alert"]').textContent).toBe('导出失败。');
+    await click('导出运行日志');
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
   it('exposes battery and overlay settings without granting permissions or forcing protection on', async () => {
     window.ElecKoiPlatform = { backgroundRun: {
       status: vi.fn().mockResolvedValue({ batteryExempt: false, backgroundRestricted: false, enhancedEnabled: false, overlayAllowed: false }),

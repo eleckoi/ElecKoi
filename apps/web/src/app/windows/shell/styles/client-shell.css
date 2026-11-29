@@ -15,6 +15,10 @@
   height: 100%;
 }
 
+.official-native-frame > :has(> [data-shell-overlay]) > :has(> [data-slot="sidebar"]) {
+  border-right: none;
+}
+
 /* The outer shell paints the shared caption. Each column starts its own fill below it. */
 :root[data-windows-titlebar] .official-frame-window {
   --caption-band: transparent var(--window-caption-height, 40px);

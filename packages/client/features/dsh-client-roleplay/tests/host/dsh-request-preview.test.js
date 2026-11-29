@@ -150,8 +150,8 @@ describe('actual request previews retained only by the running Host', { timeout:
             : [{ type: 'text', text: '<FINAL>合成最终回复</FINAL>' }]
         } }, { surfaceOp: 'append' })
         if (step < 7) session.append('tool/result', { turn, step, message: {
-          id: `result-${callId}`, role: 'user', source: { kind: 'tool', callId },
-          content: [{ type: 'tool-result', toolCallId: callId, content: [{ type: 'text', text: result }] }]
+          id: `result-${callId}`, role: 'tool', source: { kind: 'tool', callId }, toolCallId: callId,
+          content: [{ type: 'text', text: result }]
         } }, { surfaceOp: 'append' })
         session.append('step/end', { turn, step })
       }
@@ -164,7 +164,10 @@ describe('actual request previews retained only by the running Host', { timeout:
     for (const text of [setting, chat, result, transform.instructions]) expect(JSON.stringify(catalog)).not.toContain(text)
     const items = previews.read(session.id, catalog.at(-1).id).items
     expect(items.filter(item => item.kind === 'user')).toHaveLength(100)
-    expect(items.filter(item => item.kind === 'tool')).toHaveLength(6)
+    const tools = items.filter(item => item.kind === 'tool')
+    expect(tools).toHaveLength(600)
+    expect(tools[0].content).toContain(result)
+    expect(tools.at(-1).content).toContain(result)
     const position = items.findIndex(item => item.anchor === 'insert_point_3')
     expect(items[position]).toMatchObject({ content: setting, title: '合成设定' })
     expect(items[position + 1]).toMatchObject({ title: '用户最新输入', content: chat })

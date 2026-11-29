@@ -2,6 +2,7 @@
   "name": "eleckoi-desktop",
   "version": "0.3.10",
   "description": "ElecKoi offline-first AI desktop client",
+  "homepage": "https://github.com/eleckoi/ElecKoi",
   "author": "ElecKoi",
   "private": true,
   "type": "module",

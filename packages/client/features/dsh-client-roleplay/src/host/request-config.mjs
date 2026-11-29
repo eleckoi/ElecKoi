@@ -1,5 +1,5 @@
 import { readSessionSnapshot } from './session-snapshot.mjs'
-import { isProjectionEnvelope, projectRoleplayDialogue } from './conversation-context.mjs'
+import { isProjectionEnvelope, projectRoleplayPromptNotes } from './conversation-context.mjs'
 
 const COMPACTION_GUARD = '你当前只执行内部历史压缩。只返回非空的纯文本摘要正文；不要调用工具，不要输出推理过程，也不要使用主对话的输出协议标签。'
 
@@ -52,7 +52,7 @@ export function installRequestConfig(agentCtx, snapshotRoot, sourceSessionId, re
     if (!readHistory) return dispatch(options.messages)
     return (async function* () {
       const replies = await readHistory(sourceSessionId, options.signal)
-      yield* dispatch(projectRoleplayDialogue(options.messages, replies, Infinity, { forPrompt: true }))
+      yield* dispatch(projectRoleplayPromptNotes(options.messages, replies, { before: options.messages.length - 1 }))
     })()
   })
   return () => {

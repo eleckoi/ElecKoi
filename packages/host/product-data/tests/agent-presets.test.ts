@@ -408,12 +408,12 @@ describe('agent preset repository', () => {
     ])
     expect(initial.promptPositions).toContainEqual(expect.objectContaining({
       id: 'hidden-tool-timeline',
-      anchor: 'insert_point_5',
-      side: 'after_setting_position'
+      anchor: 'insert_point_4',
+      side: 'before_setting_position'
     }))
     expect(initial.entries.find((entry) => entry.kind === 'hidden_tool_timeline')).toMatchObject({
       content: bundledRoleplayPrompt,
-      position: 'insert_point_5',
+      position: 'insert_point_4',
       promptPositionId: 'hidden-tool-timeline'
     })
     const timestamp = new Date().toISOString()
@@ -532,7 +532,7 @@ describe('agent preset repository', () => {
       .get(saved.id) as { payloadJson: string }
     for (const key of ['content', 'enabled', 'position', 'promptPositionId']) expect(JSON.parse(savedEntry.payloadJson)).not.toHaveProperty(key)
     const second = repository.create('合成独立预设')
-    expect(second.entries.find(entry => entry.kind === 'hidden_tool_timeline')).toMatchObject({ enabled: true, position: 'insert_point_5' })
+    expect(second.entries.find(entry => entry.kind === 'hidden_tool_timeline')).toMatchObject({ enabled: true, position: 'insert_point_4' })
     const exported = repository.export(saved.id, 'json')
     const portable = JSON.parse(Buffer.from(exported.base64, 'base64').toString('utf8'))
     const portableEntry = portable.preset.entries.find((entry: { kind: string }) => entry.kind === 'hidden_tool_timeline')
@@ -545,6 +545,33 @@ describe('agent preset repository', () => {
     database.close(); database.open()
     expect(new AgentPresetRepository(database).get(saved.id).entries.find(entry => entry.kind === 'hidden_tool_timeline'))
       .toMatchObject({ enabled: true, position: 'insert_point_3' })
+  })
+
+  it.each([undefined, 'insert_point_5:after_setting_position'])('refreshes the shipped prompt position from %s and keeps later edits', previousPlacement => {
+    const repository = harness()
+    const preset = repository.active()
+    const database = databases[0]!
+    const path = hiddenTimelineSettingsPath(directories[0]!)
+    const settings = JSON.parse(readFileSync(path, 'utf8'))
+    settings.defaultPlacement = previousPlacement
+    for (const record of Object.values(settings.records[preset.id]) as Array<{ entry: { position: string; promptPositionId: string } }>) {
+      record.entry = { position: 'insert_point_2', promptPositionId: '' }
+    }
+    writeFileSync(path, JSON.stringify(settings))
+
+    database.close(); database.open()
+    const reopened = new AgentPresetRepository(database)
+    const refreshed = reopened.get(preset.id)
+    const position = (value: typeof preset) => value.entries.find(entry => entry.kind === 'hidden_tool_timeline')?.position
+    expect(position(refreshed)).toBe('insert_point_4')
+    const transferred = JSON.parse(Buffer.from(reopened.export(preset.id, 'json').base64, 'base64').toString('utf8'))
+    expect(transferred.preset.versions[0].entries).toContainEqual(expect.objectContaining({
+      id: 'built-in-hidden-tool-timeline', position: 'insert_point_4', prompt_position_id: 'hidden-tool-timeline'
+    }))
+    reopened.save({ ...refreshed, entries: refreshed.entries.map(entry => entry.kind === 'hidden_tool_timeline'
+      ? { ...entry, position: 'insert_point_5', promptPositionId: '' } : entry) })
+    database.close(); database.open()
+    expect(position(new AgentPresetRepository(database).get(preset.id))).toBe('insert_point_5')
   })
 
   it('saves the shared prompt in a file and leaves it out of portable presets', () => {

@@ -1491,8 +1491,34 @@ describe('DSH ElecKoi conversation client model', () => {
       for (const listener of targetListeners) listener()
       await vi.waitFor(() => expect(changes.filter(change => change.name === 'agent.run.finished')).toHaveLength(2))
       expect(changes.find(change => change.name === 'agent.run.finished' && change.payload.turn === 4)!.payload.message).toBeNull()
+      const text = '合成普通角色正文。'
+      const fallback = [
+        durable('turn/start', 12, { turn: 5 }),
+        durable('step/start', 13, { turn: 5, step: 1 }),
+        durable('eleckoi/roleplay-output', 14, { turn: 5, toolFields: { 角色: { speakerName: '角色' } } }),
+        durable('assistant/message', 15, { turn: 5, step: 1, stream: [], message: {
+          role: 'assistant', id: 'synthetic-direct', source: { kind: 'model', provider: 'synthetic', model: 'synthetic' },
+          content: [{ type: 'reasoning', text: '合成思考' }, { type: 'text', text }]
+        } }),
+        durable('step/end', 16, { turn: 5, step: 1 }),
+        durable('eleckoi/roleplay-output', 17, { turn: 5, replySeq: 15, directReply: true }),
+        durable('turn/end', 18, { turn: 5, reason: { kind: 'completed' } }),
+      ]
+      for (const item of fallback) {
+        if (item.event.type === 'assistant/message') events.settleAssistant('synthetic-direct-attempt', item)
+        else events.append(item)
+      }
+      const projected = officialChatFixture().replace(fallback.map(({ event }) => event.type === 'assistant/message'
+        ? { ...event, surfaceOp: 'append' } : event))
+      nodes = new Map(projected.order.map(key => [key, projected.nodes.get(key)]))
+      turns = new Map([[5, projected.timeline.turns.get(5)]])
+      for (const listener of targetListeners) listener()
+      await vi.waitFor(() => expect(changes.find(change => change.name === 'agent.run.finished' && change.payload.turn === 5)?.payload)
+        .toMatchObject({ reason: 'completed', message: { id: 'synthetic-direct', content: text, displayContent: text } }))
+      const message = await api.messages.get('synthetic-direct')
+      expect(message).toMatchObject({ content: text, displayContent: text, sequence: 15 })
       catalog.activate(''); await settle(); const count = changes.length
-      events.append(durable('turn/start', 12, { turn: 5 })); await settle()
+      events.append(durable('turn/start', 19, { turn: 6 })); await settle()
       expect(changes).toHaveLength(count); expect(report).not.toHaveBeenCalled()
     } finally {
       await runtime.dispose(); page.window.close(); r.dispose()

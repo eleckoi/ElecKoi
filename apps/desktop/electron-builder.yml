@@ -14,12 +14,8 @@ files:
   - package.json
 
 extraResources:
-  - from: resources/native
-    to: native
   - from: node_modules/pnpm
     to: dsh/pnpm
-  - from: resources/dsh/node-bin
-    to: dsh/node-bin
 
 asar: true
 asarUnpack:
@@ -37,6 +33,11 @@ publish:
 
 win:
   icon: resources/icons/eleckoi-app-icon.ico
+  extraResources:
+    - from: resources/native
+      to: native
+    - from: resources/dsh/node-bin
+      to: dsh/node-bin
   # These packages bundle several prebuilds without package-level cpu/os fields.
   # Their loaders select process.platform/process.arch; retain that exact target.
   files:
@@ -53,6 +54,36 @@ win:
       arch:
         - x64
   artifactName: ${productName}-${version}-${arch}-setup.${ext}
+
+linux:
+  executableName: eleckoi
+  icon: resources/icons/eleckoi-app-icon.png
+  category: Utility
+  target:
+    - target: deb
+      arch:
+        - x64
+  extraResources:
+    - from: resources/dsh/node-bin
+      to: dsh/node-bin
+      filter: [node]
+  files:
+    - '!resources/dsh/node-bin/**/*'
+    - '!**/node_modules/node-pty/prebuilds/!(linux-${arch}){,/**/*}'
+    - '!**/node_modules/node-pty/third_party/conpty{,/**/*}'
+    - '!**/node_modules/@deepseek-ai/libreoffice-kit/frame-forwarding/prebuilds/!(linux-${arch}){,/**/*}'
+    - '!**/node_modules/better-sqlite3/{src,deps}{,/**/*}'
+    - '!**/node_modules/better-sqlite3/build/Release/obj{,/**/*}'
+    - '!**/node_modules/better-sqlite3/build/**/*.{a,o,d,gypi,mk}'
+    - '!**/node_modules/better-sqlite3/build/Makefile'
+    - '!**/node_modules/**/tsconfig*.tsbuildinfo'
+  asarUnpack:
+    - '**/node_modules/{sharp,@img}/**/*'
+
+deb:
+  packageName: eleckoi
+  artifactName: eleckoi_${version}_amd64.${ext}
+  maintainer: ElecKoi <ElecGhost@users.noreply.github.com>
 
 nsis:
   include: scripts/installer.nsh

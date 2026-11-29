@@ -1,0 +1,6 @@
+name = "eleckoi-report-relay"
+main = "src/index.ts"
+compatibility_date = "2026-11-29"
+keep_vars = true
+
+# 飞书应用凭据通过托管平台的 Secrets 配置。目标表通过 FEISHU_BASE_TOKEN 和 FEISHU_TABLE_ID 配置。

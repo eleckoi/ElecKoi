@@ -50,7 +50,7 @@ describe('reasoning regex in the actual roleplay request projection', () => {
     const source = [user('synthetic-old-input', 'Old input'), old, user('synthetic-input', 'New input'), current, result];
     const snapshot = requestProjectionSnapshot({ historyMode: 'prefix', history: [], reasoningPromptRules: [rule()] });
     const output = projectRequestInput(source, snapshot, { instructions: null, currentPromptText: null });
-    expect(output.find(message => message.id === old.id).content).toEqual([{ type: 'text', text: 'Old reply' }]);
+    expect(output.find(message => message.id === old.id)).toBe(old);
     expect(output.find(message => message.id === current.id).content).toEqual([
       { type: 'reasoning', text: 'CHANGED current' }, current.content[1], current.content[2],
     ]);

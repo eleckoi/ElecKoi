@@ -254,13 +254,22 @@ window.__ModuleLoader__.load({
     function roleplayOutputByTurn(nodes, markers) {
       const turns = new Map()
       for (const marker of markers) {
-        const { turn, replySeq, toolBacked } = marker.data
-        if (replySeq !== undefined && !toolBacked && turns.has(turn)) continue
+        const { turn, replySeq, toolBacked, directReply } = marker.data
+        const existing = turns.get(turn)
+        if (directReply && existing) {
+          existing.direct = marker
+          continue
+        }
+        if (replySeq !== undefined && !toolBacked && existing) continue
         turns.set(turn, { marker, nodes: [] })
       }
       if (!turns.size) return turns
       for (const node of nodes) {
-        if (node.kind === 'assistant-step' || node.kind === 'tool-call') turns.get(nodeTurn(node))?.nodes.push(node)
+        const turn = turns.get(nodeTurn(node))
+        if (!turn) continue
+        if (node.kind === 'assistant-step' || node.kind === 'tool-call') turn.nodes.push(node)
+        if (node.kind === 'turn-tail' && turn.direct && turn.direct.data.replySeq === node.data.closing?.finalNode?.seq
+          && node.location?.turn?.end?.data.reason.kind === 'completed') turn.marker = turn.direct
       }
       const outputs = new Map()
       for (const [turn, { marker, nodes }] of turns) {
@@ -273,14 +282,15 @@ window.__ModuleLoader__.load({
         }
         const output = projectRoleplayOutput(marker, nodes)
         outputs.set(turn, output)
-        if (marker.data.toolBacked) settledRoleplayOutputs.set(marker, { nodes, output })
+        if (marker.data.toolBacked || marker.data.directReply) settledRoleplayOutputs.set(marker, { nodes, output })
       }
       return outputs
     }
 
     function projectRoleplayOutput({ seq, time, data }, nodes) {
-      const { replySeq, toolBacked, nativeText, toolFields, editedText, editedBlocks } = data
-      const output = { markerSeq: seq, time, replySeq, toolBacked, nativeText, toolFields, editedText, editedBlocks }
+      const { replySeq, toolBacked, directReply, nativeText, toolFields, editedText, editedBlocks } = data
+      const output = { markerSeq: seq, time, replySeq, toolBacked, directReply, nativeText, toolFields, editedText, editedBlocks }
+      if (directReply) return output
       const steps = new Map()
       for (const node of nodes) {
         if (!nativeText && !toolFields) break
@@ -354,6 +364,14 @@ window.__ModuleLoader__.load({
       if (node && output?.toolBacked && output.text) {
         return { seq: output.markerSeq, time: output.time, anchorSeq: output.bodySeq ?? output.replySeq,
           content: output.text, displayContent: output.text, usage: closing?.usage }
+      }
+      if (output?.directReply) {
+        const final = closing?.finalNode
+        if (!final || final.seq !== output.replySeq || final.interrupted
+          || node.location?.turn?.end?.data.reason.kind !== 'completed') return undefined
+        const text = assistantText(closing.blocks)
+        return text.trim() ? { seq: final.seq, time: final.time, messageId: final.messageId,
+          anchorSeq: final.seq, content: text, displayContent: text, usage: closing.usage } : undefined
       }
       if (!closing || output) return undefined
       const { seq, time, messageId, interrupted } = closing.finalNode

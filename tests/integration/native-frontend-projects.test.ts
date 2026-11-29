@@ -172,7 +172,7 @@ describe('native frontend Remote and resources', () => {
       throw new Error(`Unexpected native Client dependency: ${name}`)
     }))
     await client.remote.$mount(TYPERT_REMOTE)
-    const frontend = new NativeFrontendClient(client.remote.eleckoiAuthorFrontends)
+    const frontend = new NativeFrontendClient(client.remote)
     cleanups.push(async () => { frontend.dispose(); await client.fiber.dispose() })
     const received = vi.fn(), errors = vi.fn(), stop = frontend.watch(app, received, errors)
     await vi.waitFor(() => expect(received).toHaveBeenCalledWith(expect.objectContaining({ revision: 0, projects: [] })))

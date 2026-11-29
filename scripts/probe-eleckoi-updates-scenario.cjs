@@ -1,23 +1,43 @@
 const assert = require('node:assert/strict')
 const { EventEmitter } = require('node:events')
-const { writeFileSync } = require('node:fs')
-const { resolve } = require('node:path')
+const { mkdirSync, mkdtempSync, readFileSync, writeFileSync } = require('node:fs')
+const { join, resolve } = require('node:path')
 const { loadNativeModule } = require('./probe-desktop-native.cjs')
 
-exports.createUpdateProbe = ({ ipcMain, getWindow, overlays }) => {
+exports.createUpdateProbe = ({ ipcMain, getWindow, overlays, preview }) => {
   const { UpdateService } = loadNativeModule('apps/desktop/src/main/modules/updates/UpdateService.ts')
   const { DesktopUpdatePrompts } = loadNativeModule('apps/desktop/src/main/modules/updates/DesktopUpdatePrompts.ts')
+  const { resolveDesktopLocale } = loadNativeModule('apps/desktop/src/main/platform/electron/dsh/locale.ts')
   const { presentDesktopUpdate } = loadNativeModule('apps/desktop/src/main/modules/updates/dsh/update-presentation.ts')
+  const installer = preview ? 'eleckoi_0.3.11_amd64.deb' : 'synthetic.exe'
+  const version = preview ? '0.3.11' : '0.2.20'
+  const total = preview ? 256 * 1_048_576 : 100
+  const capture = async (view, name) => {
+    if (!preview) return
+    mkdirSync(preview, { recursive: true })
+    const bounds = await view.executeJavaScript(`(async()=>{
+      await document.fonts.ready
+      await Promise.all(document.getAnimations().map(animation=>animation.finished.catch(()=>{})))
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+      const {x,y,width,height}=document.getElementById('dialog').getBoundingClientRect()
+      return {x:Math.floor(x)-20,y:Math.floor(y)-20,width:Math.ceil(width)+40,height:Math.ceil(height)+40}
+    })()`)
+    const screenshot = await view.capturePage(bounds)
+    assert.ok(!screenshot.isEmpty(), `Empty update preview ${name}`)
+    writeFileSync(join(preview, `${name}.png`), screenshot.toPNG())
+  }
   let surface
   const create = overlays.create.bind(overlays)
   overlays.create = (...args) => { surface = create(...args); return surface }
-  const prompts = new DesktopUpdatePrompts(resolve('apps/desktop/out/preload/preload-update-dialog.cjs'), getWindow, overlays)
-  const info = { version: '0.2.20', releaseName: 'ElecKoi v0.2.20', releaseNotes: 'Synthetic update', releaseDate: '2026-11-06T00:00:00Z', files: [{ url: 'synthetic.exe', sha512: 'synthetic', size: 100 }] }
+  const prompts = new DesktopUpdatePrompts(resolve('apps/desktop/out/preload/preload-update-dialog.cjs'), getWindow, overlays,
+    preview ? resolveDesktopLocale('zh') : undefined, preview ? 'linux' : process.platform)
+  const info = { version, releaseName: `ElecKoi v${version}`, releaseNotes: preview ? 'Linux Mint 可在应用内检查更新并下载安装。' : 'Synthetic update',
+    releaseDate: '2026-11-06T00:00:00Z', files: [{ url: installer, sha512: 'synthetic', size: total }] }
   const updater = new EventEmitter()
   let checks = 0, downloads = 0, installs = 0, completeDownload, active = false
   updater.checkForUpdates = async () => { checks++; updater.emit('update-available', info); return { updateInfo: info, isUpdateAvailable: true } }
   updater.downloadUpdate = () => { downloads++; return new Promise(done => { completeDownload = () => {
-    updater.emit('update-downloaded', { ...info, downloadedFile: 'synthetic.exe' }); done([])
+    updater.emit('update-downloaded', { ...info, downloadedFile: installer }); done([])
   } }) }
   updater.quitAndInstall = () => { installs++ }
   const publish = status => {
@@ -33,6 +53,35 @@ exports.createUpdateProbe = ({ ipcMain, getWindow, overlays }) => {
     ? { ...service.status(), ...presentDesktopUpdate(service.nativeStatus()) } : service[method](...args))
   return {
     dispose() { prompts.dispose(); service.dispose(); for (const name of channels) ipcMain.removeHandler(`dsh-desktop:updates-${name}`) },
+    async captureLinuxFlow() {
+      const at = async expression => {
+        const deadline = Date.now() + 10000
+        while (Date.now() < deadline) {
+          const view = surface?.webContents
+          if (view && !view.isDestroyed() && await view.executeJavaScript(expression)) return view
+          await new Promise(resolve => setTimeout(resolve, 50))
+        }
+        throw new Error(`Update preview did not reach ${expression}`)
+      }
+      service.start()
+      const offer = await at(`document.querySelector('#title')?.textContent.includes('发现新版本')`)
+      assert.equal(downloads, 0)
+      await capture(offer, 'offer')
+      await offer.executeJavaScript(`document.querySelector('#actions button').click()`)
+      const progress = await at(`document.querySelector('#title')?.textContent.includes('%')`)
+      updater.emit('download-progress', { percent: 47, transferred: Math.round(total * .47), total, bytesPerSecond: 8_388_608 })
+      await at(`document.querySelector('#title')?.textContent.includes('47%')`)
+      await capture(progress, 'download')
+      completeDownload()
+      const confirm = await at(`document.querySelector('#actions button')?.textContent.includes('安装')`)
+      assert.equal(installs, 0)
+      await capture(confirm, 'install')
+      await confirm.executeJavaScript(`document.querySelector('#actions button').click()`)
+      const deadline = Date.now() + 5000
+      while (!installs && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50))
+      assert.equal(installs, 1)
+      console.log('Linux update offer, download, confirmation and installer handoff captured with the production shell.')
+    },
     async run({ window, waitFor, errors, restart }) {
       const execute = source => window.webContents.executeJavaScript(source)
       const click = selector => execute(`document.querySelector(${JSON.stringify(selector)}).click()`)
@@ -87,7 +136,8 @@ exports.createUpdateProbe = ({ ipcMain, getWindow, overlays }) => {
       let visible = true
       window.isVisible = () => visible
       service.start()
-      const offer = await native(`document.body.innerText.includes('0.2.20') && !!document.querySelector('#actions button')`)
+      const hasVersion = `document.body.innerText.includes(${JSON.stringify(version)}) && !!document.querySelector('#actions button')`
+      const offer = await native(hasVersion)
       assert.equal(downloads, 0, 'Automatic discovery must offer before downloading')
       await offer.executeJavaScript(`document.querySelector('#close').click()`)
       await openSidebar()
@@ -100,13 +150,13 @@ exports.createUpdateProbe = ({ ipcMain, getWindow, overlays }) => {
       assert.ok(placement.width > 60 && placement.height >= 28)
       assert.equal(placement.color, placement.expected)
       await click('.sidebar-update-seat button')
-      const reopenedOffer = await native(`document.body.innerText.includes('0.2.20') && !!document.querySelector('#actions button')`)
+      const reopenedOffer = await native(hasVersion)
       await reopenedOffer.executeJavaScript(`document.querySelector('#actions button').click()`)
       const progressView = await native(`document.querySelector('#title').textContent.includes('%')`)
-      updater.emit('download-progress', { percent: 46, transferred: 46, total: 100, bytesPerSecond: 10 })
+      updater.emit('download-progress', { percent: 46, transferred: Math.round(total * .46), total, bytesPerSecond: Math.round(total * .1) })
       await native(`document.querySelector('#title').textContent.includes('46%')`)
       await progressView.executeJavaScript(`document.querySelector('#close').focus()`)
-      updater.emit('download-progress', { percent: 47, transferred: 47, total: 100, bytesPerSecond: 10 })
+      updater.emit('download-progress', { percent: 47, transferred: Math.round(total * .47), total, bytesPerSecond: Math.round(total * .1) })
       await native(`document.querySelector('#title').textContent.includes('47%')`)
       assert.equal(await progressView.executeJavaScript(`document.activeElement.id`), 'close', 'Progress must preserve the close target')
       await progressView.executeJavaScript(`document.querySelector('#close').click()`)
@@ -129,7 +179,7 @@ exports.createUpdateProbe = ({ ipcMain, getWindow, overlays }) => {
       await waitFor(`document.querySelector('.sidebar-update-seat button')?.getAttribute('aria-label').includes('重启')`, 'Downloaded state missing')
       assert.equal(installs, 0)
       visible = true; window.emit('show')
-      const view = await native(`document.body.innerText.includes('0.2.20') && !!document.querySelector('#actions button')`)
+      const view = await native(hasVersion)
       assert.equal(view.getURL(), 'dsh-app://shell/update-dialog.html')
       assert.equal(await execute(`!!document.querySelector('.app-update-dialog')`), false)
       if (process.env.ELECKOI_CLIENT_PROBE_SCREENSHOT) writeFileSync(process.env.ELECKOI_CLIENT_PROBE_SCREENSHOT, (await window.webContents.capturePage()).toPNG())
@@ -147,4 +197,37 @@ exports.createUpdateProbe = ({ ipcMain, getWindow, overlays }) => {
       process.stdout.write('Official eight-language selection and Host restart persistence; automatic update offers, bottom-right sidebar update progress, unclipped tooltip, live progress, background dismissal/reopen without duplicate downloads, ready confirmation on return and active-task confirmation passed; no executable installed.\n')
     }
   }
+}
+
+if (process.argv.includes('--linux-preview')) {
+  const { app, BrowserWindow, ipcMain, nativeTheme, protocol } = require('electron')
+  const directory = resolve(process.env.ELECKOI_LINUX_UPDATE_PREVIEW || 'build/linux-update-preview')
+  mkdirSync(directory, { recursive: true })
+  app.setPath('userData', mkdtempSync(join(directory, 'profile-')))
+  protocol.registerSchemesAsPrivileged([{ scheme: 'dsh-app', privileges: { standard: true, secure: true } }])
+  app.whenReady().then(async () => {
+    const types = { 'update-dialog.html': 'text/html', 'update-dialog.css': 'text/css', 'update-dialog.js': 'text/javascript',
+      'scrollbar.css': 'text/css', 'design-platform.css': 'text/css', 'shell-theme.js': 'text/javascript', 'update-close.svg': 'image/svg+xml' }
+    protocol.handle('dsh-app', request => {
+      const url = new URL(request.url), file = url.pathname.slice(1)
+      if (url.host !== 'shell' || !Object.hasOwn(types, file)) return new Response(null, { status: 404 })
+      return new Response(readFileSync(resolve('apps/desktop/resources/shell', file)), { headers: { 'content-type': types[file] } })
+    })
+    nativeTheme.themeSource = 'light'
+    const window = new BrowserWindow({ show: false, width: 960, height: 700,
+      webPreferences: { offscreen: true, backgroundThrottling: false } })
+    window.isVisible = () => true
+    // Render the actual shell document offscreen. A child View attached to a hidden owner
+    // may never receive a compositor frame when the host platform is Windows.
+    const overlays = { create(_parent, preload) {
+      const dialog = new BrowserWindow({ show: false, width: 960, height: 640, webPreferences: {
+        preload, offscreen: true, backgroundThrottling: false, contextIsolation: true, sandbox: true
+      } })
+      return { webContents: dialog.webContents, focus() {}, loadURL: url => dialog.loadURL(url),
+        isDestroyed: () => dialog.isDestroyed(), destroy: () => dialog.destroy() }
+    } }
+    const probe = exports.createUpdateProbe({ ipcMain, getWindow: () => window, overlays, preview: directory })
+    try { await probe.captureLinuxFlow() }
+    finally { probe.dispose(); window.destroy(); protocol.unhandle('dsh-app') }
+  }).then(() => app.exit(0), error => { console.error(error); app.exit(1) })
 }

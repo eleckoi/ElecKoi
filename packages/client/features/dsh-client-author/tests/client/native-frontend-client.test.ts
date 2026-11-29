@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { RemoteStream, RemoteStreamCarrierError } from '@deepseek-ai/dsh-api-gateway/client'
 import { NativeFrontendClient } from '@eleckoi/dsh-client-author/frontends'
 // @ts-expect-error UI command mapper is a JavaScript module.
 import { requestNativeFrontend } from '../../../../../../apps/web/src/modules/authorFrontend/model/nativeFrontendRequest.js'
@@ -15,7 +16,7 @@ class Feed {
   readonly dispose = vi.fn(async () => { this.closed = true; this.wake?.() })
   constructor(signal: AbortSignal) { signal.addEventListener('abort', () => { void this.dispose() }, { once: true }) }
   push(revision: number) { this.queue.push({ kind: 'changed', revision }); this.wake?.() }
-  fail() { this.error = new Error('Synthetic stream failure'); this.wake?.() }
+  fail(error = new Error('Synthetic stream failure')) { this.error = error; this.wake?.() }
   async *[Symbol.asyncIterator]() {
     while (!this.closed) {
       if (this.error) throw this.error
@@ -29,7 +30,12 @@ function fixture() {
   const remote = { workspace: vi.fn(async () => ({ ok: true, value: value(0) })),
     changes: vi.fn((_owner: any, signal: AbortSignal) => { const feed = new Feed(signal); feeds.push(feed); return feed }),
   }
-  const client = new NativeFrontendClient(remote as any)
+  const connection = { generation: { getSnapshot: () => ({ id: 1, host: {} }), subscribe: () => () => {} } }
+  const client = new NativeFrontendClient({
+    eleckoiAuthorFrontends: remote as any,
+    eleckoiCharacterAssets: {} as any,
+    $stream: options => new RemoteStream(connection, options),
+  })
   cleanups.push(() => client.dispose())
   return { remote, client, feeds, received, error }
 }
@@ -85,6 +91,27 @@ describe('native frontend Client', () => {
     r.feeds[0]!.push(2); await vi.waitFor(() => expect(r.received).toHaveBeenLastCalledWith(value(2)))
     r.feeds[0]!.fail(); await vi.waitFor(() => expect(r.error).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'Synthetic stream failure' })))
   })
+  it('keeps the published project snapshot during a carrier loss and reads again after reconnect', async () => {
+    const r = fixture()
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      r.client.watch(owner, r.received, r.error)
+      r.feeds[0]!.push(0)
+      await vi.waitFor(() => expect(r.received).toHaveBeenCalledExactlyOnceWith(value(0)))
+      const closed = new RemoteStreamCarrierError('api gateway: Remote stream WebSocket closed')
+      r.feeds[0]!.fail(closed)
+      await vi.waitFor(() => expect(r.feeds).toHaveLength(2))
+      expect(warning).toHaveBeenCalledWith(expect.any(String), closed)
+      expect(r.error).not.toHaveBeenCalled()
+      expect(r.received).toHaveBeenCalledTimes(1)
+      r.remote.workspace.mockResolvedValue({ ok: true, value: value(1) })
+      r.feeds[1]!.push(1)
+      await vi.waitFor(() => expect(r.received).toHaveBeenLastCalledWith(value(1)))
+      expect(r.error).not.toHaveBeenCalled()
+    } finally {
+      warning.mockRestore()
+    }
+  })
   it('rejects mismatched snapshot ownership rather than assigning it to the requested character', async () => {
     const r = fixture(); r.client.watch({ scope: 'character', characterId: 'synthetic-character' }, r.received, r.error)
     r.feeds[0]!.push(0)
@@ -124,7 +151,7 @@ it('recovers asset reads after failure and releases stale role subscriptions acr
   let finish!:(value:any)=>void;
   const assets={list:vi.fn(async()=>({ok:true,value:catalog(1)})),changes:vi.fn((_id:string,signal:AbortSignal)=>{const feed=new Feed(signal);feeds.push(feed);return feed})};
   assets.list.mockResolvedValueOnce({ok:false,error:{code:'synthetic/read',message:'Synthetic failure'}} as any);
-  const client=new NativeFrontendClient({} as any,assets as any);cleanups.push(()=>client.dispose());
+  const client=new NativeFrontendClient({eleckoiCharacterAssets:assets} as any);cleanups.push(()=>client.dispose());
   const stop=client.watchAssets('synthetic-owner',received,error);feeds[0]!.push(0);
   await vi.waitFor(()=>expect(error).toHaveBeenCalledOnce());expect(received).not.toHaveBeenCalled();
   feeds[0]!.push(1);await vi.waitFor(()=>expect(received).toHaveBeenCalledWith(catalog(1)));

@@ -1,4 +1,5 @@
 {
+  "feishuRelayEndpoint": "https://eleckoi-report-relay.buliansama.workers.dev/report",
   "form": {
     "shareUrl": "https://icnhqa31jmpu.feishu.cn/share/base/form/shrcnTVcCOAWeJGqYv7mBaWCgrg",
     "fields": {

@@ -27,7 +27,7 @@
 
 公开数据库 v11 到 v12 的迁移统一建立显示模板、完整编辑器版本、正则整体启停与聊天历史状态存储，并原子整理已移除的快捷命令正则目标：混合目标保留其他目标；仅有该目标的规则停用，保留原始名称、表达式与替换文本。当前全局、角色、预设规则及预设历史版本使用同一正式目标集合。无效的回复规则快照列删除，当前显示规则仍即时作用于 Session 正文。
 
-推理正则的显示结果只保存在 Client/Host 显示投影中，原始思考文本仍来自 Session。提示词规则仅处理本轮后续模型请求中的推理文本副本，旧轮次保持用户输入与角色最终正文。无选定目标的旧规则不自动归入 AI 回复；携带不透明模型回放数据的推理不能改写后沿用回放信息，实际发生替换时明确失败，显示正则仍可使用。
+推理正则的显示结果只保存在 Client/Host 显示投影中，原始思考文本来自 Session。提示词规则仅处理本轮后续模型请求中的推理文本副本，历史推理沿 DSH 原生消息回放。无选定目标的旧规则不自动归入 AI 回复。携带不透明模型回放数据的推理发生提示词替换时明确失败，显示正则仍可使用。
 
 本批未发布改动统一并入 v12→v13：角色的多开场白迁到 `character_openings`，每个角色只有一份开场白列表、默认开场白编号和整体启停。每条开场白保存标题、正文和变量绑定，不存在独立开场白版本。当前默认开场白保持，原设定库各快照中的不同开场白并入同一列表；同编号但正文或绑定不同的条目分配新编号完整保留。迁移后删除设定库中的开场白内容及关联、`character_text_contents` 中的旧开场正文和 `characters.showOpening` 冗余列。聊天中已选开场白、聊天变量和 Session 日志不修改。
 
@@ -63,7 +63,7 @@
 
 ElecKoi 当前 49 张产品表需要关系、外键、排序、搜索、跨表事务和从 v1 连续迁移到当前版本。锁定版本的 DSH Storage 不提供二级索引、跨表事务或自动迁移，因此不替代这套关系型产品库。两者遵守同一所有权边界：只在 DSH Host 打开，Client 通过正式 Remote 调用；新增简单 KV 领域时先评估 `ctx.storageDomain`，新增关系型领域则进入本产品库并维护迁移链。聊天正文与轨迹仍由 DSH Session 持久化，查询索引由官方 `dsh-session-query-sqlite` 负责。
 
-角色扮演的下一轮模型请求从 Session 投影：旧轮次只携带用户输入和角色最终正文，旧推理、工具过程与 Provider replay state 不再发送；当前轮次流程完整保留。该投影不会删除历史轨迹。编辑、删除、回退和重新生成保持同一聊天与 Session ID。
+角色扮演的模型请求直接复用 DSH Session 表层消息，包括推理、工具调用、工具结果和 Provider replay state。手动编辑及显式 AI 回复提示词规则作为附加文字进入请求，原始调用参数可继续回放。官方摘要会替换模型后续使用的历史范围，原始轨迹继续保留。编辑、删除、回退和重新生成保持同一聊天与 Session ID。
 
 角色聊天的生成归属按会话区分，切换角色、打开其他历史或新建聊天不会停止原会话。Client 中每个进行中的发送／重新生成独立持有官方 Session 引用，准备、执行与保存结束后释放；当前页面引用只控制显示。后台结果按发起会话读取，不重新选中它或覆盖当前页面的消息、草稿和生成状态，停止只指向当前会话的请求。并发状态仅存在于运行内存，不增加数据库字段、历史副本或迁移。
 
@@ -95,7 +95,7 @@ ElecKoi 当前 49 张产品表需要关系、外键、排序、搜索、跨表�
 19. v19：转换旧 EJS 引用设定和其状态快照，保留有效正文。
 20. v20：独立保存登场角色，为旧卡补一个角色。已有本地头像复制到卡片资产库，保留旧聊天使用的媒体引用。同一事务更新旧角色预设默认计划、提示词元数据和工具配置。
 
-「隐藏工具调用过程」正文由 Host 从数据库同目录的 `hidden-tool-timeline.txt` 读取，同一本地资料中的角色预设共用。该条目固定启用。`hidden-tool-timeline-settings.json` 按预设及其版本保存位置，预设导入导出继续携带各自的位置。读取时忽略历史关闭值。数据库打开阶段的一次性搬迁先落盘位置，再从当前预设和保存版本的数据库记录中删除正文、开关、位置及位置引用字段。随包模板变动时，Host 直接替换本机文本。普通版本更新沿用已有文件。后续修改模板或位置都无需提升数据库版本。
+「隐藏工具调用过程」正文由 Host 从数据库同目录的 `hidden-tool-timeline.txt` 读取，同一本地资料中的角色预设共用。该条目固定启用。`hidden-tool-timeline-settings.json` 按预设及其版本保存位置，预设导入导出继续携带各自的位置。读取时忽略历史关闭值。数据库打开阶段的一次性搬迁先落盘位置，再从当前预设和保存版本的数据库记录中删除正文、开关、位置及位置引用字段。随包模板变动时，Host 直接替换本机文本。随包默认位置变动时，Host 更新该条目及其专用插入位置，当前默认位于最新用户输入下方。默认位置相同的版本保留手动选择。后续修改模板或位置都无需提升数据库版本。
 
 `character_cast_members` 保存角色顺序、名字、图片资产编号和圆形取景。头像原图在角色卡资产库 `character-assets/characters/<卡片编号的 SHA-256>/blobs/<图片的 SHA-256>`。同卡相同图片共用文件。圆形头像从同一张图取景，旧卡原来就有独立圆形或方形图时保留该图。角色卡封面仍由资料页的媒体槽管理。PNG 和 ZIP 的原生角色卡内容升级到 v4，携带名册、取景和所需图片。
 
@@ -154,9 +154,11 @@ v16→v17 在单个原子步骤中为两张原有表增加来源列，保留初�
 
 ### 统一待退役清单
 
+- [Linux `.deb` 安装结果适配](../apps/desktop/src/main/modules/updates/LinuxDebUpdater.ts) 在 Linux 用户确认安装后，用系统 APT 的事务结果判断成功，避免锁定的 `DebUpdater` 在安装失败后把依赖修复当成安装成功。适配只影响已校验安装包的系统交接，不转换应用数据。锁定上游可正确报告安装失败、授权取消和成功重启，并通过 Mint 覆盖更新及失败重试后，移除适配、更新插件中的选择、专项回归及本条登记。
+
 - [Windows 完整安装包续传适配](../apps/desktop/src/main/modules/updates/full-installer-resume.ts) 在完整包下载中，把尚未下完的安装包和校验信息存到更新缓存根目录的 `resume/`，与 `pending/` 并列。完整包校验通过后交回更新器。确认目标已替换、切换渠道或已有可安装的更新时，清理续传缓存。锁定的上游 Windows 完整包下载能在中断和重启后续传，并通过替换目标、完整校验和清理回归后，先清理仍支持升级的安装中残留的旧 `resume/`，再移除此适配、下载和协调器接入、适配专用回归及本条登记。保留更新全流程回归。
 
-- [角色聊天压缩计量适配](../packages/client/features/dsh-client-roleplay/src/host/conversation-context.mjs) 在角色会话发包前，按最终请求估算自动压缩压力，选段时保护当前轮，生成摘要前从已确认的提交还原角色正文。会话事件格式和旧工具轨迹保持原样。锁定上游可对产品投影后的请求计量、保护当前轮、投影摘要内容并在摘要后重新生成请求时，迁移投影注册入口，删除三个依赖补丁中的对应段与登记，更新锁文件，保留在上游入口运行的阈值、多人发言和轨迹回归。
+- [角色聊天压缩计量适配](../packages/client/features/dsh-client-roleplay/src/host/conversation-context.mjs) 在角色会话发包前，按包含角色设定和提示词规则的最终请求估算自动压缩压力。范围和工具配对由 DSH 原生引擎决定。这段适配不转换持久历史。锁定的上游可以计量最终请求并在原生压缩后重建请求，且自动、手动、阈值和工具配对回归均通过时，将请求投影和预览移到官方入口，删除 Agent Loop、Compaction Basic、Token Meter 三个补丁中的对应段和登记，更新锁文件。
 
 - [酒馆 V1 角色卡导入](../packages/host/product-data/src/domain/characterTransfer/characterCardFormats.ts) 在解析独立 JSON 或 PNG 内嵌角色卡时识别根层角色字段，以共用转换流程生成当前角色、设定和开场白。停止支持 SillyTavern V1 JSON 和 PNG 导入后，删除根层识别、V1 作者备注映射及专项回归。
 
@@ -199,7 +201,7 @@ v16→v17 在单个原子步骤中为两张原有表增加来源列，保留初�
 | [自动插画配置 v4/v5 → v6](../packages/host/product-data/src/domain/agentPresets/autoIllustrationUpgrade.ts)、[数据库打开入口](../packages/host/product-data/src/domain/agentPresets/prepareAgentPresetStorage.ts)、[导入入口](../packages/host/product-data/src/domain/agentPresets/AgentPresetImportCodec.ts) | 受支持的存量预设、保存版本和导入文件均不再携带旧工具组自有的插画配置；存储升级与导入兼容分别确认 | 删除 `upgradeIllustrationConfiguration` 及启动调用、`illustrationFromPortable` 的旧分支、共用升级函数和各自专用回归；保留当前插件插画配置及其他预设读写 |
 | [内置扮演预设旧名](../packages/host/product-data/src/domain/agentPresets/prepareAgentPresetStorage.ts) | 支持的安装和恢复来源都已改用当前默认名，或用户自行改过名 | 数据库打开时仅将固定 ID 下的旧默认名更新为「默认扮演预设」。删除旧名更新语句和专项测试，保留当前默认名称和用户自定义名称 |
 | [旧预设必需提示词补齐](../packages/host/product-data/src/domain/agentPresets/prepareAgentPresetStorage.ts) | 所有受支持的数据库及备份都已有当前必需条目和位置，且无需再写回旧「默认位置」 | 数据库打开阶段使用同一份设置快照检查当前预设及保存版本。删除 `ensureRequiredEntries`、启动时传给扫描的读取函数及补齐专项测试，保留默认种子、当前校验与旧文件导入规则 |
-| [隐藏工具调用过程搬迁](../packages/host/product-data/src/storage/sqlite/migrations/hiddenToolTimelineFiles.ts) | 正式停止支持仍在 SQLite 保存这条正文、开关或位置的安装及旧库恢复来源 | 设置文件尚未完成搬迁时，将每个角色预设及保存版本的位置转入文件，并清除库中旧字段。删除 `prepareHiddenToolTimelineFiles`、数据库打开阶段调用、向设置文件事务传入搬迁结果的参数及专项测试。改由设置文件事务读取启动快照，保留两个文件的正常读写 |
+| [隐藏工具调用过程搬迁](../packages/host/product-data/src/storage/sqlite/migrations/hiddenToolTimelineFiles.ts) | 正式停止支持仍在 SQLite 保存这条正文、开关或位置的安装及旧库恢复来源 | 设置文件尚未完成搬迁时，将每个角色预设及保存版本的位置转入文件，并清除库中旧字段。删除 `prepareHiddenToolTimelineFiles`、数据库打开阶段调用、向设置文件事务传入搬迁结果的参数及专项测试。改由设置文件读取启动快照，保留两个文件的正常读写及随包位置更新 |
 | [旧开发 v9/v10、v12/v13/v14 整理与正则列补齐](../packages/host/product-data/src/storage/sqlite/installSchema.ts) | 分别停止支持带生成结果废表的开发 v9/v10、缺正则整体开关的开发 v12、带旧状态表的开发 v12/v13/v14，以及缺 `optionsJson` 列的结构；各来源独立判断 | 删除对应分支、专用旧 SQL／校验参数和用例。正则列补齐随其启动调用及缺列校验宽容分支一起删除；保留当前 SQL、当前完整性校验和仍受支持的正式升级链 |
 | [默认创作预设一次性替换](../packages/host/product-data/src/domain/agentPresets/defaultCreatorPresetUpgrade.ts)、[v13→v14 入口](../packages/host/product-data/src/storage/sqlite/migrations/0014CreatorWorkspace.ts) | 后续版本正式停止支持未完成本次替换的安装与备份恢复；v13 入口另须等到停止支持 v13 及更早直接升级 | 删除替换函数、启动调用、完成标记及专用回归；按支持边界删除 0014 与登记，保留正常新建使用的默认内容工厂、自建预设和全局选择 |
 | [旧 DeepSeek 扩展选择整理](../packages/client/features/dsh-client-web-search/src/profile.js) | 受支持 profile 和恢复入口均不再引用 `eleckoi-deepseek-api` | 删除 `retireDeepSeekExtensionSelection`、桌面／Android 启动调用和旧选择回归；保留用户凭据及未使用的配置。当前官方 Search／Fetch 选择与 Messages 模式不随之删除 |

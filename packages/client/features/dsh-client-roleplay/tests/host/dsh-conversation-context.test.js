@@ -12,7 +12,7 @@ import {
   projectRequestInput,
   projectCurrentUserPrompt,
   projectRequestMessages,
-  projectProductHistory,
+  prependOpeningHistory,
 
   requestContextItems,
   requestProjectionPlan,
@@ -120,45 +120,6 @@ describe('DSH conversation context', () => {
     expect(requestProjectionPlan(context([{ ...hidden, enabled: false }]))).toEqual([])
   })
 
-  it('replaces provider-native history before the current input', () => {
-    const native = [
-      {
-        role: 'assistant',
-        content: [{ type: 'tool-call', id: 'call-google-1', name: 'lookup', arguments: '{}' }],
-        source: { kind: 'model', provider: 'google', model: 'gemini', replayState: { responseId: 'google-response' } }
-      },
-      {
-        role: 'user',
-        content: [{ type: 'tool-result', toolCallId: 'call-google-1', content: [] }],
-        source: { kind: 'tool', callId: 'call-google-1' }
-      },
-      {
-        role: 'assistant',
-        content: [{ type: 'text', text: '<FINAL>上一答</FINAL>' }],
-        source: { kind: 'model', provider: 'google', model: 'gemini' }
-      },
-      createUserMessage({
-        content: [{ type: 'text', text: '最新用户输入' }],
-        source: { kind: 'user' }
-      })
-    ]
-    const projected = projectProductHistory(native, {
-      history: [
-        { role: 'user', content: '上一问' },
-        { role: 'assistant', content: '上一答' }
-      ]
-    })
-
-    expect(projected.map((message) => [message.role, text(message)])).toEqual([
-      ['user', '上一问'],
-      ['assistant', '上一答'],
-      ['user', '最新用户输入']
-    ])
-    expect(JSON.stringify(projected)).not.toContain('call-google-1')
-    expect(JSON.stringify(projected)).not.toContain('google-response')
-    expect(projected[1].source).toEqual({ kind: 'plugin:eleckoi-product-history' })
-  })
-
   it('keeps durable DSH history when product context only supplies an opening prefix', () => {
     const native = [
       createUserMessage({ content: [{ type: 'text', text: '上一问' }], source: { kind: 'user' } }),
@@ -166,8 +127,7 @@ describe('DSH conversation context', () => {
       createUserMessage({ content: [{ type: 'text', text: '当前问题' }], source: { kind: 'user' } })
     ]
 
-    const projected = projectProductHistory(native, {
-      historyMode: 'prefix',
+    const projected = prependOpeningHistory(native, {
       history: [{ role: 'assistant', content: '开场白' }]
     })
 
@@ -179,21 +139,22 @@ describe('DSH conversation context', () => {
     ])
   })
 
-  it('sends only product user and assistant history on the next turn request', async () => {
+  it('reuses native historical messages on every request and projects the current input', async () => {
     const root = mkdtempSync(join(tmpdir(), 'eleckoi-product-history-request-'))
     const sessionId = 'session-product-history-request'
     const requestContextFile = join(root, 'request-context.jsonl')
 
     const contexts = runtimeContextsFor(sessionId, { conversationContext: {
         currentPromptText: '当前问题（已处理）',
-        history: [
-          { role: 'user', content: '上一问' },
-          { role: 'assistant', content: '上一答' }
-        ]
+        history: [{ role: 'assistant', content: '开场白' }]
     } })
     writeFileSync(join(root, `${sessionId}.json`), JSON.stringify({ model: { systemPrompt: '' }, }))
     const nativeMessages = [
-      message('assistant', '上一轮思考', { kind: 'model', provider: 'test', model: 'test' }),
+      message('user', '上一问', { kind: 'user' }),
+      {
+        id: 'previous-reasoning', role: 'assistant', content: [{ type: 'reasoning', text: '上一轮思考' }],
+        source: { kind: 'model', provider: 'test', model: 'test', replayState: { signature: 'synthetic-replay' } }
+      },
       {
         id: 'previous-tool-call',
         role: 'assistant',
@@ -244,17 +205,12 @@ describe('DSH conversation context', () => {
     expect(previews.capture).not.toHaveBeenCalled()
     result.onDispatch({ ...options, messages: result.messages })
 
-    expect(result.messages.map((item) => [item.role, text(item)])).toEqual([
-      ['user', '上一问'],
-      ['assistant', '上一答'],
-      ['user', '当前问题（已处理）']
-    ])
+    expect(text(result.messages[0])).toBe('开场白')
+    nativeMessages.slice(0, -1).forEach((message, index) => expect(result.messages[index + 1]).toBe(message))
+    expect(text(result.messages.at(-1))).toBe('当前问题（已处理）')
     expect(session.append).not.toHaveBeenCalled()
     expect(previews.capture).toHaveBeenCalledWith(session, expect.objectContaining({ messages: result.messages }), [], { round: 1, turn: 2, step: 1 })
     expect(text(nativeMessages.findLast(message => message.source.kind === 'user'))).toBe('当前问题')
-    expect(JSON.stringify(result.messages)).not.toContain('上一轮思考')
-    expect(JSON.stringify(result.messages)).not.toContain('call-1')
-    expect(JSON.stringify(result.messages)).not.toContain('旧工具结果')
     expect(recordedEvents.some(event => event.type === 'eleckoi/request-context')).toBe(false)
     expect(recordedEvents).toEqual([])
     expect(existsSync(requestContextFile)).toBe(false)
@@ -277,19 +233,10 @@ describe('DSH conversation context', () => {
       }
     )
     const continuation = await agent.projectModelRequest(options, { turn: 2, step: 2 })
-    expect(continuation.messages.map((item) => [item.role, text(item)])).toEqual([
-      ['user', '上一问'],
-      ['assistant', '上一答'],
-      ['user', '当前问题（已处理）'],
-      ['assistant', ''],
-      ['assistant', ''],
-      ['user', '']
-    ])
-    expect(JSON.stringify(continuation.messages)).toContain('本轮工具结果')
-    expect(continuation.messages.at(-3)).toBe(nativeMessages.at(-3))
-    expect(JSON.stringify(continuation.messages)).toContain('当前轮次推理')
-    expect(JSON.stringify(continuation.messages)).not.toContain('旧工具结果')
-    expect(JSON.stringify(continuation.messages)).not.toContain('上一轮思考')
+    expect(continuation.messages.slice(0, -3)).toEqual(result.messages)
+    nativeMessages.slice(-3).forEach((message, index) => expect(continuation.messages.at(index - 3)).toBe(message))
+    expect(continuation.messages.find(message => message.id === 'previous-reasoning').source.replayState)
+      .toEqual({ signature: 'synthetic-replay' })
 
     dispose()
     rmSync(root, { recursive: true, force: true })
@@ -310,111 +257,19 @@ describe('DSH conversation context', () => {
     expect(text(current)).toBe('原文')
   })
 
-  it('drops prior reasoning and tool flow in prefix mode but keeps the entire active turn', () => {
-    const model = { kind: 'model', provider: 'test', model: 'test', replayState: { signature: 'old-signature' } }
-    const currentFlow = [
-      { id: 'reasoning', role: 'assistant', content: [{ type: 'reasoning', text: '当前推理' }], source: model },
-      { id: 'call', role: 'assistant', content: [{ type: 'tool-call', id: 'active-call', name: 'lookup', arguments: '{}' }], source: model },
-      { id: 'result', role: 'user', content: [{ type: 'tool-result', toolCallId: 'active-call', content: [{ type: 'text', text: '当前结果' }] }], source: { kind: 'tool', callId: 'active-call' } }
-    ]
-    const native = [
-      message('user', '旧问题', { kind: 'user' }),
-      { ...currentFlow[0], content: [{ type: 'reasoning', text: '旧推理' }] },
-      { ...currentFlow[1], content: [{ type: 'tool-call', id: 'old-call', name: 'lookup', arguments: '{}' }] },
-      { ...currentFlow[2], content: [{ type: 'tool-result', toolCallId: 'old-call', content: [] }], source: { kind: 'tool', callId: 'old-call' } },
-      { ...message('assistant', '<FINAL>旧回复</FINAL>', model), content: [{ type: 'reasoning', text: '旧最终推理' }, { type: 'text', text: '<FINAL>旧回复</FINAL>' }] },
-      message('user', '当前问题', { kind: 'user' }),
-      ...currentFlow
-    ]
-    const projected = projectProductHistory(native, { historyMode: 'prefix', history: [{ role: 'assistant', content: '开场白' }] })
-    expect(projected.slice(0, 4).map(item => [item.role, text(item)])).toEqual([
-      ['assistant', '开场白'], ['user', '旧问题'], ['assistant', '旧回复'], ['user', '当前问题']
-    ])
-    expect(projected.slice(4)).toEqual(currentFlow)
-    expect(projected.at(-3)).toBe(currentFlow[0])
-    expect(projected[2].source).toEqual({ kind: 'plugin:eleckoi-product-history' })
-    expect(JSON.stringify(projected.slice(0, 4))).not.toMatch(/旧推理|旧最终推理|old-call|old-signature/)
-    expect(native).toHaveLength(9)
-  })
-
-  it('does not promote an assistant tool result into an old final reply', () => {
-    const projected = projectProductHistory([
-      message('user', '旧问题', { kind: 'user' }),
-      {
-        id: 'old-tool-result-message',
-        role: 'assistant',
-        content: [
-          { type: 'tool-result', toolCallId: 'old-call', content: [{ type: 'text', text: '旧工具结果' }] }
-        ],
-        source: { kind: 'model', provider: 'test', model: 'test' }
-      },
-      message('assistant', '<FINAL>旧最终回复</FINAL>', { kind: 'model', provider: 'test', model: 'test' }),
-      message('user', '当前问题', { kind: 'user' })
-    ], { historyMode: 'prefix', history: [{ role: 'assistant', content: '开场白' }] })
-
-    expect(projected.map(text)).toEqual(['开场白', '旧问题', '旧最终回复', '当前问题'])
-    expect(JSON.stringify(projected)).not.toContain('旧工具结果')
-  })
-
-  it('preserves a matching compaction checkpoint and replaces its native tail', () => {
+  it('keeps the native checkpoint and surviving messages in their original order', () => {
     const checkpoint = createUserMessage({
       content: [{ type: 'text', text: '<compacted-summary>较早历史摘要</compacted-summary>' }],
       source: { kind: 'compact-checkpoint' }
     })
-    const projected = projectProductHistory([
+    const native = [
       checkpoint,
-      { role: 'assistant', content: [{ type: 'text', text: '<FINAL>上一答</FINAL>' }], source: { kind: 'model', provider: 'google', model: 'gemini' } },
-      createUserMessage({ content: [{ type: 'text', text: '最新输入' }], source: { kind: 'user' } })
-    ], {
-      history: [
-        { role: 'user', content: '很早的问题' },
-        { role: 'assistant', content: '上一答' }
-      ]
-    })
-
-    expect(projected[0]).toBe(checkpoint)
-    expect(projected.map(text)).toEqual([
-      '<compacted-summary>较早历史摘要</compacted-summary>',
-      '上一答',
-      '最新输入'
-    ])
-  })
-
-  it('keeps only the active turn tool flow after replacing historical runtime events', () => {
-    const currentToolCall = {
-      id: 'current-tool-call-message',
-      role: 'assistant',
-      content: [{ type: 'tool-call', id: 'current-call', name: 'lookup', arguments: '{}' }],
-      source: { kind: 'model', provider: 'test', model: 'test' }
-    }
-    const currentToolResult = {
-      id: 'current-tool-result-message',
-      role: 'user',
-      content: [{ type: 'tool-result', toolCallId: 'current-call', content: [{ type: 'text', text: '当前工具结果' }] }],
-      source: { kind: 'tool', callId: 'current-call' }
-    }
-    const projected = projectProductHistory([
-      message('assistant', '旧思考', { kind: 'model', provider: 'test', model: 'test' }),
-      message('user', '旧工具结果', { kind: 'tool', callId: 'old-call' }),
       message('assistant', '<FINAL>上一答</FINAL>', { kind: 'model', provider: 'test', model: 'test' }),
-      message('user', '当前问题', { kind: 'user' }),
-      currentToolCall,
-      currentToolResult
-    ], {
-      history: [
-        { role: 'user', content: '上一问' },
-        { role: 'assistant', content: '上一答' }
-      ]
-    })
-
-    expect(projected.slice(0, 3).map((item) => [item.role, text(item)])).toEqual([
-      ['user', '上一问'],
-      ['assistant', '上一答'],
-      ['user', '当前问题']
-    ])
-    expect(projected.slice(3)).toEqual([currentToolCall, currentToolResult])
-    expect(JSON.stringify(projected)).not.toContain('旧思考')
-    expect(JSON.stringify(projected)).not.toContain('old-call')
+      message('user', '最新输入', { kind: 'user' })
+    ]
+    const projected = prependOpeningHistory(native, { history: [{ role: 'assistant', content: '开场白' }] })
+    expect(text(projected[0])).toBe('开场白')
+    native.forEach((message, index) => expect(projected[index + 1]).toBe(message))
   })
 
   it('keeps cache and every custom position in the diagnostic projection view', () => {

@@ -15,13 +15,15 @@
  *    （决定 12）；唯一的要求是它能当外部地址打开（http/https）。
  */
 import { isRecord, parseJsonObject } from '@shared/foundation/json'
-import type { BugReportDeliveryConfig } from '@shared/contracts/bugReport/delivery'
+import { BUG_REPORT_FEISHU_PROVIDER, type BugReportDeliveryConfig, type BugReportRelayConfig } from '@shared/contracts/bugReport/delivery'
 import type { BugReportFormConfig } from '@shared/contracts/bugReport/form'
 import { isBugReportFormConfig, isHttpUrl } from '@shared/contracts/bugReport/form'
 import {
   BUG_REPORT_MAILBOX_ENV,
   BUG_REPORT_MAILBOX_NAME_ENV,
   BUG_REPORT_REPOSITORY_ENV,
+  BUG_REPORT_RELAY_PROVIDER_ENV,
+  BUG_REPORT_RELAY_ENDPOINT_ENV,
   BUG_REPORT_SUBSCRIBE_URL_ENV,
   readBugReportRelay
 } from './reportDelivery'
@@ -99,7 +101,10 @@ function deliveryOf(
   environment: Readonly<Record<string, string | undefined>>
 ): BugReportDeliveryConfig {
   const form = formOf(file.form, environment)
-  const relay = readBugReportRelay(environment)
+  const bundledEndpoint = override(environment, BUG_REPORT_RELAY_ENDPOINT_ENV, file.feishuRelayEndpoint)
+  const relay: BugReportRelayConfig | undefined = environment[BUG_REPORT_RELAY_PROVIDER_ENV] !== undefined
+    ? readBugReportRelay(environment)
+    : /^https:\/\/\S+$/i.test(bundledEndpoint) ? { provider: BUG_REPORT_FEISHU_PROVIDER, endpoint: bundledEndpoint, accessKey: '' } : undefined
   const mailboxName = override(environment, BUG_REPORT_MAILBOX_NAME_ENV, file.mailboxName)
   const subscribeUrl = override(environment, BUG_REPORT_SUBSCRIBE_URL_ENV, file.subscribeUrl)
   return {

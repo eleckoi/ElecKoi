@@ -6,7 +6,7 @@
  *
  * 1. 运行诊断里的失败记录被改写成契约能折叠的形状（`phase: 'failure'` + 码 + 诊断），
  *    其余记录只进日志尾、不冒充失败；
- * 2. 预览能把事实拼成一份合法 `BugReport`，且代发通道在 Android 上不存在（没配就不显示按钮）。
+ * 2. 预览和直发按相同的日志选择生成、脱敏报告。
  */
 import { describe, expect, it, vi } from "vitest";
 import { buildBugReportFormUrl } from "@shared/contracts/bugReport/form";
@@ -94,7 +94,37 @@ describe("Android 报告桥", () => {
     expect(bugReportBridge()).toBeUndefined();
   });
 
-  it("预览把事实拼成合法报告，且没有代发通道", async () => {
+  it("一键提交把脱敏原因发给飞书接收服务，并遵守日志选择", async () => {
+    const endpoint = "https://report.example.test/report";
+    installPlatform({
+      available: true, environment: ENVIRONMENT, session: SESSION,
+      events: [{ kind: "java-uncaught", message: "Synthetic Android crash" }],
+      runtimeDiagnostics: "Synthetic root cause api_key=synthetic-private-key\nSYNTHETIC_END",
+      delivery: { mailbox: "", repository: "", relay: { provider: "eleckoi-feishu", endpoint, accessKey: "" } },
+    });
+    const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ ok: true, recordId: "recAndroid1" }));
+    try {
+      const bridge = bugReportBridge();
+      await expect(bridge.send({ includeLogTail: true })).resolves.toEqual({ sent: true, receipt: "recAndroid1" });
+      await expect(bridge.send({ includeLogTail: false })).resolves.toMatchObject({ sent: true });
+      expect(send).toHaveBeenCalledTimes(2);
+      const [[url, included], [, excluded]] = send.mock.calls;
+      expect(url).toBe(endpoint);
+      expect(included.method).toBe("POST");
+      expect(included.body).not.toContain("synthetic-private-key");
+      const withLogs = JSON.parse(included.body).report;
+      expect(withLogs.failures[0].message).toBe("Synthetic Android crash");
+      expect(withLogs.runtimeDiagnostics).toContain("SYNTHETIC_END");
+      const withoutLogs = JSON.parse(excluded.body).report;
+      expect(withoutLogs.failures).toEqual(withLogs.failures);
+      expect(withoutLogs.runtimeDiagnostics).toBeUndefined();
+      expect(withoutLogs.logTail).toBeUndefined();
+    } finally {
+      send.mockRestore();
+    }
+  });
+
+  it("预览把事实拼成合法报告，且没有配置时不提供直发通道", async () => {
     installPlatform({
       available: true,
       environment: ENVIRONMENT,

@@ -2,14 +2,30 @@ import { productFailure, ELECKOI_FAILURE_CODES } from '@eleckoi/dsh-product-api'
 import { freezeMessage } from '@deepseek-ai/dsh-llm'
 import { hasRegexEjsOutput, renderRegexEjs } from '@eleckoi/dsh-product-data/regex'
 
+/** Evaluate prompt contributions and product changes while leaving recorded conversation blocks literal. */
+export function requestEjsBlocks(messages, nativeMessages = []) {
+  const nativeById = new Map(nativeMessages.map(message => [message.id, message]))
+  const blocks = new Set()
+  for (const message of messages) {
+    const original = message.role === 'system' ? undefined : nativeById.get(message.id)
+    if (message === original) continue
+    for (const block of message.content) {
+      if ((block.type === 'text' || block.type === 'reasoning') && hasRegexEjsOutput(block.text)
+        && !original?.content.some(prior => prior.type === block.type && prior.text === block.text)) blocks.add(block)
+    }
+  }
+  return blocks
+}
+
 /** Evaluate the actual regex-projected request without writing to Session history. */
-export async function renderRequestEjs(messages, { conversationId, variables = null }, signal) {
+export async function renderRequestEjs(messages, { conversationId, variables = null }, signal, blocks = requestEjsBlocks(messages)) {
+  if (!blocks.size) return messages
   const output = []
   for (const message of messages) {
     let changed = false
     const content = []
     for (const block of message.content) {
-      if (!['text', 'reasoning'].includes(block.type) || !hasRegexEjsOutput(block.text)) { content.push(block); continue }
+      if (!blocks.has(block)) { content.push(block); continue }
       const text = await renderRegexEjs({ content: block.text, rawContent: block.text, variables, surface: 'Prompt',
         message: { id: message.id, conversationId, role: message.role, status: 'complete', content: block.text },
         filename: `regex-prompt/${message.id}.ejs` }, signal)

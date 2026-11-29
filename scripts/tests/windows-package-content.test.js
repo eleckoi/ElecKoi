@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { inspectWindowsArchive } from '../windows-package-content.mjs'
+import { inspectLinuxArchive, inspectWindowsArchive } from '../desktop-package-content.mjs'
 
 const require = createRequire(import.meta.url)
 const builderRequire = createRequire(require.resolve('electron-builder/package.json'))
@@ -58,6 +58,21 @@ it('inspects actual nested package declarations, foreign prebuilds and compiler 
     expect(failures).toContain('Non-Windows native binary:')
     expect(failures).toContain('Wrong native architecture 0xaa64:')
     expect(failures).toContain('Build-only file:')
+
+    const elf = Buffer.alloc(64)
+    elf.writeUInt32BE(0x7f454c46)
+    elf[4] = 2
+    elf[5] = 1
+    elf.writeUInt16LE(62, 18)
+    await write('node_modules/synthetic-linux-x64/native.node', elf)
+    elf.writeUInt16LE(183, 18)
+    await write('node_modules/synthetic-linux-arm64/native.node', elf)
+    const mixed = join(root, 'mixed.asar')
+    await asar.createPackage(input, mixed)
+    const linuxFailures = inspectLinuxArchive(mixed).errors
+    expect(linuxFailures).toContain('Non-Linux native binary: node_modules/synthetic-native/native.node')
+    expect(linuxFailures).toContain('Wrong Linux native architecture: node_modules/synthetic-linux-arm64/native.node')
+    expect(linuxFailures.some(failure => failure.includes('synthetic-linux-x64'))).toBe(false)
   } finally {
     await rm(root, { recursive: true, force: true })
   }

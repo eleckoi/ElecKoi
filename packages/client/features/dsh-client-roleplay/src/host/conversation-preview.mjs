@@ -9,6 +9,8 @@ const previewStateSchema = z.object({
   turn: z.number().int().nonnegative(),
   reply: schema,
   roleplay: z.boolean().optional(),
+  directCandidate: z.object({ seq: z.number(), preview: schema }).optional(),
+  directReplySeq: z.number().optional(),
   selection: z.object({ step: z.number(), names: z.array(z.string()) }).optional(),
 })
 const activitySchema = z.number().int().nonnegative()
@@ -38,7 +40,11 @@ export const conversationPreviewProjection = {
   init: () => ({ preview: '', turn: 0, reply: '' }),
   apply(state, event) {
     if (event.type === 'turn/start') return { preview: state.preview, turn: event.data.turn, reply: '' }
-    if (event.type === 'turn/end' && event.data.turn === state.turn) return { preview: state.preview, turn: 0, reply: '' }
+    if (event.type === 'turn/end' && event.data.turn === state.turn) {
+      const directPreview = event.data.reason.kind === 'completed' && state.directCandidate?.seq === state.directReplySeq
+        ? state.directCandidate?.preview : undefined
+      return { preview: directPreview || state.preview, turn: 0, reply: '' }
+    }
     if (isDelegatedRoleplayReply(event)) return { ...state, preview: toPreview(event.data.text) }
     if (state.turn && event.data?.turn === state.turn) {
       const selection = roleplayReplyResult(event)
@@ -61,14 +67,20 @@ export const conversationPreviewProjection = {
         return { ...state, selection: undefined, reply, preview: reply || state.preview }
       }
       if (event.type === 'assistant/message' && event.data.message.content.some(block => block.type === 'tool-call' && block.name === ROLEPLAY_REPLY_TOOL)) {
-        return state
+        return state.directCandidate ? { ...state, directCandidate: undefined } : state
       }
       if (event.type === ROLEPLAY_OUTPUT_EVENT) {
         if (event.data.replySeq === undefined) return { ...state, roleplay: true }
+        if (event.data.directReply) return { ...state, directReplySeq: event.data.replySeq }
         if (event.data.toolBacked && (Array.isArray(event.data.editedBlocks) || typeof event.data.editedText === 'string')) {
           const reply = toPreview(Array.isArray(event.data.editedBlocks) ? replyBody(event.data.editedBlocks) : event.data.editedText)
           return { ...state, reply, preview: reply }
         }
+      }
+      if (event.type === 'assistant/message' && state.roleplay) {
+        const preview = event.data.interrupted ? '' : toPreview(event.data.message.content
+          .filter(block => block.type === 'text').map(block => block.text).join(''))
+        return { ...state, directCandidate: preview ? { seq: event.seq, preview } : undefined }
       }
     }
     let message

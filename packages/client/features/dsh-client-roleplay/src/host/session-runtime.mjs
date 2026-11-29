@@ -1,4 +1,4 @@
-import { renderRequestEjs } from './regex-ejs.mjs'
+import { renderRequestEjs, requestEjsBlocks } from './regex-ejs.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -204,10 +204,8 @@ export async function installRoleplaySessionRuntime(ctx, presetRegistrar, readHi
         ? { maxTokens: generationOptions.get(conversationId).responseLength } : {}) }
       const session = resolved.agent.session
       const roleplayReplies = await readHistory(session.id)
-      const roleplayBlocks = new Map()
-      let surface = projectRoleplayDialogue(session.deriveMessages(), roleplayReplies, Infinity, {
-        showSpeakers: runtime.conversationContext.cast?.length > 1, roleplayBlocks
-      })
+      const nativeMessages = session.deriveMessages()
+      let surface = nativeMessages
       const cutoff = generationOptions.get(conversationId)?.historyCutoffId
       if (cutoff) {
         const index = surface.findIndex(message => message.id === cutoff)
@@ -215,7 +213,7 @@ export async function installRoleplaySessionRuntime(ctx, presetRegistrar, readHi
         surface = surface.slice(0, index + 1)
       } else surface = [...surface, createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } })]
       const variables = runtime.variableContext ? JSON.parse(runtime.variableContext.stateJson) : null
-      const history = visibleDialogueHistory(surface)
+      const history = visibleDialogueHistory(projectRoleplayDialogue(surface, roleplayReplies))
       const lastInput = history.findLast(message => message.role === 'user')
       if (lastInput) lastInput.content = runtime.conversationContext.currentPromptText ?? text
       const conversationContext = await resolvePlacedSettingTemplates(runtime.conversationContext,
@@ -233,10 +231,12 @@ export async function installRoleplaySessionRuntime(ctx, presetRegistrar, readHi
         source: { kind: 'runtime-context', form: 'snapshot', sections }
       }))
       const messages = projectRequestInput(surface, requestProjectionSnapshot(conversationContext), {
-        roleplayBlocks,
+        replies: roleplayReplies,
+        showSpeakers: conversationContext.cast?.length > 1,
         currentPromptText: conversationContext.currentPromptText ?? text
       })
-      return { model, messages: await renderRequestEjs(messages, { conversationId, variables }), dryRun: true }
+      const blocks = requestEjsBlocks(messages, nativeMessages)
+      return { model, messages: await renderRequestEjs(messages, { conversationId, variables }, undefined, blocks), dryRun: true }
     },
     currentOperation(conversationId) {
       const sessionId = ctx.eleckoiProductData.runtimeSessionId(conversationId)

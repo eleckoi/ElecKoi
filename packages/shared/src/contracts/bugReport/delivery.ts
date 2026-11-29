@@ -22,13 +22,14 @@ import { isBugReport, type BugReport } from './report'
  * 客户端只认一个端点，后面接 issue 与邮件摘要都是服务端的事。前两个是「客户端公开标识」那一类的
  * 托管表单服务，`eleckoi-relay` 的入口不需要密钥——防线在服务端的限流与结构校验。
  */
-export const BUG_REPORT_RELAY_PROVIDERS = ['web3forms', 'formspree', 'eleckoi-relay'] as const
+export const BUG_REPORT_FEISHU_PROVIDER = 'eleckoi-feishu'
+export const BUG_REPORT_RELAY_PROVIDERS = ['web3forms', 'formspree', 'eleckoi-relay', BUG_REPORT_FEISHU_PROVIDER] as const
 
 /** 代发服务名。 */
 export type BugReportRelayProvider = (typeof BUG_REPORT_RELAY_PROVIDERS)[number]
 
 /**
- * 代发通道：由第三方托管服务把报告变成一封邮件。
+ * 代发通道接收用户主动提交的报告。飞书接收服务写入多维表格，邮件代发沿用各自的托管服务。
  *
  * 它解决的是 `mailto:` 最弱的一环——Windows 上没配默认邮件客户端时，`mailto:` 点了没反应。
  * 代价写在 ADR 0042：报告经第三方中转，公开标识可被提取，免费额度有限。
@@ -66,18 +67,18 @@ export interface BugReportDeliveryConfig {
   readonly form?: BugReportFormConfig
 }
 
-/** 代发请求：与预览同形——主进程重新收集，不相信渲染层回传的报告。 */
+/** 代发请求：按预览选项收集报告，也可提交由桌面主进程读取的已保存草稿。 */
 export interface BugReportSendRequest {
   readonly includeLogTail: boolean
   readonly notes?: string
+  readonly draftKey?: string
 }
 
-/** 代发结果；失败一律抛，`sent` 为真只表示服务返回了 2xx。 */
+/** 代发结果。飞书直发成功时必须同时返回表格记录编号。 */
 export interface BugReportSendResult {
   readonly sent: boolean
   /**
-   * 收件方给的回执，例如收件箱 issue 的编号。只有 `eleckoi-relay` 会给——
-   * 报告人看不到私有仓库，但至少知道他那一份被收到了。
+   * 收件方给的回执，例如飞书记录编号或收件箱 issue 编号。
    */
   readonly receipt?: string
 }

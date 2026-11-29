@@ -28,6 +28,15 @@ const VALID_FILE = JSON.stringify({
   repository: 'KuramiWan/ElecKoi'
 })
 
+it('uses the bundled one-click Feishu endpoint and honors an explicit override', () => {
+  const endpoint = 'https://reports.example.test/report'
+  const fileText = JSON.stringify({ feishuRelayEndpoint: endpoint })
+  expect(parseBugReportConfig({ fileText, environment: {} }).relay)
+    .toEqual({ provider: 'eleckoi-feishu', endpoint, accessKey: '' })
+  expect(parseBugReportConfig({ fileText, environment: { ELECKOI_BUG_REPORT_RELAY_ENDPOINT: '' } }).relay)
+    .toBeUndefined()
+})
+
 describe('没有可用配置', () => {
   it('文件缺失、环境变量为空 → 表单缺失，邮箱与仓库为空', () => {
     const config = parseBugReportConfig({ fileText: undefined, environment: {} })

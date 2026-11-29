@@ -27,6 +27,7 @@ import { LOG_ACTIONS } from '@shared/contracts/logActions'
 import { ELECKOI_FAILURE_CODES } from '@shared/contracts/errors/codes'
 import { DesktopError } from '@shared/foundation/DesktopError'
 import {
+  BUG_REPORT_FEISHU_PROVIDER,
   isBugReportDraftKey,
   isBugReportExternalTarget,
   type BugReportDraftSaved,
@@ -43,6 +44,7 @@ import {
   isRetriableRelayStatus
 } from '@shared/contracts/bugReport/relay'
 import type { BugReport } from '@shared/contracts/bugReport/report'
+import { sendFeishuBugReport } from '@shared/foundation/sendFeishuBugReport'
 import { assertTrustedDshClientFrame } from '@main/platform/electron/validateSender'
 import { handleDesktopIpcCall } from '@main/platform/electron/desktopIpcHandler'
 import { logAction } from '@main/platform/logging/logActions'
@@ -184,7 +186,22 @@ export const diagnosticsPlugin = {
       }
       logAction(appLog, LOG_ACTIONS.bugReportSend, 'start')
       try {
-        const report = collect(parsed)
+        const draftKey = requestFields(request).draftKey
+        if (draftKey !== undefined && (!isBugReportDraftKey(draftKey) || relay.provider !== BUG_REPORT_FEISHU_PROVIDER)) {
+          throw invalidRequest('draftKey', '必须是有效的飞书直发草稿编号')
+        }
+        const draft = draftKey === undefined ? undefined : listPendingDrafts({ directory: draftDirectory, now: new Date() })
+          .find(item => item.key === draftKey)
+        if (draftKey !== undefined && draft === undefined) {
+          throw new DesktopError(ELECKOI_FAILURE_CODES.lookupNotFound, '找不到要发送的报告草稿。', { what: '报告草稿' })
+        }
+        const report = draft?.report ?? collect(parsed)
+        if (relay.provider === BUG_REPORT_FEISHU_PROVIDER) {
+          const result = await sendFeishuBugReport(relay, report)
+          if (draft) discardPendingDraft({ directory: draftDirectory, key: draft.key })
+          logAction(appLog, LOG_ACTIONS.bugReportSend, 'success')
+          return result
+        }
         const relayRequest = buildBugReportRelayRequest(relay, report, {
           ...(delivery.mailboxName === undefined ? {} : { mailboxName: delivery.mailboxName }),
           ...(delivery.subscribeUrl === undefined ? {} : { subscribeUrl: delivery.subscribeUrl })

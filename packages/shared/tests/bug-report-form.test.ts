@@ -10,7 +10,7 @@
  * 3. **通道与草稿**：表单进通道名单、`http(s)` 才交给系统打开；草稿键挡目录穿越，长度上限从契约导出。
  */
 import { describe, expect, it } from 'vitest'
-import { formatBugReportBody, formatBugReportSummary } from '../src/contracts/bugReport/mailto'
+import { formatBugReportBody } from '../src/contracts/bugReport/mailto'
 import type { BugReport } from '../src/contracts/bugReport/report'
 import {
   BUG_REPORT_DRAFT_KEY_MAX_LENGTH,
@@ -192,7 +192,7 @@ describe('日志尾与预算', () => {
     expect(body).not.toContain('第 0 行')
   })
 
-  it('摘要档：正文等于既有摘要格式化器的输出', () => {
+  it('飞书摘要保留失败诊断和表单说明', () => {
     const report = reportOf({ logTail: longLogTail })
     const built = buildBugReportFormUrl(report, { shareUrl: SHARE_URL, fields: FIELDS }, { maxLength: 2500 })
     expect(built).toBeDefined()
@@ -200,7 +200,10 @@ describe('日志尾与预算', () => {
     expect(built.summarized).toBe(true)
     expect(built.truncatedLogTail).toBe(false)
     expect(built.reasons).toEqual(['summarized'])
-    expect(prefill(built.url, 'report_body')).toBe(formatBugReportSummary(report))
+    const body = prefill(built.url, 'report_body')
+    expect(body).toContain('本表单已预填摘要')
+    expect(body).toContain('DSH 插件宿主启动失败')
+    expect(body).not.toContain('本邮件下方')
     expect(built.url.length).toBeLessThanOrEqual(2500)
   })
 

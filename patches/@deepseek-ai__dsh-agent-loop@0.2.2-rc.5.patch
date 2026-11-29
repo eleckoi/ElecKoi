@@ -75,7 +75,7 @@ index cdd4b73..18f7fef 100644
  			const { config, preparedCall } = await this.prepareRequest(turn, step, decision.selection, signal);
  			const sections = renderContextSections(this.loopCtx.systemPrompt.refreshContext(assembly, {
  				...assembleContextFor(this, signal),
-@@ -875,13 +902,36 @@ var ReactLoopAgent = class {
+@@ -875,13 +902,34 @@ var ReactLoopAgent = class {
  					this.session.append("user/message", context, { surfaceOp: "append" });
  					contextAdmitted = true;
  				}
@@ -100,8 +100,6 @@ index cdd4b73..18f7fef 100644
 +					await this.dispatch.serial("agent/model-request-pressure", {
 +						request,
 +						previous,
-+						retainFrom: projected.retainFrom,
-+						projectSummary: projected.projectSummary,
 +						reproject: async () => (await project({ ...request, messages: this.session.deriveMessages() }, position)).messages,
 +						signal
 +					});
@@ -126,21 +124,19 @@ index 0e736d4..d9b0894 100644
  import type { Scope } from '@deepseek-ai/dsh-scope';
  import type { Session, SessionId, UserMessage } from '@deepseek-ai/dsh-session';
  import type { Context } from '@deepseek-ai/cordis';
-@@ -30,6 +31,13 @@ export declare class ReactLoopAgent implements Agent {
+@@ -30,6 +31,11 @@ export declare class ReactLoopAgent implements Agent {
      /** The agent-scoped registration boundary; the lifecycle owner unwinds it after the driver exits. */
      readonly scope: Scope;
      readonly ctx: Context;
 +    /** Project model-visible input before pressure compaction and observe the final dispatch. */
 +    projectModelRequest?: (request: GenerateOptions, position: { turn: number; step: number }) => Promise<{
 +        messages: GenerateOptions['messages'];
-+        retainFrom?: string;
-+        projectSummary(messages: GenerateOptions['messages']): GenerateOptions['messages'];
 +        onDispatch(request: GenerateOptions): void;
 +    }>;
      /** Fused dispatcher, built once in the constructor so hot-path dispatches never allocate. */
      private readonly dispatch;
      /** Whether this loop instance has appended its initial/resume request anchor. */
-@@ -49,6 +57,8 @@ export declare class ReactLoopAgent implements Agent {
+@@ -49,6 +55,8 @@ export declare class ReactLoopAgent implements Agent {
      private setPhase;
      send(message: UserMessage, target: InboxTarget, wakeup: boolean): void;
      followup(input: UserMessage): void;

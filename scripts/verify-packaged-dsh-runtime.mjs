@@ -4,23 +4,28 @@ import { dirname, join } from 'node:path'
 import { createRequire } from 'node:module'
 import { dshClientPages } from './dsh-client-pages.mjs'
 import { dshBundleAssets, verifyDshBundleAssets } from './dsh-bundle-assets.mjs'
-import { verifyWindowsPackageContent } from './windows-package-content.mjs'
+import { verifyDesktopPackageContent } from './desktop-package-content.mjs'
 
 const require = createRequire(import.meta.url)
-const { verifyWindowsUpdaterConfig } = require('../apps/desktop/scripts/windows-updater-config.cjs')
-const unpacked = process.env.ELECKOI_UNPACKED_DIR ?? join(process.cwd(), 'release', 'win-unpacked')
-verifyWindowsUpdaterConfig(unpacked, process.cwd())
+const platform = process.platform
+if (!['win32', 'linux'].includes(platform) || process.arch !== 'x64') throw new Error('Unsupported desktop package verification target.')
+const windows = platform === 'win32'
+const unpacked = process.env.ELECKOI_UNPACKED_DIR ?? join(process.cwd(), 'release', windows ? 'win-unpacked' : 'linux-unpacked')
+if (windows) {
+  const { verifyWindowsUpdaterConfig } = require('../apps/desktop/scripts/windows-updater-config.cjs')
+  verifyWindowsUpdaterConfig(unpacked, process.cwd())
+}
 const manifest = JSON.parse(readFileSync(join(process.cwd(), 'apps/desktop/resources/dsh/runtime-manifest.json'), 'utf8'))
 const bundleAssets = Object.fromEntries(await Promise.all(manifest.desktopProfile.bundles.map(async name =>
   [name, await dshBundleAssets(dirname(require.resolve(`${name}/package.json`)))])))
 
-const executable = join(unpacked, 'ElecKoi.exe')
+const executable = join(unpacked, windows ? 'ElecKoi.exe' : 'eleckoi')
 const appAsar = join(unpacked, 'resources', 'app.asar')
 
 if (!existsSync(executable) || !existsSync(appAsar)) {
   throw new Error(`找不到已解包的 ElecKoi：${unpacked}`)
 }
-await verifyWindowsPackageContent(unpacked, 'x64', join(process.cwd(), 'build', 'windows-package-content.json'))
+await verifyDesktopPackageContent(unpacked, platform, join(process.cwd(), 'build', windows ? 'windows-package-content.json' : 'linux-package-content.json'))
 
 const probe = `
   import('node:fs/promises').then(async ({ access, mkdtemp, readFile, rm }) => {
@@ -127,7 +132,12 @@ const probe = `
     const packageManagerPath = join(unpacked, 'resources', 'dsh', 'pnpm', 'bin', 'pnpm.mjs')
     const nodeBinPath = join(unpacked, 'resources', 'dsh', 'node-bin')
     await access(packageManagerPath)
-    await access(join(nodeBinPath, 'node.cmd'))
+    if (process.platform === 'win32') {
+      await access(join(nodeBinPath, 'node.cmd'))
+    } else {
+      const { constants } = await import('node:fs')
+      await access(join(nodeBinPath, 'node'), constants.X_OK)
+    }
     const pluginRoot = await mkdtemp(join(tmpdir(), 'eleckoi-packaged-plugin-host-'))
     const pluginHost = new DshDesktopPluginHost({
       runtimeDataRoot: pluginRoot,

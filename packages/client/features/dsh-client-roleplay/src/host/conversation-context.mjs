@@ -1,5 +1,4 @@
-import { hasRegexEjsOutput } from '@eleckoi/dsh-product-data/regex'
-import { renderRequestEjs } from './regex-ejs.mjs'
+import { renderRequestEjs, requestEjsBlocks } from './regex-ejs.mjs'
 import { createSystemMessage, freezeMessage } from '@deepseek-ai/dsh-llm'
 import { formatRoleplayPromptSpeech, transformAiReplyPrompt, transformReasoningPrompt } from '@eleckoi/dsh-product-data'
 import { createHash } from 'node:crypto'
@@ -8,10 +7,16 @@ import { requiredSettingCache } from './required-setting-cache.mjs'
 import { resolvePlacedSettingTemplates } from './setting-library-tools.mjs'
 import { INPUT_CONTINUATIONS_PROJECTION } from './input-continuations-projection.mjs'
 import { isDelegatedRoleplayReply, productFailure, ELECKOI_FAILURE_CODES } from '@eleckoi/dsh-product-api'
-import { DELEGATED_REPLY_NOTICE, roleplayReplyEnabled } from './roleplay-reply-tool.mjs'
+import { DELEGATED_REPLY_NOTICE, ROLEPLAY_REPLY_TOOL, roleplayReplyEnabled } from './roleplay-reply-tool.mjs'
 
 export const name = 'eleckoi-conversation-context'
 export const projectionPlugin = 'eleckoi-request-projection'
+
+const roleplayReplyInstructions = [
+  `每轮先查看 <roleplay_output_protocol> 并判断谁来提交扮演正文。严禁绕过 ${ROLEPLAY_REPLY_TOOL} 直接输出任何有关角色的回复内容。`,
+  `禁止示例：本轮没调用 subagent，只查询了设定库和变量，随后直接用普通助手消息输出角色台词、动作或叙述。即使查询结果为空，也必须调用 ${ROLEPLAY_REPLY_TOOL} 提交扮演正文。`,
+  '只有 subagent 已提交扮演正文且正文已显示在对话中，才无需重复提交。'
+].join('\n')
 
 /** Install product-owned prompt contributions for every root turn. */
 export function installConversationContext(agent, snapshotRoot, previews, runtimeContexts = agent.ctx.eleckoiRuntimeContexts, readHistory) {
@@ -46,8 +51,9 @@ export function installConversationContext(agent, snapshotRoot, previews, runtim
       sections: instructions ? [{ name: 'eleckoi:session-instructions', text: instructions, interpolate: false }, ...assembly.sections] : assembly.sections
     }
   })
-  // RETIRE WHEN: DSH passes projected requests to its pressure check and final dispatch.
-  // Replace this registration and remove the paired patch hunks once the roleplay pressure regressions pass on that API.
+  // RETIRE WHEN: DSH can price the final projected request and rebuild it after
+  // native compaction. Move projection and preview to that hook and remove the
+  // pressure patch hunks after the automatic and manual regressions pass there.
   agent.projectModelRequest = async (options, executionStep) => {
     const snapshot = read()
     const prepared = placedSettings(snapshot.conversationContext)
@@ -57,37 +63,36 @@ export function installConversationContext(agent, snapshotRoot, previews, runtim
     }
     const [conversationContext, replies] = await Promise.all([prepared, historyReplies])
     const projection = requestProjectionSnapshot(conversationContext)
-    const roleplayBlocks = new Map()
-    const showSpeakers = conversationContext.cast?.length > 1
-    const surface = projectRoleplayDialogue(options.messages, replies, executionStep.turn, { showSpeakers, roleplayBlocks })
-    const currentUser = surface.findLast(isDirectUserMessage)
+    const currentUser = options.messages.findLast(isDirectUserMessage)
     const prompt = conversationContext.currentPromptText
     const transform = {
-      roleplayBlocks,
-      currentPromptText: typeof prompt === 'string' && prompt !== messageText(currentUser) ? prompt : null
+      replies,
+      showSpeakers: conversationContext.cast?.length > 1,
+      currentPromptText: currentUser && typeof prompt === 'string' && prompt !== messageText(currentUser) ? prompt : null
     }
-    let messages = projectRequestInput(surface, projection, transform)
+    let messages = projectRequestInput(options.messages, projection, transform)
     const inputState = agentCtx.sessionProjections.stateOf(session, INPUT_CONTINUATIONS_PROJECTION)
     if (!inputState) throw productFailure(ELECKOI_FAILURE_CODES.dataShapeInvalid, '实际模型请求缺少正式用户输入投影。', { what: '实际模型请求的用户输入' })
-    const inputIndex = currentUser ? inputState.inputs.findIndex(input => input.messageId === currentUser.id) : -1
-    if (currentUser && inputIndex < 0) throw productFailure(ELECKOI_FAILURE_CODES.lookupNotFound, '实际模型请求的用户输入不在 Session 投影中。', { what: '这次请求的用户输入' })
-    const step = { ...executionStep, round: currentUser ? inputIndex + 1 : null }
-    if (messages.some(message => message.content.some(block => ['text', 'reasoning'].includes(block.type) && hasRegexEjsOutput(block.text)))) {
+    // Compaction can summarize the input itself while keeping a later paired tool step.
+    const retainedInput = currentUser ? undefined : inputState.links?.find(link => link.turn === executionStep.turn)
+    const inputId = currentUser?.id ?? retainedInput?.inputMessageId
+    const inputIndex = inputId !== undefined ? inputState.inputs.findIndex(input => input.messageId === inputId)
+      : inputState.inputs.findLastIndex(input => input.turn === executionStep.turn)
+    if (inputId !== undefined && inputIndex < 0) throw productFailure(ELECKOI_FAILURE_CODES.lookupNotFound, '实际模型请求的用户输入不在 Session 投影中。', { what: '这次请求的用户输入' })
+    const step = { ...executionStep, round: inputIndex < 0 ? null : inputIndex + 1,
+      ...(!currentUser && inputIndex >= 0 ? { inputMessageId: inputState.inputs[inputIndex].messageId } : {}) }
+    const ejsBlocks = requestEjsBlocks(messages, options.messages)
+    if (ejsBlocks.size) {
       let variables = null
       if (snapshot.variablesEnabled) {
         const state = runtimeContexts.get(sourceSessionId).variables
         if (!state.enabled || !state.state || typeof state.state !== 'object' || Array.isArray(state.state)) throw productFailure(ELECKOI_FAILURE_CODES.dataShapeInvalid, '实际模型请求变量快照无效。', { what: '实际模型请求的变量快照' })
         variables = state.state
       }
-      messages = await renderRequestEjs(messages, { conversationId: snapshot.conversationId, variables }, options.signal)
+      messages = await renderRequestEjs(messages, { conversationId: snapshot.conversationId, variables }, options.signal, ejsBlocks)
     }
     return {
       messages,
-      retainFrom: currentUser?.id,
-      projectSummary: selected => [
-        ...selected.filter(message => message.role === 'system'),
-        ...previousTurnDialogue(projectRoleplayDialogue(selected, replies, Infinity, { forPrompt: true, showSpeakers }))
-      ],
       onDispatch: request => previews.capture(session, request, projection.plan, step)
     }
   }
@@ -113,7 +118,7 @@ function historyReply(reply, id, text) {
 }
 
 /** Project finished replies at their surviving positions in the official request surface. */
-export function projectRoleplayDialogue(messages, replies = [], beforeTurn = Infinity, { forPrompt, showSpeakers, roleplayBlocks } = {}) {
+export function projectRoleplayDialogue(messages, replies = [], beforeTurn = Infinity, { showSpeakers, roleplayBlocks } = {}) {
   const currentInput = beforeTurn === Infinity ? messages.length : messages.findLastIndex(isDirectUserMessage)
   if (messages.some((message, index) => index < currentInput && message.source?.kind === DELEGATED_REPLY_NOTICE)) {
     messages = messages.filter((message, index) => index >= currentInput || message.source?.kind !== DELEGATED_REPLY_NOTICE)
@@ -124,10 +129,10 @@ export function projectRoleplayDialogue(messages, replies = [], beforeTurn = Inf
   const delegatedAt = new Map()
   let priorIds
   const replyText = (reply, messageId, blocks, content) => {
-    if ((!forPrompt && !roleplayBlocks) || !blocks.length) return content
+    if (!roleplayBlocks || !blocks.length) return content
     const withNames = Boolean(showSpeakers || reply.blocks.length > 1 || Object.keys(reply.event.data.toolFields ?? {}).length > 1)
-    roleplayBlocks?.set(messageId, { blocks, showSpeakers: withNames })
-    return forPrompt ? roleplayPromptText(blocks, withNames) : content
+    roleplayBlocks.set(messageId, { blocks, showSpeakers: withNames, edited: hasRoleplayEdit(reply) })
+    return content
   }
   for (const reply of replies) {
     if (isDelegatedRoleplayReply(reply.event)) {
@@ -172,8 +177,6 @@ export function projectRoleplayDialogue(messages, replies = [], beforeTurn = Inf
   if (!processIds.size && !delegatedAt.size) return messages
   return messages.flatMap(message => {
     const delegated = delegatedAt.get(message.id) ?? []
-    // The summary request middleware can receive dialogue already restored before tool filtering.
-    if (message.source?.kind === 'plugin:eleckoi-product-history') return [message, ...delegated]
     const reply = bodies.get(message.id)
     if (reply !== undefined) return [reply, ...delegated]
     return processIds.has(message.id) ? delegated : [message, ...delegated]
@@ -182,10 +185,51 @@ export function projectRoleplayDialogue(messages, replies = [], beforeTurn = Inf
 
 /** Assemble the actual request from the official surface and this turn's active settings. */
 export function projectRequestInput(surface, snapshot, transform) {
+  const input = projectRoleplayPromptNotes(surface, transform.replies, {
+    before: surface.findLastIndex(isDirectUserMessage),
+    showSpeakers: transform.showSpeakers,
+    rules: snapshot.replyPromptRules,
+    macros: snapshot.regexPromptMacros
+  })
   const messages = projectRequestMessages(
-    projectCurrentUserPrompt(projectProductHistory(surface, snapshot, transform.roleplayBlocks), transform), snapshot.plan
+    projectCurrentUserPrompt(prependOpeningHistory(input, snapshot), transform), snapshot.plan
   )
   return projectRequestReasoning(prependRequestInstructions(messages, transform.instructions), snapshot.reasoningPromptRules, snapshot.regexPromptMacros)
+}
+
+const editedHistory = new WeakMap()
+
+function hasRoleplayEdit({ event }) {
+  return event.data.editedText !== undefined || event.data.editedBlocks !== undefined
+}
+
+/** Add explicit edits and configured prompt replacements without changing recorded tool calls. */
+export function projectRoleplayPromptNotes(messages, replies = [], { before, showSpeakers, rules = [], macros }) {
+  if (before < 0) return messages
+  let edited = editedHistory.get(replies)
+  if (!edited) {
+    edited = replies.filter(hasRoleplayEdit)
+    editedHistory.set(replies, edited)
+  }
+  if (!edited.length && !rules.length) return messages
+  const roleplayBlocks = new Map()
+  const history = previousTurnDialogue(projectRoleplayDialogue(messages.slice(0, before),
+    rules.length ? replies : edited, Infinity, { showSpeakers, roleplayBlocks }))
+  const notes = history.flatMap((message, index) => {
+    if (message.role !== 'assistant') return []
+    const reply = roleplayBlocks.get(message.id)
+    const source = reply ? roleplayPromptText(reply.blocks, reply.showSpeakers) : messageText(message)
+    const depth = history.length - index
+    const text = rules.length ? transformAiReplyPrompt(source, rules, macros, depth, reply?.blocks, reply?.showSpeakers) : source
+    return text !== source || reply?.edited ? [`本段历史倒数第 ${depth} 条对话的角色回复：\n${text}`] : []
+  })
+  if (!notes.length) return messages
+  const text = ['以下是角色回复的续写版本。对应原始记录有差异时，以这里的内容为准。', ...notes].join('\n\n')
+  const note = freezeMessage({
+    id: `eleckoi-roleplay-prompt-${createHash('sha256').update(text).digest('hex')}`,
+    role: 'user', source: { kind: 'plugin:eleckoi-roleplay-prompt' }, content: [{ type: 'text', text }]
+  })
+  return [...messages.slice(0, before), note, ...messages.slice(before)]
 }
 
 /** Apply prompt rules to the active turn without mutating Session blocks or opaque adapter replay data. */
@@ -252,9 +296,9 @@ export function sessionInstructions(snapshot, imageInstructions = '') {
     .filter((entry) => entry.anchor === 'instructions')
     .map((entry) => entry.content)
   const output = roleplayReplyEnabled(snapshot)
-    ? imageInstructions
-    : '当前预设已关闭角色扮演正文。完成本轮所需的其他工具操作即可。'
-  return [snapshot.model?.systemPrompt, ...additions, output]
+    ? [roleplayReplyInstructions, imageInstructions]
+    : ['当前预设已关闭角色扮演正文。完成本轮所需的其他工具操作即可。']
+  return [snapshot.model?.systemPrompt, ...additions, ...output]
     .filter((value) => typeof value === 'string' && value.trim())
     .join('\n\n')
 }
@@ -280,7 +324,6 @@ export function requestProjectionPlan(context) {
 export function requestProjectionSnapshot(context) {
   return {
     plan: requestProjectionPlan(context),
-    historyMode: context?.historyMode === 'prefix' ? 'prefix' : 'replace',
     replyPromptRules: Array.isArray(context?.replyPromptRules) ? context.replyPromptRules : [],
     reasoningPromptRules: Array.isArray(context?.reasoningPromptRules) ? context.reasoningPromptRules : [],
     regexPromptMacros: context?.regexPromptMacros,
@@ -465,50 +508,13 @@ function projectionMessage(entry) {
   })
 }
 
-/**
- * Keep prior user input and final replies, with the active turn's full flow.
- */
-export function projectProductHistory(messages, context, roleplayBlocks = new Map()) {
-  const currentUserIndex = findCurrentUserIndex(messages)
-  if (currentUserIndex < 0) return messages
-  const firstDialogue = messages.findIndex((message, index) => (
-    index <= currentUserIndex && isDialogueMessage(message)
-  ))
-  const replaceFrom = firstDialogue < 0 ? currentUserIndex : firstDialogue
-  const nativeHistory = messages.slice(replaceFrom, currentUserIndex)
-  const runtimeContext = messages.findLast(message => message?.source?.kind === 'runtime-context')
-  const retainedContext = runtimeContext && nativeHistory.includes(runtimeContext) ? [runtimeContext] : []
-  const productHistory = (Array.isArray(context?.history) ? context.history : [])
-    .map(productHistoryMessage)
-    .filter(Boolean)
-  if (context?.historyMode === 'prefix') {
-    const dialogueHistory = previousTurnDialogue(nativeHistory)
-    const prefix = productHistory.filter((product, index) => !messagesMatch(product, dialogueHistory[index]))
-    const rules = context.replyPromptRules
-    const history = rules?.length || roleplayBlocks.size ? dialogueHistory.map((message, index) => {
-      if (message.role !== 'assistant') return message
-      const source = messageText(message)
-      const reply = roleplayBlocks.get(message.id)
-      const promptText = reply ? roleplayPromptText(reply.blocks, reply.showSpeakers) : source
-      const text = rules?.length ? transformAiReplyPrompt(promptText, rules, context.regexPromptMacros,
-        dialogueHistory.length - index, reply?.blocks, reply?.showSpeakers) : promptText
-      return text === source ? message : freezeMessage({ ...message, content: [{ type: 'text', text }] })
-    }) : dialogueHistory
-    return [
-      ...messages.slice(0, replaceFrom),
-      ...prefix,
-      ...history,
-      ...retainedContext,
-      ...messages.slice(currentUserIndex)
-    ]
-  }
-  const authoritative = compactedProjection(productHistory, nativeHistory) ?? productHistory
-  return [
-    ...messages.slice(0, replaceFrom),
-    ...authoritative,
-    ...retainedContext,
-    ...messages.slice(currentUserIndex)
-  ]
+/** The card opening lives outside the DSH log. Everything after it comes from DSH. */
+export function prependOpeningHistory(messages, context) {
+  const prefix = (context?.history ?? []).map(productHistoryMessage).filter(Boolean)
+  if (!prefix.length) return messages
+  const index = messages.findIndex(message => message.role !== 'system')
+  if (index < 0) return [...messages, ...prefix]
+  return [...messages.slice(0, index), ...prefix, ...messages.slice(index)]
 }
 
 /** Visible dialogue, excluding only the exact input retained by an explicit regeneration. */
@@ -591,32 +597,8 @@ function productHistoryMessage(item, index) {
   })
 }
 
-function compactedProjection(productHistory, nativeHistory) {
-  const checkpointIndex = nativeHistory.findLastIndex(isCompactionCheckpoint)
-  if (checkpointIndex < 0) return null
-  const checkpoint = nativeHistory[checkpointIndex]
-  const nativeTail = nativeHistory.slice(checkpointIndex + 1).filter(isDialogueMessage)
-  if (nativeTail.length > productHistory.length) return null
-  const productTail = nativeTail.length === 0 ? [] : productHistory.slice(-nativeTail.length)
-  if (!productTail.every((product, index) => messagesMatch(product, nativeTail[index]))) return null
-  return [checkpoint, ...productTail]
-}
-
-function findCurrentUserIndex(messages) {
-  return messages.findLastIndex((message) => message?.role === 'user' && message?.source?.kind === 'user')
-}
-
-function isDialogueMessage(message) {
-  return (message?.role === 'user' || message?.role === 'assistant') && message?.source?.kind !== 'tool'
-}
-
 function isCompactionCheckpoint(message) {
   return message?.role === 'user' && messageText(message).includes('<compacted-summary>')
-}
-
-function messagesMatch(left, right) {
-  if (left?.role !== right?.role) return false
-  return normalizedDialogueText(messageText(left), left.role) === normalizedDialogueText(messageText(right), right.role)
 }
 
 function messageText(message) {

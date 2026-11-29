@@ -49,28 +49,7 @@ index b1970a7..6246847 100644
  		messages,
  		toolHistory: agent.session.toolHistory(),
  		...input.tools === void 0 ? {} : { tools: [...input.tools] },
-@@ -407,7 +418,7 @@ function systemHead(session, headSeq) {
- * @param retainTokens - minimum recent tail budget retained verbatim.
- * @returns the inclusive positional seq range to compact, or `null`.
- */
--function selectCompactableRange(session, measurement, retainTokens) {
-+function selectCompactableRange(session, measurement, retainTokens, retainFrom) {
- 	const pricedNodes = measurement.nodes;
- 	if (pricedNodes.length === 0) return null;
- 	const surfaceNodes = session.surface.nodes;
-@@ -420,6 +431,11 @@ function selectCompactableRange(session, measurement, retainTokens) {
- 		keepFromIdx = index;
- 		if (accumulated >= retainTokens) break;
- 	}
-+	if (retainFrom !== void 0) {
-+		const retainedIdx = surfaceNodes.findLastIndex(seq => session.deriveEventMessage(session.eventAt(seq))?.id === retainFrom);
-+		if (retainedIdx === -1) return null;
-+		keepFromIdx = Math.min(keepFromIdx, retainedIdx);
-+	}
- 	if (keepFromIdx <= firstIdx) return null;
- 	while (keepFromIdx > firstIdx) {
- 		if (toolPairingBalancedBefore(session, surfaceNodes[keepFromIdx])) break;
-@@ -836,8 +852,12 @@ var BasicCompactionEngine = class extends CompactionEngine {
+@@ -836,8 +847,12 @@ var BasicCompactionEngine = class extends CompactionEngine {
  		const logResult = (result, trigger) => {
  			ctx.logger.info(`compaction (${trigger}): shadowed ${result.shadowedSeqs.length} surface nodes (seqs ${result.shadowedRange.start}-${result.shadowedRange.end}, ~${result.shadowedTokenCount} tokens)`);
  		};
@@ -84,7 +63,7 @@ index b1970a7..6246847 100644
  				const result = await this.compactIfNeeded(agent, "pressure", signal);
  				if (result !== null) logResult(result, "step pressure");
  			} catch (error) {
-@@ -855,6 +875,7 @@ var BasicCompactionEngine = class extends CompactionEngine {
+@@ -855,6 +870,7 @@ var BasicCompactionEngine = class extends CompactionEngine {
  		});
  		ctx.on("agent/request", async ({ agent, signal }, next) => {
  			const config = await next();
@@ -92,21 +71,19 @@ index b1970a7..6246847 100644
  			const previous = agent.session.requestHeader();
  			if (signal.aborted || previous === void 0 || config.provider === "" || config.model === "" || previous.config.provider === config.provider && previous.config.model === config.model) return config;
  			try {
-@@ -871,6 +892,31 @@ var BasicCompactionEngine = class extends CompactionEngine {
+@@ -871,6 +887,29 @@ var BasicCompactionEngine = class extends CompactionEngine {
  			}
  			return config;
  		}, { prepend: true });
 +		// RETIRE WHEN: DSH bases automatic compaction on the final request projection.
-+		ctx.on("agent/model-request-pressure", async ({ agent, request, previous, retainFrom, projectSummary, reproject, signal }) => {
++		ctx.on("agent/model-request-pressure", async ({ agent, request, previous, reproject, signal }) => {
 +			const header = agent.session.requestHeader();
-+			if (header === void 0 || retainFrom === void 0 || signal.aborted) return;
++			if (header === void 0 || signal.aborted) return;
 +			const lastRoute = previous?.config;
 +			const switching = lastRoute !== void 0 && (lastRoute.provider !== request.provider || lastRoute.model !== request.model);
 +			try {
 +				const result = await this.compactPressure(agent, header, signal, switching, {
 +					request,
-+					retainFrom,
-+					projectSummary,
 +					reproject,
 +					previous: switching ? lastRoute : void 0
 +				});
@@ -124,7 +101,7 @@ index b1970a7..6246847 100644
  		ctx.on("session/event", (session, event) => {
  			if (event.type !== "assistant/message") return;
  			const agent = this.overflowAgents.get(session);
-@@ -914,10 +960,10 @@ var BasicCompactionEngine = class extends CompactionEngine {
+@@ -914,10 +953,10 @@ var BasicCompactionEngine = class extends CompactionEngine {
  	* @param signal - optional cancellation forwarded to the adapter.
  	* @returns safe text summary blocks and the exact auxiliary call envelope and output.
  	*/
@@ -138,7 +115,7 @@ index b1970a7..6246847 100644
  	}
  	/**
  	* Compact for replayed step-boundary pressure or one provider-confirmed context
-@@ -946,35 +992,38 @@ var BasicCompactionEngine = class extends CompactionEngine {
+@@ -946,35 +985,38 @@ var BasicCompactionEngine = class extends CompactionEngine {
  		}
  	}
  	/** Price the proposed header; switch checks require history below its threshold. */
@@ -170,7 +147,7 @@ index b1970a7..6246847 100644
  		let result = null;
  		for (let attempt = 0; attempt <= spec.compactionRetries; attempt += 1) {
 -			const range = selectCompactableRange(agent.session, measurement, spec.retainTokens);
-+			const range = selectCompactableRange(agent.session, meter.measure(agent.session, header), spec.retainTokens, projected?.retainFrom);
++			const range = selectCompactableRange(agent.session, meter.measure(agent.session, header), spec.retainTokens);
  			if (range === null) {
  				if (result === null && !requireBelowThreshold) return null;
 -				throw new Error(`no safe compaction range can reduce context below threshold (${measurement.totalTokens} estimated tokens >= threshold ${spec.thresholdTokens})`);
@@ -179,7 +156,7 @@ index b1970a7..6246847 100644
 -			result = await this.compactRegion(range.start, range.end, agent, signal);
 -			measurement = meter.measure(agent.session, header);
 -			if (measurement.totalTokens < spec.thresholdTokens) return result;
-+			result = await this.compactRegion(range.start, range.end, agent, signal, requireBelowThreshold ? target : void 0, projected);
++			result = await this.compactRegion(range.start, range.end, agent, signal, requireBelowThreshold ? target : void 0, projected?.previous);
 +			tokens = await remeasure();
 +			if (tokens < spec.thresholdTokens) return result;
  		}
@@ -188,18 +165,18 @@ index b1970a7..6246847 100644
  	}
  	/**
  	* Compact one inclusive positional range from the agent-owned surface using
-@@ -985,8 +1034,8 @@ var BasicCompactionEngine = class extends CompactionEngine {
+@@ -985,8 +1027,8 @@ var BasicCompactionEngine = class extends CompactionEngine {
  	* @param signal - optional summarization cancellation signal.
  	* @returns the successful durable compaction result.
  	*/
 -	async compactRegion(start, end, agent, signal) {
 -		return compactSurfaceRegion(this.regionDependencies(), agent.session, start, end, agent, {
-+	async compactRegion(start, end, agent, signal, selected, projected) {
-+		return compactSurfaceRegion(this.regionDependencies(selected, projected), agent.session, start, end, agent, {
++	async compactRegion(start, end, agent, signal, selected, previous) {
++		return compactSurfaceRegion(this.regionDependencies(selected, previous), agent.session, start, end, agent, {
  			owner: "current-turn",
  			stability: "whole-surface"
  		}, signal);
-@@ -1008,7 +1057,7 @@ var BasicCompactionEngine = class extends CompactionEngine {
+@@ -1008,7 +1050,7 @@ var BasicCompactionEngine = class extends CompactionEngine {
  					operationSignal.throwIfAborted();
  					const range = selectCompactableRange(agent.session, this.ctx.tokenMeter.measure(agent.session), 0);
  					if (range === null) return null;
@@ -208,19 +185,16 @@ index b1970a7..6246847 100644
  						owner: null,
  						stability: "selected-span",
  						...sourceCommandId === void 0 ? {} : { sourceCommandId },
-@@ -1027,10 +1076,13 @@ var BasicCompactionEngine = class extends CompactionEngine {
+@@ -1027,10 +1069,10 @@ var BasicCompactionEngine = class extends CompactionEngine {
  		}
  	}
  	/** Bind the effective token meter and dynamically dispatched summarizer hook. */
 -	regionDependencies() {
-+	regionDependencies(selected, projected) {
++	regionDependencies(selected, previous) {
  		return {
  			meter: this.ctx.tokenMeter,
 -			summarize: (input, owner, abort) => this.summarize(input, owner, abort),
-+			summarize: (input, owner, abort) => {
-+				const envelope = projected === void 0 ? input : { ...input, messages: projected.projectSummary(input.messages) };
-+				return this.summarize(envelope, owner, abort, selected, projected?.previous);
-+			},
++			summarize: (input, owner, abort) => this.summarize(input, owner, abort, selected, previous),
  			recover: (error, agent, sourceEventSeqs, signal) => this.ctx.waterfall("compaction/summary-error", {
  				session: agent.session,
  				sourceEventSeqs,

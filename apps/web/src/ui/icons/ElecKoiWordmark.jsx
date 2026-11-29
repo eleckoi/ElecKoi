@@ -2,7 +2,7 @@ import React from "react";
 
 const OPEN_E_PATH = "M11.6 13.1V13.9H5.2V12.2H9.45C9.35 11.55 9.1 10.98 8.7 10.55C8.12 9.95 7.18 9.7 6.3 9.7C5.42 9.7 4.48 9.95 3.9 10.55C3.32 11.15 3.1 12.12 3.1 13.1C3.1 14.08 3.32 15.05 3.9 15.65C4.48 16.25 5.42 16.5 6.3 16.5C7.18 16.5 8.12 16.25 8.7 15.65L8.98 15.3H11.3C11.08 16.05 10.72 16.73 10.2 17.28C9.22 18.32 7.78 18.6 6.3 18.6C4.82 18.6 3.38 18.32 2.4 17.28C1.42 16.25 1.1 14.68 1.1 13.1C1.1 11.52 1.42 9.95 2.4 8.92C3.38 7.88 4.82 7.6 6.3 7.6C7.78 7.6 9.22 7.88 10.2 8.92C11.18 9.95 11.6 11.52 11.6 13.1Z";
 
-export function ElecKoiWordmark({ size = 24, className = "" }) {
+export function ElecKoiWordmark({ size = 24, className = "", badgeTextColor = "var(--dsw-alias-label-primary-inverted, var(--list, #fff))" }) {
   return (
     <svg
       className={`eleckoi-wordmark ${className}`.trim()}
@@ -30,7 +30,7 @@ export function ElecKoiWordmark({ size = 24, className = "" }) {
         <g
           className="eleckoi-wordmark-roleplay-letters"
           fill="none"
-          stroke="var(--dsw-alias-label-primary-inverted, var(--list, #fff))"
+          stroke={badgeTextColor}
           strokeWidth="1.2"
           strokeLinejoin="round"
         >

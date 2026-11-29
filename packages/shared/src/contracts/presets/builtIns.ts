@@ -3,6 +3,10 @@ import type { SettingLibraryEntry, SettingLibraryPromptPosition } from '../setti
 export const HIDDEN_TOOL_TIMELINE_ENTRY_ID = 'built-in-hidden-tool-timeline'
 export const HIDDEN_TOOL_TIMELINE_ENTRY_TITLE = '隐藏工具调用过程'
 export const HIDDEN_TOOL_TIMELINE_PROMPT_POSITION_ID = 'hidden-tool-timeline'
+export const HIDDEN_TOOL_TIMELINE_DEFAULT_PLACEMENT = {
+  anchor: 'insert_point_4',
+  side: 'before_setting_position'
+} as const
 export const HISTORY_COMPACTION_ENTRY_ID = 'built-in-roleplay-history-compaction'
 export const HISTORY_COMPACTION_ENTRY_TITLE = '自动压缩摘要模板'
 
@@ -82,8 +86,7 @@ export function withRequiredAgentPresetPromptPositions(
   const required = {
     id: HIDDEN_TOOL_TIMELINE_PROMPT_POSITION_ID,
     name: HIDDEN_TOOL_TIMELINE_ENTRY_TITLE,
-    anchor: 'insert_point_5' as const,
-    side: 'after_setting_position' as const,
+    ...HIDDEN_TOOL_TIMELINE_DEFAULT_PLACEMENT,
     order: 1,
     createdAt: timestamp,
     updatedAt: timestamp
@@ -120,7 +123,7 @@ export function normalizeAgentPresetPrompts(
         promptPositionId: '', insertRole: 'system' as const, order: ++lastInstructionOrder }
     }
     if (isHiddenToolTimelineEntry(entry)) {
-      return { ...entry, position: customPosition?.anchor ?? entry.position ?? positionsById.get(HIDDEN_TOOL_TIMELINE_PROMPT_POSITION_ID)?.anchor ?? 'insert_point_5' }
+      return { ...entry, position: customPosition?.anchor ?? entry.position ?? positionsById.get(HIDDEN_TOOL_TIMELINE_PROMPT_POSITION_ID)?.anchor ?? HIDDEN_TOOL_TIMELINE_DEFAULT_PLACEMENT.anchor }
     }
     if (isHistoryCompactionEntry(entry) || entry.triggerMode !== 'always') return entry
     if (customPosition !== undefined) return { ...entry, position: customPosition.anchor }
@@ -153,7 +156,7 @@ function hiddenToolTimelineEntry(existing?: SettingLibraryEntry): SettingLibrary
     kind: 'hidden_tool_timeline' as const,
     content: '',
     triggerMode: 'always' as const,
-    position: 'insert_point_5' as const,
+    position: HIDDEN_TOOL_TIMELINE_DEFAULT_PLACEMENT.anchor,
     promptPositionId: HIDDEN_TOOL_TIMELINE_PROMPT_POSITION_ID,
     insertRole: 'user' as const
   }

@@ -116,7 +116,11 @@ export function formatBugReportBody(report: BugReport, letter: BugReportLetterOp
  * @param report - 报告。
  * @returns 纯文本摘要。
  */
-export function formatBugReportSummary(report: BugReport, letter: BugReportLetterOptions = {}): string {
+export function formatBugReportSummary(
+  report: BugReport,
+  letter: BugReportLetterOptions = {},
+  footer = '完整报告（含日志尾）请粘贴到本邮件下方；导出方式见应用内的说明。'
+): string {
   const codes = report.failures.map((failure) => failure.code)
   return [
     'ElecKoi 故障报告（摘要）',
@@ -127,7 +131,7 @@ export function formatBugReportSummary(report: BugReport, letter: BugReportLette
     `上次会话：${report.session.ended ? '正常结束' : '异常结束'}`,
     `失败码：${codes.length === 0 ? '无失败行' : codes.join('、')}`,
     '',
-    '完整报告（含日志尾）请粘贴到本邮件下方；导出方式见应用内的说明。',
+    footer,
     ...(followUpLine(letter) === '' ? [] : ['', followUpLine(letter)])
   ].join('\n')
 }

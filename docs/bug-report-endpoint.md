@@ -1,7 +1,24 @@
 # 报告投递端点配置
 
 这份文档写给维护者：报告功能往哪儿投、配置在哪、换端点时改什么。
-决策依据见 [ADR 0042](./adr/0042-bug-report-delivery.md) 决定 12 与 16；失败码与文案不在本文范围。
+决策依据见 [ADR 0042](./adr/0042-bug-report-delivery.md) 决定 12、16 与 19。
+
+## 飞书一键提交
+
+部署 [报告接收 Worker](../apps/report-relay/wrangler.toml)。在托管端设置
+`FEISHU_APP_ID`、`FEISHU_APP_SECRET`、`FEISHU_BASE_TOKEN` 和 `FEISHU_TABLE_ID`，
+给飞书自建应用开通上传云文档素材和新增多维表格记录的权限，并授予目标 Base 编辑权限。
+[飞书上传素材](https://open.feishu.cn/document/server-docs/docs/drive-v1/media/upload_all) ·
+[飞书新增记录](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table-record/create)
+
+将接收服务的公开 HTTPS `/report` 地址填入 PC 的 `feishuRelayEndpoint` 和
+Android 的 `bug_report_feishu_relay_endpoint`。服务端密钥只保存在托管端。两处地址为空时使用浏览器表单。
+当前两端使用 `https://eleckoi-report-relay.buliansama.workers.dev/report`。
+
+用户点击「提交到飞书」后，接收服务上传一份完整的脱敏报告，在现有四列创建记录。
+`report_body` 显示失败原因，完整 JSON 以 gzip 附件存到 `report_file`，
+`report_meta` 与 `report_code` 仍可用于查找同类报告。客户端收到飞书记录编号才显示成功。
+发布前用合成错误验证 PC 和 Android 各提交一次，确认飞书记录有原因、有附件且附件能解压。
 
 ## 配置在哪
 
@@ -24,13 +41,14 @@
   "mailbox": "",
   "mailboxName": "",
   "subscribeUrl": "",
-  "repository": ""
+  "repository": "",
+  "feishuRelayEndpoint": ""
 }
 ```
 
 - `form`：飞书表单通道（默认收件端点）。`shareUrl` 与 `fields.body` 缺一个整段不生效。
 - `mailbox` / `mailboxName` / `subscribeUrl` / `repository`：邮件与仓库通道，空串 = 未配置。
-- 代发通道（`web3forms` / `formspree` / `eleckoi-relay`）只走环境变量，**文件里不配代发**。
+- `feishuRelayEndpoint` 是一键提交的接收地址。其他代发通道（`web3forms` / `formspree` / `eleckoi-relay`）走环境变量。
 
 ## 列名与填写页标题
 
@@ -125,7 +143,7 @@
 | `report_body` | 文本（要能存长文本和换行） | 正文：日志尾 + 折叠后的失败列表 + 用户补充说明 |
 | `report_meta` | 文本 | 签名 · 版本 · 平台 · 架构 · 生成时间 · 上次会话 |
 | `report_code` | 文本 | 失败码列表（空 = 没记到失败行，通常是原生崩溃或强杀） |
-| `report_file` | 附件 | 附件位。客户端**不上传文件**，只预填一句「完整 JSON 用导出文件另存」 |
+| `report_file` | 附件 | 飞书直发自动附上完整报告。使用浏览器表单时是选填项 |
 
 `report_body` 必须是能留住整段的文本列：实测 11,013 字符（含中文与换行）原样入库、读回来长度不变。
 
@@ -197,8 +215,8 @@ https://<租户>.feishu.cn/share/base/form/shrcn…
 
 ## 红线：客户端不放服务端凭据
 
-飞书自建应用的 `app_secret`、企业微信 Secret、GitHub token、SMTP 授权码一律**不进**这个文件，
-也不进任何环境变量——拆包即泄露，后果是能以你的身份读写整个租户。表单分享链接与自定义机器人
+飞书自建应用的 `app_secret`、企业微信 Secret、GitHub token、SMTP 授权码只保存在服务端，禁止写进
+客户端配置或客户端环境变量。表单分享链接与自定义机器人
 webhook 是另一类凭证：只能往指定表 / 群写，泄漏的后果是脏数据而非数据外泄，即便如此也要能轮换
 （重建表单、删机器人），不能当作身份使用。
 
@@ -207,20 +225,16 @@ webhook 是另一类凭证：只能往指定表 / 群写，泄漏的后果是脏
 任意自由文本里的个人信息都能识别，用户仍应在提交前检查预览。匿名表单的防刷及收到报告的保留期
 需要维护者另行管理，客户端草稿的 30 天清理不等于飞书收件表也会自动清理。
 
-## 客户端几乎不发请求
+## 浏览器表单投递
 
-客户端只把预填参数拼到分享链接后面，然后交给系统浏览器（`openExternal`）。没有飞书凭据、
-不调 `+form-submit`、**不上传报告**——提交是用户在看过的表单页上按的那一下。
-
-唯一的例外是**配了 `configUrl` 时拉一次投递配置**（上一节）：启动时后台拉、只读 `form`、
-失败静默。默认没配，所以默认形态下客户端确实一次请求都不发。
+表单投递将预填参数拼到分享链接后面，然后交给系统浏览器（`openExternal`）。
+用户在飞书页面确认提交。
 
 ## 去重与限额：客户端挡掉了什么，飞书那边不管什么
 
 **会被淹没吗？** 先看客户端已经挡掉的：
 
-- **没有自动上传。** 客户端从不主动发请求，也没有队列：用户点「提交到飞书」→ 浏览器打开填好的表单 →
-  用户自己在飞书页上按提交。没有「后台补发」，关掉对话框就不再动作。
+- **发送由用户触发。** 飞书直发只在点击后发送一次。浏览器投递由用户在表单里确认。
 - **一份报告里同码只留一条。** 崩溃循环不会把一份报告写成几百行：`foldBugReportFailures` 按失败码折叠，
   最多 20 条（`BUG_REPORT_MAX_FAILURES`）。
 - **草稿按签名去重。** 同一签名（`<失败码>@<版本>:<平台>`）只留最新一份，最多 10 份、30 天过期——
@@ -234,9 +248,7 @@ webhook 是另一类凭证：只能往指定表 / 群写，泄漏的后果是脏
 **所以剩下的风险是：** 同一个用户手动重复提交同一份（落重复行，可离线按签名合并），以及大量用户各自提交
 不同错误（那是正常反馈量）。客户端**没有**按来源/时间的节流——它只有用户点下去的那一下。
 
-**要服务端去重/限流时**，那正是代发通道（`relay`）预留的接缝：签名已经在 `report_meta` 里、投递契约
-（`delivery.ts` 的 `relay`）也在，将来上了 Worker 就在那一层做去重、限流与分级告警，不用改客户端。
-现在默认配置不配 `relay`，「直接发送」按钮就不会出现。
+直发接收端点的流量限制由托管端管理。
 
 **维护者侧今天就能做的低成本去重：** Base 里加一列「签名」并用它分组/视图过滤；或定期导出后按
 `report_meta` 的签名段合并同类。

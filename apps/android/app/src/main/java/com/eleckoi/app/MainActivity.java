@@ -762,7 +762,10 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
                 case "abortFile": return abortFile(a.getString(0));
                 case "reportError": reportError(a.getString(0)); return null;
                 case "openExternal": openExternal(a.getString(0)); return null;
-                case "bugReportFacts": return diagnostics.bugReportFacts();
+                case "bugReportFacts": return diagnostics.bugReportFacts(diagnosticMetadata());
+                case "exportRuntimeDiagnostics":
+                    runOnUiThread(() -> { if (web != null && sameHost(web.getUrl())) exportDiagnostics(false); });
+                    return null;
                 case "notificationSettings": notificationSettings(); return null;
                 case "replyNotificationStatus": return ReplyNotifications.status(MainActivity.this);
                 case "setReplyNotifications": return ReplyNotifications.setEnabled(MainActivity.this,a.getBoolean(0));

@@ -326,6 +326,46 @@ describe("投递动作：先复制，再打开", () => {
     expect(bodyText()).toContain("确认提交后点「丢弃」");
   });
 
+  it("配置了飞书接收服务时，一键直发并等到飞书回执", async () => {
+    const delivery = {
+      ...DELIVERY,
+      relay: { provider: "eleckoi-feishu", endpoint: "https://relay.example/report", accessKey: "" },
+    };
+    const { bugReport, writeText } = installBridge({ delivery });
+    bugReport.send.mockResolvedValueOnce({ sent: true }).mockResolvedValueOnce({ sent: true, receipt: "recSynthetic" });
+    await mountDialog();
+
+    expect(actionLabels()[0]).toBe("提交到飞书");
+    expect(actionLabels().filter(label => label === "提交到飞书")).toHaveLength(1);
+    await act(async () => { buttonByText("提交到飞书").click(); });
+    expect(bugReport.send).toHaveBeenCalledTimes(1);
+    expect(noticeText()).not.toContain("已发送");
+    expect(actionLabels()[0]).toBe("提交到飞书");
+
+    await act(async () => { buttonByText("提交到飞书").click(); });
+    expect(bugReport.send).toHaveBeenCalledTimes(2);
+    expect(noticeText()).toContain("recSynthetic");
+    expect(bugReport.open).not.toHaveBeenCalled();
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("一键提交等待回执时关闭弹窗，成功后不会留下重复草稿", async () => {
+    const delivery = { ...DELIVERY,
+      relay: { provider: "eleckoi-feishu", endpoint: "https://relay.example/report", accessKey: "" },
+    };
+    const { bugReport } = installBridge({ delivery });
+    let confirm;
+    bugReport.send.mockReturnValueOnce(new Promise((resolve) => { confirm = resolve; }));
+    await mountDialog();
+
+    await act(async () => { buttonByText("提交到飞书").click(); });
+    expect(noticeText()).toContain("正在提交到飞书");
+    await act(async () => { buttonByText("关闭").click(); });
+    await act(async () => { confirm({ sent: true, receipt: "recSynthetic" }); });
+    expect(bugReport.saveDraft).not.toHaveBeenCalled();
+    expect(bugReport.send).toHaveBeenCalledOnce();
+  });
+
   it("「直接发送」失败也进会话内降级，不再占着主位（决定 11）", async () => {
     const delivery = {
       ...DELIVERY,

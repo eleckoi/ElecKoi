@@ -22,13 +22,16 @@ export async function prepareWindowsInstallerUi() {
   const compiled = { exports: {} }
   new Function('module', 'exports', 'require', artwork)(compiled, compiled.exports, createRequire(import.meta.url))
   const icon = (await readFile(join(root, 'apps/desktop/resources/icons/eleckoi-app-icon.png'))).toString('base64')
-  const wordmark = renderToStaticMarkup(React.createElement(compiled.exports.ElecKoiWordmark, { size: 45 }))
   for (const [name, width, height, dark] of [
     ['brand', 600, 196, false], ['brand-2x', 1200, 392, false],
     ['brand-dark', 600, 196, true], ['brand-dark-2x', 1200, 392, true],
     ['uninstaller-sidebar', 164, 314, false]
   ]) {
     const sidebar = name === 'uninstaller-sidebar'
+    // The SVG rasterizer does not resolve CSS custom properties in presentation attributes.
+    const wordmark = renderToStaticMarkup(React.createElement(compiled.exports.ElecKoiWordmark, {
+      size: 45, badgeTextColor: dark ? '#151517' : '#fff'
+    }))
     const group = sidebar
       ? `<image href="data:image/png;base64,${icon}" x="46" y="100" width="72" height="72"/><g transform="translate(12 184) scale(.535)">${wordmark}</g>`
       : `<image href="data:image/png;base64,${icon}" x="118" y="61" width="74" height="74"/><g transform="translate(212 76)">${wordmark}</g>`

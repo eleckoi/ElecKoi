@@ -8,7 +8,7 @@ export type { ElecKoiAuthorRuntime, NativeAuthorRuntimeSnapshot, NativeAuthorCha
 export const inject = ['remote', 'remote.eleckoiAuthorScripts', 'remote.eleckoiAuthorVariables', 'remote.eleckoiAuthorFrontends', 'remote.eleckoiCharacterAssets', 'remote.eleckoiConversations', 'remote.eleckoiCharacters', 'remote.eleckoiCharacterConfiguration', 'remote.eleckoiAgentPresets', 'eleckoiConversations', 'eleckoiScriptLibraries', 'eleckoiModels']
 
 export async function apply(ctx: Context): Promise<void> {
-  const frontends = new NativeFrontendClient(ctx.remote.eleckoiAuthorFrontends, ctx.remote.eleckoiCharacterAssets)
+  const frontends = new NativeFrontendClient(ctx.remote)
   ctx.provide('eleckoiFrontendProjects', frontends)
   ctx.effect(() => {
     const stop = ctx.on('connection/reset', () => frontends.reset())

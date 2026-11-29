@@ -32,8 +32,8 @@ async function runTurn(responses, enabled = true, readCast = () => cast, collabo
       if (response === undefined) throw new Error('Unexpected extra request')
       const blocks = typeof response === 'string' ? [{ type: 'text', text: response }] : [
         ...(response.body ? [{ type: 'text', text: response.body }] : []),
-        { type: 'tool-call', id: `call-${requests}`, name: response.lookup ? 'lookup_scene' : ROLEPLAY_REPLY_TOOL,
-          arguments: JSON.stringify(response.lookup ? {} : response.fields) }
+        { type: 'tool-call', id: `call-${requests}`, name: response.tool ?? (response.lookup ? 'lookup_scene' : ROLEPLAY_REPLY_TOOL),
+          arguments: JSON.stringify(response.fields ?? {}) }
       ]
       for (const [index, block] of blocks.entries()) {
         yield { type: 'block-start', index, blockType: block.type }
@@ -63,6 +63,11 @@ async function runTurn(responses, enabled = true, readCast = () => cast, collabo
   agent.ctx.tools.register(defineTool({ name: 'lookup_scene', description: '读取当前设定。', parameters: {},
     output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
     async execute() { return '设定查阅结果' } }))
+  if (collaboration) {
+    for (const name of ['subagent', 'subagent_fork']) agent.ctx.tools.register(defineTool({ name, description: '派发合成子任务。', parameters: {},
+      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+      async execute() { return '合成子任务已完成' } }))
+  }
   agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: '你好' }] }))
   await agent.whenIdle()
   const events = agent.session.snapshotEvents()
@@ -128,27 +133,38 @@ it.each(['合成角色123', '合成角色"小队长"', '合成角色"小队长""
     blocks: [{ speakerId: 'new', speakerName: name, text: '角色发言。' }] }])
 })
 
-it.each([false, true])('keeps unbound text in the trace and out of dialogue (collaboration=%s)', async collaboration => {
-  const text = '合成调度总结。'
-  const { requests, reply, outcome, events, messages, catalogPreview } = await runTurn([{ lookup: true }, text], true, () => cast, collaboration)
+it.each([false, true])('uses only the final assistant text after a lookup (collaboration enabled=%s)', async collaboration => {
+  const text = '合成角色正文。'
+  const { requests, reply, outcome, events, messages, catalogPreview } = await runTurn(
+    [{ lookup: true, body: '早先的查找说明。' }, text], true, () => cast, collaboration)
   expect(requests).toBe(2)
   expect(outcome).toEqual({ kind: 'completed' })
   const assistant = events.findLast(event => event.type === 'assistant/message')
   expect(assistant.data.message.content).toEqual([{ type: 'text', text }])
-  expect(reply).toBeUndefined()
-  const processOnly = []
-  expect(roleplayReplyMessages(events, processOnly)).toEqual([])
-  expect(projectRoleplayDialogue(messages, processOnly).some(message => message.role === 'assistant')).toBe(false)
-  expect(projectRoleplayDialogue(messages, processOnly, assistant.data.turn)).toBe(messages)
-  expect(catalogPreview).toBe('你好')
+  expect(reply).toBe(assistant)
+  const replies = roleplayReplyMessages(events)
+  expect(replies).toMatchObject([{ addressSeq: assistant.seq, content: text, blocks: [], event: { data: { directReply: true } } }])
+  expect(projectRoleplayDialogue(messages, replies).filter(message => message.role === 'assistant').map(message => message.content))
+    .toEqual([[{ type: 'text', text }]])
+  expect(catalogPreview).toBe(text)
   expect(events.filter(event => event.type === 'tool/result')).toHaveLength(1)
   const official = officialChatFixture().replace(events)
   expect([...official.nodes.values()].find(node => node.kind === 'turn-tail').data.closing.finalNode.seq).toBe(assistant.seq)
 })
 
-it('accepts a natural stop without a visible reply', async () => {
-  const { requests, reply, outcome } = await runTurn([''])
-  expect(requests).toBe(1)
+it.each([{ tool: 'subagent' }, { tool: 'subagent_fork' }, { fields: {} }])('keeps ordinary text in the trace after a subagent or invalid reply call (%j)', async call => {
+  const text = '合成调度总结。'
+  const { reply, outcome, events, catalogPreview } = await runTurn([call, text], true, () => cast, true)
+  expect(outcome).toEqual({ kind: 'completed' })
+  expect(events.findLast(event => event.type === 'assistant/message').data.message.content).toContainEqual({ type: 'text', text })
+  expect(reply).toBeUndefined()
+  expect(roleplayReplyMessages(events)).toEqual([])
+  expect(catalogPreview).toBe('你好')
+})
+
+it('accepts a natural stop without a visible reply when only an earlier step has text', async () => {
+  const { requests, reply, outcome } = await runTurn([{ lookup: true, body: '查找说明' }, ''])
+  expect(requests).toBe(2)
   expect(reply).toBeUndefined()
   expect(outcome).toEqual({ kind: 'completed' })
 })

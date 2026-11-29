@@ -172,22 +172,28 @@ final class AndroidDiagnostics {
      * 只给数据，不拼报告——脱敏、折叠与正文都在共享契约（TS）里，一份实现。
      * 读不到时返回 {@code {"available":false}}（桥据此不显示入口）。
      */
-    String bugReportFacts() {
+    String bugReportFacts(RuntimeDiagnostics.Record metadata) {
         try {
             JSONArray events = new JSONArray();
             for (String line : store.recent(REPORT_EVENTS)) events.put(line);
-            RuntimeDiagnostics.Record env = environment();
             JSONObject environment = new JSONObject()
                 .put("appVersion", BuildConfig.VERSION_NAME)
                 .put("platform", "android")
                 .put("arch", Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "unknown")
                 .put("osVersion", "Android " + Build.VERSION.RELEASE)
-                .put("runtime", ("compat".equals(env.optString("variant")) ? "GeckoView" : "Android WebView") + " / SDK " + Build.VERSION.SDK_INT);
+                .put("runtime", metadata.optString("browser",
+                    ("compat".equals(metadata.optString("variant")) ? "GeckoView" : "Android WebView"))
+                    + " / SDK " + Build.VERSION.SDK_INT);
             JSONObject session = new JSONObject()
                 .put("startedAt", previousStartMillis > 0 ? Instant.ofEpochMilli(previousStartMillis).toString() : Instant.now().toString())
                 .put("ended", previousStartMillis > 0 ? previousEnded : true);
             // 投递配置的唯一来源是 Android 资源（没有内置配置文件）；链接为空就不带 form，与「未配置」同义。
             JSONObject delivery = new JSONObject().put("mailbox", "").put("repository", "");
+            String relayEndpoint = context.getString(R.string.bug_report_feishu_relay_endpoint).trim();
+            if (!relayEndpoint.isEmpty()) {
+                delivery.put("relay", new JSONObject().put("provider", "eleckoi-feishu")
+                    .put("endpoint", relayEndpoint).put("accessKey", ""));
+            }
             String formUrl = context.getString(R.string.bug_report_form_url).trim();
             if (!formUrl.isEmpty()) {
                 delivery.put("form", new JSONObject()
@@ -203,7 +209,7 @@ final class AndroidDiagnostics {
                 .put("environment", environment)
                 .put("session", session)
                 .put("events", events)
-                .put("runtimeDiagnostics", store.report(env, RuntimeDiagnostics.REPORT_BYTES))
+                .put("runtimeDiagnostics", store.report(metadata, RuntimeDiagnostics.REPORT_BYTES))
                 .put("delivery", delivery)
                 .toString();
         } catch (Exception failure) { return "{\"available\":false}"; }

@@ -19,7 +19,7 @@ export class RequestPreviewStore {
     if (!execution) throw productFailure(ELECKOI_FAILURE_CODES.dataShapeInvalid, '实际模型请求缺少 Session 步骤。', { what: '实际模型请求的 Session 步骤' })
     const input = options.messages.findLast(message => message.role === 'user' && message.source.kind === 'user')
     const { round, turn, step } = execution
-    const group = input?.id ?? turn
+    const group = execution.inputMessageId ?? input?.id ?? turn
     const request = (state.inputRequests.get(group) ?? 0) + 1
     state.inputRequests.set(group, request)
     const summary = Object.freeze({ id: `${this.#run}:${++this.#sequence}`, round, request,

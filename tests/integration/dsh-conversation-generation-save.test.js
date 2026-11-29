@@ -177,10 +177,14 @@ describe('official Session and product save boundary', { timeout: 30_000 }, () =
       expect.objectContaining({ turn: 2, phase: 'after' }),
     ]));
     expect(requests).toHaveLength(2);
-    expect(requests[1].messages.filter(message => message.source.kind === 'plugin:eleckoi-product-history')
-      .flatMap(message => message.content.map(block => block.text))).toEqual([
-      '【发言者 "合成角色甲"】\n合成第一段\n\n第二自然段\n\n【发言者 "合成角色乙"】\n合成另一角色',
-    ]);
+    const firstReply = events.find(event => event.type === 'assistant/message').data.message
+    const firstResult = events.find(event => event.type === 'tool/result').data.message
+    expect(requests[1].messages.find(message => message.id === firstReply.id)).toEqual(firstReply)
+    expect(requests[1].messages.find(message => message.id === firstResult.id)).toEqual(firstResult)
+    expect(firstReply.content).toContainEqual(expect.objectContaining({
+      type: 'tool-call', name: 'eleckoi_roleplay_reply',
+      arguments: JSON.stringify(Object.fromEntries(blocks.map(({ name, text }) => [name, text])))
+    }))
     const nextTool = requests[1].tools.find(tool => tool.name === 'eleckoi_roleplay_reply');
     expect(Object.keys(nextTool.parameters.properties)).toEqual([...members, newMember].map(member => member.name));
     expect(nextTool.description).toContain('当前可发言的角色名单：["合成角色甲","合成角色乙","新角色"]。')
@@ -245,11 +249,14 @@ describe('official Session and product save boundary', { timeout: 30_000 }, () =
     const seq = f.handle.agent.session.seq
     const preview = await f.ctx.eleckoiRoleplaySessions.previewPrompt(f.conversationId, 'Synthetic preview input')
     const system = preview.messages.find(message => message.role === 'system').content.map(block => block.text).join('')
-    expect(system).toBe(['Synthetic current {{literal}} instructions',
-      'You are an AI agent powered by DeepSeek Harness.'].join('\n\n'))
+    expect(system.split('\n\n')).toEqual([
+      'Synthetic current {{literal}} instructions',
+      expect.stringContaining('每轮先查看 <roleplay_output_protocol>'),
+      'You are an AI agent powered by DeepSeek Harness.'
+    ])
     expect(JSON.stringify(preview.messages)).not.toContain('Synthetic old instructions')
-    expect(preview.messages.filter(message => message.role === 'assistant').flatMap(message => message.content))
-      .toEqual([{ type: 'text', text: '合成正文' }])
+    const originalReply = f.handle.agent.session.deriveMessages().find(message => message.role === 'assistant')
+    expect(preview.messages.find(message => message.id === originalReply.id)).toBe(originalReply)
     expect(f.handle.agent.session.seq).toBe(seq)
   })
 
@@ -303,14 +310,17 @@ describe('official Session and product save boundary', { timeout: 30_000 }, () =
     const preview = await f.ctx.eleckoiRoleplaySessions.previewPrompt(f.conversationId, '第二次输入')
     expect(f.handle.agent.session.seq).toBe(seq)
     const expected = '【发言者 "合成发言甲"】\n供模型续写的正文。\n\n【发言者 "合成发言乙"】\n' + storyboard
-    const replyText = messages => messages.filter(message => message.role === 'assistant')
-      .flatMap(message => message.content.map(block => block.text))
+    const promptNote = messages => messages.find(message => message.source.kind === 'plugin:eleckoi-roleplay-prompt')?.content[0].text
+    const rawReply = messages => messages.find(message => message.id === originalReply.messageId)
     const latestInput = messages => messages.findLast(message => message.source.kind === 'user').content
-    expect(replyText(preview.messages)).toEqual([expected])
+    const originalMessage = rawReply(f.handle.agent.session.deriveMessages())
+    expect(promptNote(preview.messages)).toContain(expected)
+    expect(rawReply(preview.messages)).toBe(originalMessage)
     expect(latestInput(preview.messages)).toEqual([{ type: 'text', text: inputRule.replacement }])
     await send('第二次输入')
     expect(requests).toHaveLength(2)
-    expect(replyText(requests[1])).toEqual([expected])
+    expect(promptNote(requests[1])).toBe(promptNote(preview.messages))
+    expect(rawReply(requests[1])).toBe(originalMessage)
     expect(latestInput(requests[1])).toEqual([{ type: 'text', text: inputRule.replacement }])
     const { events } = readDshSessionLog(join(f.root, 'sessions'), f.conversationId)
     expect(events.findLast(event => event.type === 'user/message' && event.data.source.kind === 'user').data.content)
@@ -323,7 +333,7 @@ describe('official Session and product save boundary', { timeout: 30_000 }, () =
 
   it.each([
     ['send', 'text'], ['send', 'reasoning'], ['regeneration', 'text'], ['regeneration', 'reasoning'],
-  ])('settles an interrupted %s with only %s before the next input without replaying it', async (mode, interruptedType) => {
+  ])('settles an interrupted %s with only %s and reuses the official surface on the next input', async (mode, interruptedType) => {
     const started = Promise.withResolvers()
     const requests = []
     const f = await fixture({ async *stream(options) {
@@ -375,6 +385,8 @@ describe('official Session and product save boundary', { timeout: 30_000 }, () =
     expect(events.filter(event => event.type === 'user/message' && event.data.source.kind === 'user')
       .map(event => event.data.id)).toEqual([original.id, followup.id])
     expect(requests).toHaveLength(2)
+    const interrupted = interruptedEvents.find(event => event.type === 'assistant/message').data.message
+    expect(requests[1].messages.find(message => message.id === interrupted.id)).toEqual(interrupted)
     expect(events.at(-1)).toMatchObject({ type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } })
     expect(f.changes.filter(change => change.kind === 'generation')).toEqual([
       { kind: 'generation', conversationId: f.conversationId, error: '' },

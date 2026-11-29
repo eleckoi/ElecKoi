@@ -11,4 +11,5 @@
     <string name="bug_report_form_field_meta" translatable="false">版本与设备信息</string>
     <string name="bug_report_form_field_code" translatable="false">错误代码</string>
     <string name="bug_report_form_field_file" translatable="false">附件（选填）</string>
+    <string name="bug_report_feishu_relay_endpoint" translatable="false">https://eleckoi-report-relay.buliansama.workers.dev/report</string>
 </resources>

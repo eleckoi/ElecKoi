@@ -1,6 +1,7 @@
 import { ELECKOI_FAILURE_CODES } from "@shared/contracts/errors/codes";
 import { DesktopError } from "@shared/foundation/DesktopError";
 import { buildBugReport } from "@shared/foundation/bugReport";
+import { sendFeishuBugReport } from "@shared/foundation/sendFeishuBugReport";
 
 /**
  * 报告功能的平台桥。
@@ -85,7 +86,7 @@ function stamp() {
   return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
 }
 
-/** Android 的桥：只实现桌面那套接口里 Android 能做到的部分（没有代发）。 */
+/** Android 的报告桥复用共享收集和发送合同。 */
 function androidBugReportBridge(platform) {
   async function preview(request) {
     const facts = await platform.bugReport.facts();
@@ -106,6 +107,10 @@ function androidBugReportBridge(platform) {
 
   return {
     preview,
+    async send(request) {
+      const { report, delivery } = await preview(request);
+      return sendFeishuBugReport(delivery.relay, report);
+    },
     async export(request) {
       const { report } = await preview({ includeLogTail: true, ...(request?.notes ? { notes: request.notes } : {}) });
       const name = `eleckoi-report-${stamp()}.json`;

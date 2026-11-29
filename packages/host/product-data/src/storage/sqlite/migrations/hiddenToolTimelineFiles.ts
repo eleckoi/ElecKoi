@@ -7,19 +7,19 @@ import {
 } from '@shared/contracts/presets/builtIns'
 import type { SettingLibraryPromptPosition } from '@shared/contracts/settingLibrary/schemas'
 import { HiddenToolTimelineFile, readOptionalPromptFile, replacePromptFile } from '../../../HiddenToolTimelineFile'
-import { hiddenTimelineSettingsPath, hiddenTimelineSettingsSchema, isHiddenToolTimelinePosition, type HiddenToolTimelineSettingsRecords } from '../../../domain/agentPresets/HiddenToolTimelineSettings'
+import { hiddenTimelineSettingsPath, hiddenTimelineSettingsSchema, isHiddenToolTimelinePosition, refreshHiddenTimelinePlacement, writeHiddenTimelineSettings, type HiddenToolTimelineSettingsRecords } from '../../../domain/agentPresets/HiddenToolTimelineSettings'
 
 // RETIRE WHEN: 支持的旧安装与数据库恢复入口都已迁出本条目的旧字段。
 // 正式停止支持仍在 SQLite 保存这些字段的版本后，移除此入口、数据库打开阶段的调用和专项回归。
 // 仅在设置文件尚未完成搬迁时执行，转存当前位置和历史版本位置，清除 SQLite 中的旧字段。
-// 退役时改由设置文件事务加载启动快照。
+// 退役时改由设置文件读取启动快照并保留随包位置更新。
 export function prepareHiddenToolTimelineFiles(database: Database.Database): HiddenToolTimelineSettingsRecords | undefined {
   if (database.memory) return
   const directory = dirname(database.name)
   const settingsPath = hiddenTimelineSettingsPath(directory)
   const stored = readOptionalPromptFile(settingsPath)
   const settings = stored === undefined ? { records: {} } : hiddenTimelineSettingsSchema.parse(JSON.parse(stored))
-  if (stored !== undefined && !('migrationPending' in settings)) return settings.records
+  if (stored !== undefined && !settings.migrationPending) return refreshHiddenTimelinePlacement(settingsPath, settings)
   new HiddenToolTimelineFile(directory).read()
   const records = settings.records
   const updates: Array<() => void> = []
@@ -56,6 +56,6 @@ export function prepareHiddenToolTimelineFiles(database: Database.Database): Hid
   const validated = hiddenTimelineSettingsSchema.parse({ records, migrationPending: true })
   replacePromptFile(settingsPath, JSON.stringify(validated, null, 2))
   database.transaction(() => updates.forEach(update => update())).immediate()
-  replacePromptFile(settingsPath, JSON.stringify({ records }, null, 2))
+  writeHiddenTimelineSettings(settingsPath, records)
   return validated.records
 }

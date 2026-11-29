@@ -20,7 +20,7 @@ export class DesktopUpdatePrompts {
   private disposed = false
 
   constructor(preload: string, private readonly parent: () => BrowserWindow | undefined, overlays: DesktopUpdateOverlays,
-    initialLocale: DesktopLocale = resolveDesktopLocale(app.getLocale())) {
+    initialLocale: DesktopLocale = resolveDesktopLocale(app.getLocale()), private readonly platform = process.platform) {
     this.locale = initialLocale
     this.dialogs = new DesktopUpdateDialog(preload, () => this.locale, overlays)
   }
@@ -28,7 +28,7 @@ export class DesktopUpdatePrompts {
   async confirmInstall(version: string, active: boolean): Promise<boolean> {
     const parent = this.parent(), messages = this.locale.messages
     if (!parent || !await prepareDesktopUpdateWindow(parent, messages.updateFullscreenTimeout)) return false
-    const ready = desktopUpdateReadyConfirmation(messages, version, process.platform)
+    const ready = desktopUpdateReadyConfirmation(messages, version, this.platform)
     const result = await this.dialogs.show(parent, {
       type: active ? 'warning' : 'info', title: messages.updateTitle,
       message: active ? messages.updateActiveTasks : ready.message,

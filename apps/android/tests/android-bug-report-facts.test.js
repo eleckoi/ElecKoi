@@ -96,4 +96,12 @@ describe('Android 报告事实门面', () => {
       expect(key).toBeTruthy()
     }
   })
+
+  it('两个发布端共用同一个 HTTPS 直发地址', () => {
+    const desktop = JSON.parse(readFileSync(new URL('../../desktop/resources/bug-report.json', import.meta.url), 'utf8'))
+    const androidUrl = strings.match(/bug_report_feishu_relay_endpoint"[^>]*>([^<]+)</)?.[1]
+    expect(androidUrl).toBe(desktop.feishuRelayEndpoint)
+    expect(new URL(androidUrl).protocol).toBe('https:')
+    expect(new URL(androidUrl).pathname).toBe('/report')
+  })
 })

@@ -955,7 +955,10 @@ export class ElecKoiConversationsApi extends TypertRemoteService {
       || (assistant && !(delegated?.data.text ?? roleplayReply?.content ?? settledSessionReplyText(jsonRecord(target))).trim())) {
       throw productFailure(ELECKOI_FAILURE_CODES.statePrecondition, '只能从正式显示的聊天消息创建分支，不能把中间工具步骤当成完整回复状态。', { what: '选择一条正式显示的聊天消息' })
     }
-    const fork = await this.ownerContext.sessionController.fork({ sessionId: source as SessionId, atSeq: roleplayReply?.event.seq ?? atSeq })
+    const replyBoundary = roleplayReply?.event.data.directReply
+      ? inspection.events.find(event => event.type === 'turn/end' && event.data.turn === sourceTurn)?.seq
+      : roleplayReply?.event.seq
+    const fork = await this.ownerContext.sessionController.fork({ sessionId: source as SessionId, atSeq: replyBoundary ?? atSeq })
     let id: string | undefined
     try {
       const snapshot = this.productData.exportConversationArchive(conversationId), retained = new Set(retainedTurnIds)
@@ -1080,7 +1083,10 @@ export class ElecKoiConversationsApi extends TypertRemoteService {
       const retainedSeq = retainedUser?.seq
       try {
         await this.ownerContext.eleckoiSessionEditor.transaction(runtimeSessionId, async () => {
-          if (isDelegatedRoleplayReply(target.event)) {
+          // A standalone checkpoint belongs to the preceding history. Cutting
+          // at the admitted input preserves it and the official inbox claim.
+          if (isDelegatedRoleplayReply(target.event)
+            || (role === 'user' && hasPriorStandaloneCompaction(inspection.events, target.index))) {
             await this.ownerContext.eleckoiSessionEditor.deleteMessagesFrom(runtimeSessionId, eventSeq, role)
           } else {
             const rewound = await this.ownerContext.eleckoiSessionEditor.rewind(
@@ -1307,6 +1313,17 @@ function historicalInputId(events: readonly unknown[], index: number): string | 
   return typeof id === 'string' ? id : undefined
 }
 
+function hasPriorStandaloneCompaction(events: readonly unknown[], inputIndex: number): boolean {
+  for (let index = inputIndex - 1; index >= 0; index--) {
+    const event = jsonRecord(events[index])
+    if (event.type === 'turn/end') return false
+    if (event.type !== 'compaction/end') continue
+    const data = jsonRecord(event.data)
+    if (data.turn === null && data.error === undefined) return true
+  }
+  return false
+}
+
 export function sessionMessageTurn(events: readonly unknown[], index: number): number {
   const selected = events[index]
   if (isDelegatedRoleplayReply(selected)) {
@@ -1392,8 +1409,20 @@ function directUserMessageBeforeTurn(
 }
 
 function roleplayReplyAddresses(events: readonly SessionEvent[]): Map<number, number | undefined> {
-  return new Map(events.flatMap(event => event.type === ROLEPLAY_OUTPUT_EVENT
-    ? [[event.data.turn, event.data.toolBacked ? Number(event.seq) : undefined] as const] : []))
+  const addresses = new Map<number, number | undefined>()
+  const directReplies = new Map<number, number>()
+  for (const event of events) {
+    if (event.type === ROLEPLAY_OUTPUT_EVENT) {
+      const { turn, directReply, replySeq, toolBacked } = event.data
+      if (directReply && replySeq !== undefined) directReplies.set(turn, replySeq)
+      else addresses.set(turn, toolBacked ? Number(event.seq) : undefined)
+    } else if (event.type === 'assistant/message') {
+      directReplies.delete(event.data.turn)
+    } else if (event.type === 'turn/end' && event.data.reason.kind === 'completed' && directReplies.has(event.data.turn)) {
+      addresses.set(event.data.turn, addresses.get(event.data.turn) ?? directReplies.get(event.data.turn))
+    }
+  }
+  return addresses
 }
 
 function visibleSessionMessages(events: readonly SessionEvent[]): Array<{ seq: number; role: 'user' | 'assistant' }> {
