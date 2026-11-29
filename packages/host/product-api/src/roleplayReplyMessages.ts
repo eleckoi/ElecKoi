@@ -1,6 +1,6 @@
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { ToolCallBlock } from '@deepseek-ai/dsh-llm'
-import { appendRoleplayReplyBlock, roleplayReplyBlocks, roleplayReplySpeakers, submittedRoleplayBlocks, type RoleplayReplyBlock } from './roleplayReplyText.js'
+import { appendRoleplayReplyBlock, roleplayReplyBlocks, roleplayReplySpeakers, submittedRoleplayBlocks, ROLEPLAY_REPLY_TOOL, type RoleplayReplyBlock } from './roleplayReplyText.js'
 
 export const ROLEPLAY_OUTPUT_EVENT = 'eleckoi/roleplay-output'
 export const ROLEPLAY_REPLY_SOURCE = 'eleckoi-roleplay-reply'
@@ -27,26 +27,28 @@ export function isToolBackedRoleplayReply(event: unknown): event is Extract<Sess
 
 type TurnEnd = Extract<SessionEvent, { type: 'turn/end' }>
 type AssistantEvent = Extract<SessionEvent, { type: 'assistant/message' }>
+type BodyPart = { messageId: string; blockId: string; text: string } & (
+  { callId: ToolCallBlock['id']; field: string } | { start: number; end: number })
 type ProcessOnly = { event: TurnEnd; processMessageIds: string[] }
 type RoleplayReply = {
   event: Extract<SessionEvent, { type: typeof ROLEPLAY_OUTPUT_EVENT }>
   messageId: string
   content: string
   blocks: RoleplayReplyBlock[]
-  bodyParts: { messageId: string; blockId: string; text: string }[]
+  bodyParts: BodyPart[]
   addressSeq: number
   processMessageIds: string[]
 }
 
 // DSH shares durable tool blocks between observations of an open Session.
-// A replaced invocation gets a new key. Edits to the reply are applied below.
+// A replaced invocation gets a new key and is parsed from its saved arguments.
 const parsedReplyArgs = new WeakMap<ToolCallBlock, { raw: string; fields: Record<string, unknown> }>()
 
 /** Fold committed events in order, keeping only unfinished turns between calls. */
 export function createRoleplayReplyAccumulator() {
   const turns = new Map<number, {
     blocks: RoleplayReplyBlock[]
-    bodyParts: { messageId: string; blockId: string; text: string }[]
+    bodyParts: BodyPart[]
     processMessageIds: string[]
     toolFields: boolean
     lastAssistant?: AssistantEvent
@@ -66,23 +68,23 @@ export function createRoleplayReplyAccumulator() {
       if (event.data.interrupted) return
       if (turn.toolFields) {
         for (const block of event.data.message.content) {
-          if (block.type === 'tool-call' && block.name === 'eleckoi_roleplay_reply') {
+          if (block.type === 'tool-call' && block.name === ROLEPLAY_REPLY_TOOL) {
             turn.calls.set(block.id, { block, messageId: event.data.message.id })
           }
         }
         return
       }
       // RETIRE WHEN: supported Sessions and chat imports no longer contain role selection followed by assistant text.
-      // Remove this legacy text branch and step selections below, the corresponding Client read and old-format fixtures.
+      // Remove this legacy text branch, step selections, original text span editing, the Client read and old-format fixtures.
       const selections = turn.selections.get(event.data.step)
       if (selections?.length !== 1) return
       const { callId, speakers } = selections[0]!
       const raw = event.data.message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('')
-      for (const part of roleplayReplyBlocks(raw, speakers, callId)) {
+      roleplayReplyBlocks(raw, speakers, callId, false, (part, start, end) => {
         const { text } = part
         const block = appendRoleplayReplyBlock(turn.blocks, part)
-        turn.bodyParts.push({ messageId: event.data.message.id, blockId: block.id, text })
-      }
+        turn.bodyParts.push({ messageId: event.data.message.id, blockId: block.id, text, start, end })
+      })
     } else if (event.type === 'tool/result') {
       const turn = turns.get(event.data.turn)
       if (!turn) return
@@ -103,10 +105,10 @@ export function createRoleplayReplyAccumulator() {
           parsedReplyArgs.set(call.block, args)
         }
         const { fields } = args
-        for (const part of submittedRoleplayBlocks(speakers, callId, field => fields[field])) {
+        submittedRoleplayBlocks(speakers, callId, field => fields[field], (part, field) => {
           const block = appendRoleplayReplyBlock(turn.blocks, part)
-          turn.bodyParts.push({ messageId: call.messageId, blockId: block.id, text: part.text })
-        }
+          turn.bodyParts.push({ messageId: call.messageId, blockId: block.id, text: part.text, callId, field })
+        })
         return
       }
       const bodyStep = event.data.step + 1
@@ -121,16 +123,10 @@ export function createRoleplayReplyAccumulator() {
       if (turn) {
         const { blocks, bodyParts, processMessageIds } = turn
         const messageId = bodyParts.at(-1)?.messageId
-        const edited = event.data.editedText
-        const edits = new Map(event.data.editedBlocks?.map(block => [block.id, block.text]))
-        const editedBlocks = blocks.map(block => {
-          const text = edits.get(block.id) ?? (blocks.length === 1 ? edited : undefined)
-          return text === undefined ? block : { ...block, text }
-        })
-        const content = editedBlocks.map(block => `${block.speakerName}：${block.text}`).join('\n\n')
+        const content = blocks.map(block => `${block.speakerName}：${block.text}`).join('\n\n')
         if (messageId && content?.trim()) {
           turns.delete(event.data.turn)
-          return { event, messageId, content, blocks: editedBlocks, bodyParts,
+          return { event, messageId, content, blocks, bodyParts,
             addressSeq: Number(event.seq), processMessageIds }
         }
       }

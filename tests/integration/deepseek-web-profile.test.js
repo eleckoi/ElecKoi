@@ -32,12 +32,14 @@ it.each(['desktop', 'android'])('%s sends preset custom positions while regenera
   cleanups.push(() => rm(root, { recursive: true, force: true, maxRetries: 3 }))
   let f = await start(platform, root)
   const requests = []
-  const plainInput = '合成普通正文输入', plainReply = '合成普通正文'
+  const compactionRequests = []
+  const plainInput = '合成普通正文输入', plainReply = '合成原始兜底正文'
   let replies = 0
   class Adapter extends LlmAdapter {
     async resolveModel(provider, id) { return { provider, id, name: id, context: { contextWindow: 1000000 }, defaultMaxTokens: 8192 } }
     async *stream(request) {
       if (request.purpose === 'compaction') {
+        compactionRequests.push(request.messages)
         yield { type: 'block-start', index: 0, blockType: 'text' }
         yield { type: 'block-end', index: 0, block: { type: 'text', text: '合成的先前历史摘要' } }
         yield { type: 'finish', reason: { kind: 'stop' } }
@@ -160,6 +162,16 @@ it.each(['desktop', 'android'])('%s sends preset custom positions while regenera
       .map(block => JSON.parse(block.arguments)))
   expect(assistantText(regenerated)).toEqual(['合成角色：合成回复 1', '合成角色：合成回复 3'])
   expect(rawReplies(regenerated)).toEqual([{ 合成角色: '合成回复 1' }, { 合成角色: '合成回复 3' }])
+  const regeneratedReply = roleplayReplyMessages(regenerated).at(-1)
+  const regeneratedEdit = '重新生成后修改的正文'
+  await invoke('editMessage', { eventSeq: regeneratedReply.addressSeq, role: 'assistant', content: regeneratedEdit })
+  const editedRegeneration = await inspect()
+  expect(rawReplies(editedRegeneration)).toEqual([{ 合成角色: '合成回复 1' }, { 合成角色: regeneratedEdit }])
+  expect(JSON.stringify(editedRegeneration)).not.toContain('合成回复 3')
+  await send('重新生成并编辑后的下一轮输入')
+  expectProcess(nativeProcess(editedRegeneration, regeneratedReply.event.data.turn))
+  expect(JSON.stringify(requests.at(-1))).not.toContain('合成回复 3')
+  expect(requests.at(-1).some(message => message.source?.kind === 'plugin:eleckoi-roleplay-prompt')).toBe(false)
   await invoke('deleteMessagesFrom', { eventSeq: retryInput.seq, role: 'user' })
   await f.close()
   f = await start(platform, root)
@@ -168,24 +180,28 @@ it.each(['desktop', 'android'])('%s sends preset custom positions while regenera
   expect(userEvents(reopened).map(event => event.data.id)).toEqual([retainedInput.data.id])
   expect(assistantText(reopened)).toEqual(['合成角色：合成回复 1'])
   await send(next)
-  expect(requests).toHaveLength(4)
+  expect(requests).toHaveLength(5)
   verifyRequest(next)
   expectProcess(earlierProcess)
   expectRemoved(regenerated.filter(event => ['assistant/message', 'tool/result'].includes(event.type)
     && event.data.turn !== 1).map(event => event.data.message))
   expect(JSON.stringify(requests.at(-1))).not.toContain(second)
+  expect(JSON.stringify(requests.at(-1))).not.toContain(regeneratedEdit)
   const beforeEdit = await inspect()
   const lastReply = roleplayReplyMessages(beforeEdit).at(-1)
   await invoke('editMessage', { eventSeq: lastReply.addressSeq, role: 'assistant', content: '编辑后的扮演正文' })
   const edited = await inspect()
   expect(assistantText(edited)).toEqual(['合成角色：合成回复 1', '合成角色：编辑后的扮演正文'])
-  const rawTrace = events => events.filter(event => ['assistant/message', 'tool/call', 'tool/result'].includes(event.type))
-  expect(rawTrace(edited)).toEqual(rawTrace(beforeEdit))
+  const results = events => events.filter(event => event.type === 'tool/result').map(event => event.data.message)
+  expect(results(edited)).toEqual(results(beforeEdit))
+  expect(rawReplies(edited).at(-1)).toEqual({ 合成角色: '编辑后的扮演正文' })
+  expect(edited.findLast(event => event.type === 'tool/result' && event.data.meta?.source === 'eleckoi-roleplay-reply').data.meta.preview)
+    .toBe('编辑后的扮演正文')
+  expect(JSON.stringify(edited)).not.toContain(lastReply.blocks[0].text)
   await send('合成编辑后的下一轮输入')
   expectProcess([...nativeProcess(edited, 1), ...nativeProcess(edited, lastReply.event.data.turn)])
-  expect(requests.at(-1).filter(message => message.source.kind === 'plugin:eleckoi-roleplay-prompt')).toEqual([
-    expect.objectContaining({ content: [{ type: 'text', text: expect.stringContaining('编辑后的扮演正文') }] })
-  ])
+  expect(requests.at(-1).filter(message => message.source.kind === 'plugin:eleckoi-roleplay-prompt')).toEqual([])
+  expect(JSON.stringify(requests.at(-1))).not.toContain(lastReply.blocks[0].text)
   await invoke('deleteMessagesFrom', { eventSeq: lastReply.addressSeq, role: 'assistant' })
   const deleted = await inspect()
   expect(assistantText(deleted)).toEqual(['合成角色：合成回复 1'])
@@ -204,16 +220,34 @@ it.each(['desktop', 'android'])('%s sends preset custom positions while regenera
   const timeline = await f.ctx.eleckoiConversationsApi.variableTimeline(conversationId)
   expect(timeline.floors.at(-1)).toMatchObject({ id: `dsh-${original.seq}`, messagePreview: expect.stringContaining(plainReply) })
   await invoke('editMessage', { eventSeq: directReply.addressSeq, role: 'assistant', content: '编辑后的普通正文' })
-  expect(assistantText(await inspect())).toEqual(['合成角色：合成回复 1', '编辑后的普通正文'])
+  const editedFallback = await inspect()
+  expect(assistantText(editedFallback)).toEqual(['合成角色：合成回复 1', '编辑后的普通正文'])
+  const fallbackMessage = editedFallback.find(event => event.seq === original.seq).data.message
+  expect(fallbackMessage.id).toBe(original.data.message.id)
+  expect(fallbackMessage.content).toEqual([{ type: 'text', text: '编辑后的普通正文' }])
+  expect(JSON.stringify(editedFallback)).not.toContain(plainReply)
   const forkId = await f.ctx.eleckoiConversationsApi.fork(conversationId, directReply.addressSeq, [], '合成普通正文分支')
   const forkSession = f.ctx.eleckoiProductData.runtimeSessionId(forkId)
   expect(assistantText((await readSessionInspection(f.ctx, forkSession)).events).at(-1)).toBe('编辑后的普通正文')
+  await send('修改兜底正文后的输入')
+  expect(requests.at(-1)).toContainEqual(fallbackMessage)
+  expect(JSON.stringify(requests.at(-1))).not.toContain(plainReply)
   await invoke('deleteMessagesFrom', { eventSeq: directReply.addressSeq, role: 'assistant' })
   expect(assistantText(await inspect())).toEqual(['合成角色：合成回复 1'])
 
+  const compactedReply = roleplayReplyMessages(await inspect())[0]
+  const compactionEdit = '压缩前改后的正文'
+  await invoke('editMessage', { eventSeq: compactedReply.addressSeq, role: 'assistant', content: compactionEdit })
   const { agent: compactingAgent } = await f.ctx.sessionController.resolveAgent(sessionId)
   const compaction = await f.ctx.commands.execute(compactingAgent, '/compact', [], new AbortController().signal)
   expect(compaction.result.kind).toBe('success')
+  const compactedHistory = compactionRequests.at(-1)
+  const compactedCall = compactedHistory.flatMap(message => message.content).find(block =>
+    block.type === 'tool-call' && block.name === ROLEPLAY_REPLY_TOOL)
+  expect(JSON.parse(compactedCall.arguments)).toEqual({ 合成角色: compactionEdit })
+  expect(compactedHistory.find(message => message.role === 'tool' && message.toolCallId === compactedCall.id)).toEqual(earlierProcess.find(message => message.role === 'tool'))
+  expect(JSON.stringify(compactedHistory)).not.toContain('合成回复 1')
+  expect(compactedHistory.some(message => message.source?.kind === 'plugin:eleckoi-roleplay-prompt')).toBe(false)
   const checkpoint = compactingAgent.session.deriveMessages().find(message => message.source.kind === 'compact-checkpoint')
   expect(checkpoint?.content).toContainEqual({ type: 'text', text: '合成的先前历史摘要' })
   const afterCompaction = '压缩后的待删除输入'

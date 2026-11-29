@@ -101,15 +101,30 @@ describe('native author script lifecycle', () => {
     expect(JSON.parse(await r.session.apply('synthetic-run', 'before', '{"value":1}', '{"value":1}')).value).toBe(4)
   })
 
-  it('rejects duplicate registration, aborts its partial startup and preserves the visible failure', async () => {
-    const r = runtime([({ api }) => {
-      const rule = { id: 'synthetic-rule', stage: 'after' as const, run() {} }
-      api.variables.registerRule(rule); api.variables.registerRule(rule)
-    }])
-    await expect(r.session.start()).rejects.toMatchObject({ code: 'RULE_ID_CONFLICT' })
-    expect(r.statuses.at(-1)).toMatchObject({ status: 'error', error: expect.any(String) })
-    expect(r.disposals).toHaveLength(1)
-    await expect(r.apis[0]!.variables.getState()).rejects.toMatchObject({ code: 'FRAME_CLOSED' })
+  it('cleans up only the failed startup and runs rules from both neighboring scripts', async () => {
+    const scripts = [descriptor('global'), descriptor('preset'), descriptor('character')]
+    const signals: AbortSignal[] = []
+    const r = runtime(scripts.map((script, index) => ({ api, signal }) => {
+      signals.push(signal)
+      const rule = { id: 'synthetic-rule', stage: 'before' as const,
+        run(context: { state: Record<string, unknown> }) { context.state[script.scope] = true } }
+      api.variables.registerRule(rule)
+      if (index === 1) api.variables.registerRule(rule)
+    }), scripts)
+    await r.session.start()
+    expect(r.statuses.filter(status => status.status !== 'starting')).toEqual([
+      expect.objectContaining({ key: scripts[0]!.key, status: 'running' }),
+      expect.objectContaining({ key: scripts[1]!.key, status: 'error', error: expect.stringContaining('变量规则编号重复') }),
+      expect.objectContaining({ key: scripts[2]!.key, status: 'running' }),
+    ])
+    expect(signals.map(signal => signal.aborted)).toEqual([false, true, false])
+    expect(r.disposals).toEqual([scripts[1]!.key])
+    await expect(r.apis[1]!.variables.getState()).rejects.toMatchObject({ code: 'FRAME_CLOSED' })
+    expect(JSON.parse(await r.session.apply('synthetic-run', 'before', '{}', '{}'))).toEqual({ global: true, character: true })
+    await r.session.close()
+    expect(signals.every(signal => signal.aborted)).toBe(true)
+    expect(r.disposals).toEqual([scripts[1]!.key, scripts[2]!.key, scripts[0]!.key])
+    expect(r.statuses.filter(status => status.key === scripts[1]!.key).at(-1)?.status).toBe('error')
   })
 
   it('awaits startup, refuses candidates while starting and cleans up a late startup result', async () => {
@@ -208,8 +223,9 @@ describe('native author script lifecycle', () => {
       createFrame: () => ({ window: page.window, load: async () => undefined as any, dispose }),
       adapter: () => ({ request: async () => ({}), on: () => () => {} }), status: status => statuses.push(status) })
     close.push(async () => { await session.close(); page.window.close() })
-    await expect(session.start()).rejects.toMatchObject({ code: 'INVALID_SCRIPT_MODULE' })
-    expect(dispose).toHaveBeenCalledTimes(1); expect(statuses.at(-1)).toMatchObject({ status: 'error' })
+    await session.start()
+    expect(dispose).toHaveBeenCalledTimes(1)
+    expect(statuses.at(-1)).toMatchObject({ status: 'error', error: expect.stringContaining('export default') })
   })
 
   it('continues reverse cleanup after an author cleanup failure', async () => {

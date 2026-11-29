@@ -2,6 +2,7 @@ import { ICON_SYMBOLS, IconCopyOutlineRegular, IconCopyOutlineMedium, IconRefres
 import thoughtBulb from './thought-bulb.svg';
 import agentCopy from './agent-actions/copy.svg';
 import agentEdit from './agent-actions/edit.svg';
+import agentEditRegular from './agent-actions/edit-regular.svg';
 import agentRefresh from './agent-actions/refresh.svg';
 
 const agentActions = { copy: agentCopy, edit: agentEdit, refresh: agentRefresh };
@@ -16,8 +17,9 @@ function MessageMaskIcon({ source, className }) {
   return <span aria-hidden="true" className={`message-mask-icon ${className}`} style={{ maskImage: `url("${source}")` }} />;
 }
 
-export function AgentMessageActionIcon({ action }) {
-  return <MessageMaskIcon source={agentActions[action]} className="agent-message-action-icon" />;
+export function AgentMessageActionIcon({ action, weight }) {
+  const source = action === 'edit' && weight === 'regular' ? agentEditRegular : agentActions[action];
+  return <MessageMaskIcon source={source} className="agent-message-action-icon" />;
 }
 
 export function ThoughtBulbIcon({ size = 14, className }) {

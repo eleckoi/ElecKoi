@@ -221,7 +221,7 @@ export async function apply(ctx) {
           if (preparing !== agent) return
           await refreshSessionModelSnapshot(ctx, snapshotRoot, agent.id, agent.model.current(), agent.session)
         }, { prepend: true })
-        installRequestConfig(agent.ctx, snapshotRoot, agent.id, readHistory)
+        installRequestConfig(agent.ctx, snapshotRoot, agent.id)
         installConversationContext(agent, snapshotRoot, ctx.eleckoiRequestPreviews, runtimeContexts, readHistory)
       }
       applyDisabledPolicy(agent.ctx, snapshot.disabledToolGroupIds, ctx.get('tools'))

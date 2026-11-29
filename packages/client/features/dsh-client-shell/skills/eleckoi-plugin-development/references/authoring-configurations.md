@@ -218,7 +218,9 @@ runOnEdit=false 时不处理编辑场景；minDepth/maxDepth 限制消息深度�
 
 substituteRegex=0 不展开 pattern 宏，1 展开，2 展开后转义。需要宏时必须有真实宏上下文，测试不伪造它；替换里的 {{match}} 已在捕获阶段处理。
 
-先 regex.test 传合成 text、target、surface、depth/isEdit；此操作无需角色，target 是 AiOutput 等消息作用对象，不是库范围对象。模板使用 getvar 时显式传 variables 合成对象。预览会等待异步 EJS 完成，不保存规则、消息或变量；确认结果后再保存。没有匹配与规则不适用是不同结果；语法错误明确报错。
+新增或改写匹配、替换或适用条件时，提交 `tests`。每项提供合成 `text`、消息 `target`、`surface` 和完整 `expectedOutput`，可带 `depth`（默认 0）、`isEdit` 和合成 `variables`。至少一个样例要实际命中。所有输出通过才保存，失败时原规则保留。仅改名称、顺序或启停无需样例，旧坏规则仍可停用。
+
+可先用 `regex.test` 预览实际输出。此操作无需角色，`target` 是 `AiOutput` 等消息作用对象。模板使用 `getvar` 时显式传合成 `variables`。试跑会等待异步 EJS，规则、消息和变量都不会被写入。`editorVersions.save` 用 `ruleTests: [{scope, ruleId, tests}]` 验证新写入的规则，修改非当前命名版本时再填 `versionId`。切换已有版本无需重跑原来的规则。
 
 正则替换完成后计算该范围结果中的 EJS，支持 <% JS %>、<%= HTML 转义 %>、<%- 原样输出 %>、判断、循环和 await。显示侧变量来自该消息历史快照；提示词侧来自本次请求变量快照，缺少快照时 getvar 报错。rawContent/content/message/variables/getvar 提供内容与只读上下文。
 

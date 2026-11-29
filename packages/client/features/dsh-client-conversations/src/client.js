@@ -288,8 +288,8 @@ window.__ModuleLoader__.load({
     }
 
     function projectRoleplayOutput({ seq, time, data }, nodes) {
-      const { replySeq, toolBacked, directReply, nativeText, toolFields, editedText, editedBlocks } = data
-      const output = { markerSeq: seq, time, replySeq, toolBacked, directReply, nativeText, toolFields, editedText, editedBlocks }
+      const { replySeq, toolBacked, directReply, nativeText, toolFields } = data
+      const output = { markerSeq: seq, time, replySeq, toolBacked, directReply, nativeText, toolFields }
       if (directReply) return output
       const steps = new Map()
       for (const node of nodes) {
@@ -350,12 +350,9 @@ window.__ModuleLoader__.load({
         for (const block of reply) appendRoleplayReplyBlock(blocks, block)
       }
       if (bodyNodeKeys.length) output.bodyNodeKeys = bodyNodeKeys
-      const edits = new Map(editedBlocks?.map(block => [block.id, block.text]))
-      if (blocks.length) output.blocks = blocks.map(block => ({
-        ...block, text: edits.get(block.id) ?? (blocks.length === 1 ? editedText : undefined) ?? block.text
-      }))
-      output.text = output.blocks?.filter(block => block.text.trim())
-        .map(block => block.speakerName + '：' + block.text).join('\n\n') ?? editedText ?? ''
+      if (blocks.length) output.blocks = blocks
+      output.text = blocks.filter(block => block.text.trim())
+        .map(block => block.speakerName + '：' + block.text).join('\n\n')
       return output
     }
 

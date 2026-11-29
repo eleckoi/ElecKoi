@@ -12,6 +12,7 @@ import { VARIABLE_INITIALIZATION_OBJECT_ID } from '../../../shared/src/contracts
 type RegexRule = Parameters<Context['eleckoiProductData']['testRegexRule']>[1]
 
 const cleanups: Array<() => void | Promise<void>> = []
+const example = (text: string, expectedOutput: string) => ({ text, expectedOutput, target: 'AiOutput', surface: 'Display' })
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); vi.unstubAllEnvs() })
 async function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'eleckoi-creator-authoring-'))
@@ -121,10 +122,10 @@ describe('Creator authoring matches the native setting, schema, script and regex
     const f = await fixture(), read = f.call('editorVersions.read', { kind, target: { scope: 'character' } })
     expect(read.library.ownerId).toBe(f.characterId)
     const current = read.library.versions[0], inactive = { ...current, id: 'synthetic-inactive-library', name: 'Synthetic additional version' }
-    const saved = f.call('editorVersions.save', { kind, documents: [read.document], versions: [{ ...read.library, versions: [current, inactive] }] })
+    const saved = await f.call('editorVersions.save', { kind, documents: [read.document], versions: [{ ...read.library, versions: [current, inactive] }] })
     expect(saved.versions[0].versions.find((version: any) => version.id === inactive.id)).toEqual(inactive)
     expect(saved.documents[0]).toMatchObject(kind === 'scripts' ? { scope: 'character', ownerId: f.characterId } : { target: { scope: 'character', ownerId: f.characterId } })
-    expect(() => f.call('editorVersions.save', { kind, documents: [read.document], versions: [read.library] })).toThrow('更新')
+    await expect(Promise.resolve().then(() => f.call('editorVersions.save', { kind, documents: [read.document], versions: [read.library] }))).rejects.toThrow('更新')
   })
 
   it('offers only character and global configuration contracts while keeping manual preset data unchanged', async () => {
@@ -142,7 +143,7 @@ describe('Creator authoring matches the native setting, schema, script and regex
       expect(() => f.call('editorVersions.save', { kind: domain, documents: [], versions: [versions] })).toThrow()
     }
     const document = f.data.readRegexEditor({ scope: 'character', ownerId: f.characterId })
-    expect(() => f.call('editorVersions.save', { kind: 'regex', documents: [{ ...document, agentPresetEnabled: false }], versions: [] })).toThrow('其他归属')
+    await expect(f.call('editorVersions.save', { kind: 'regex', documents: [{ ...document, agentPresetEnabled: false }], versions: [] })).rejects.toThrow('其他归属')
     expect(f.data.readAgentPreset(presetId)).toEqual(before)
   })
   it('reads disabled global setting originals without a character and resolves duplicate entry identities by library', async () => {
@@ -177,10 +178,11 @@ describe('Creator authoring matches the native setting, schema, script and regex
   it('reads complete regex and script sources from explicit scopes and rejects stale or ambiguous targets', async () => {
     const f = await fixture(), presetId = f.data.readAgentPresetCatalog().activePresetIds.roleplay
     const created = f.call('scripts.create', { expectedRevision: 0, name: 'Synthetic source', content: 'export default () => { /* Synthetic source tail */ }' }).item
-    const regex = f.call('regex.create', { expectedRevision: f.call('regex.list').revision, rule: {
+    const regex = (await f.call('regex.create', { expectedRevision: f.call('regex.list').revision,
+      tests: [example('TOKEN', 'Synthetic character replacement')], rule: {
       name: 'Synthetic rule', pattern: 'TOKEN', replacement: 'Synthetic character replacement', targets: ['AiOutput'], enabled: false,
       displayOnly: true, promptOnly: false, runOnEdit: false, order: 0,
-    } }).rule
+    } })).rule
     const globalRules = [{ ...regex, id: 'synthetic-global-rule', replacement: 'Synthetic global replacement' }]
     f.data.saveRegexEditor({ ...f.data.readRegexEditor({ scope: 'character', ownerId: f.characterId }), globalEnabled: false, globalRules })
     const presetRules = [{ ...regex, id: 'synthetic-preset-rule', replacement: 'Synthetic preset replacement' }]
@@ -198,7 +200,7 @@ describe('Creator authoring matches the native setting, schema, script and regex
       expect(read('regex.list', target)).toMatchObject({ scope: target.scope, ownerId, enabled: false, rules })
       expect(read('regex.read', target, { id: rules[0]!.id }).rule).toEqual(rules[0])
       expect(() => read('scripts.update', target, { id: source.id, expectedRevision: scripts.revision - 1, changes: { enabled: true } })).toThrow()
-      expect(() => read('regex.update', target, { id: rules[0]!.id, expectedRevision: read('regex.list', target).revision - 1, changes: { enabled: true } })).toThrow()
+      await expect(read('regex.update', target, { id: rules[0]!.id, expectedRevision: read('regex.list', target).revision - 1, changes: { enabled: true } })).rejects.toThrow()
     }
     expect(f.call('scripts.read', { id: created.id }).item).toEqual(created)
     expect(f.call('regex.read', { id: regex.id }).rule).toEqual(regex)
@@ -583,7 +585,8 @@ describe('Creator authoring matches the native setting, schema, script and regex
   })
   it('previews HTML display replacement using the real processor without writing or changing prompt content', async () => {
     const f = await fixture(), collection = f.call('regex.list')
-    const created = f.call('regex.create', { expectedRevision: collection.revision, rule: {
+    const created = await f.call('regex.create', { expectedRevision: collection.revision,
+      tests: [example('<meter>25</meter>', '<div>数值：25</div>')], rule: {
       name: '合成展示', pattern: '/<meter>(\\d+)<\\/meter>/g', replacement: '<div>数值：$1</div>', targets: ['AiOutput'], enabled: true,
       displayOnly: true, promptOnly: false, runOnEdit: false, order: 0, minDepth: null, maxDepth: 2,
     } })
@@ -593,16 +596,22 @@ describe('Creator authoring matches the native setting, schema, script and regex
     expect(await preview('Prompt')).toMatchObject({ output: '<meter>25</meter>', appliesToSurface: false })
     expect((await preview('Display', 3)).changed).toBe(false)
     expect((await preview('Display', 0, true)).changed).toBe(false)
-    expect(() => f.call('regex.update', { id: created.rule.id, expectedRevision: created.revision, changes: { pattern: '/(/g' } })).toThrow()
+    await expect(f.call('regex.update', { id: created.rule.id, expectedRevision: created.revision, changes: { pattern: '/(/g' } })).rejects.toThrow()
     expect(f.data.readRegexRules(f.characterId)).toEqual(before)
-    const changed = f.call('regex.update', { id: created.rule.id, expectedRevision: created.revision, changes: { replacement: '<p>$1</p>' } })
+    const update = { id: created.rule.id, expectedRevision: created.revision, changes: { replacement: '<p>$1</p>' } }
+    await expect(f.call('regex.update', update)).rejects.toThrow('缺少样例')
+    await expect(f.call('regex.update', { ...update, tests: [example('no match', 'no match')] })).rejects.toThrow('没有匹配任何样例')
+    await expect(f.call('regex.update', { ...update, tests: [example('<meter>25</meter>', '<p>26</p>')] })).rejects.toThrow('expectedOutput')
+    expect(f.data.readRegexRules(f.characterId)).toEqual(before)
+    const changed = await f.call('regex.update', { ...update, tests: [example('<meter>25</meter>', '<p>25</p>'), example('unrelated', 'unrelated')] })
     expect(changed.rule.targets).toEqual(['AiOutput'])
     f.call('regex.remove', { id: created.rule.id, expectedRevision: changed.revision })
     expect(f.call('regex.list').rules).toEqual([])
   })
   it('saves regex EJS, awaits preview variables, rejects preview errors and preserves source across disk reopen', async () => {
     const f = await fixture(), collection = f.call('regex.list')
-    const created = f.call('regex.create', { expectedRevision: collection.revision, rule: {
+    const created = await f.call('regex.create', { expectedRevision: collection.revision,
+      tests: [{ ...example('TOKEN', '<p>24</p>'), variables: { score: 12 } }], rule: {
       name: '合成异步显示', pattern: 'TOKEN', replacement: '<p><%= await Promise.resolve(getvar("score") * 2) %></p>',
       targets: ['AiOutput'], enabled: true, displayOnly: true, promptOnly: false, runOnEdit: false, order: 0,
     } })
@@ -617,6 +626,30 @@ describe('Creator authoring matches the native setting, schema, script and regex
     const reopened = new Context(); cleanups.push(() => reopened.fiber.dispose()); await reopened.plugin(productDataPlugin)
     const read = creatorCapabilities(reopened.eleckoiProductData).find(operation => operation.id === 'regex.read')!
     expect(read.execute(f.characterId, { id: created.rule.id })).toEqual({ ...created, scope: 'character', ownerId: f.characterId, enabled: before.characterEnabled ?? true })
+  })
+
+  it('tests new regexes saved through current or inactive versions and can still switch an existing version', async () => {
+    const f = await fixture(), kind = 'regex', target = { scope: 'character' }
+    const { document, library } = f.call('editorVersions.read', { kind, target })
+    const rule: RegexRule = { id: 'version-regex', name: 'Synthetic version rule', pattern: 'TOKEN', replacement: 'first',
+      targets: ['AiOutput'], enabled: true, displayOnly: true, promptOnly: false, runOnEdit: false, order: 0,
+      trimStrings: [], minDepth: null, maxDepth: null, substituteRegex: 0 }
+    const current = { ...library.versions[0], content: JSON.stringify({ enabled: true, rules: [rule] }) }
+    const other = { ...rule, replacement: 'second' }
+    const inactive = { id: 'synthetic-inactive', name: 'Synthetic inactive', content: JSON.stringify({ enabled: true, rules: [other] }) }
+    const input = { kind, documents: [{ ...document, characterRules: [rule] }], versions: [{ ...library, versions: [current, inactive] }] }
+    const activeTests = { scope: 'character', ruleId: rule.id, tests: [example('TOKEN', 'first')] }
+    await expect(f.call('editorVersions.save', { ...input, ruleTests: [activeTests], versions: [{ ...library, versions: [current,
+      { ...inactive, content: JSON.stringify({ enabled: true, rules: [{ ...other, pattern: '*broken' }] }) }] }] })).rejects.toThrow('Nothing to repeat')
+    await expect(f.call('editorVersions.save', input)).rejects.toThrow('缺少样例')
+    await expect(f.call('editorVersions.save', { ...input, ruleTests: [activeTests] })).rejects.toThrow('缺少样例')
+    expect(f.call('regex.list').rules).toEqual([])
+    const saved = await f.call('editorVersions.save', { ...input, ruleTests: [activeTests,
+      { scope: 'character', ruleId: rule.id, versionId: inactive.id, tests: [example('TOKEN', 'second')] }] })
+    expect(f.call('regex.list').rules).toEqual([rule])
+    await f.call('editorVersions.save', { kind, documents: [{ ...saved.documents[0], characterRules: [other] }],
+      versions: [{ ...saved.versions[0], activeVersionId: inactive.id }] })
+    expect(f.call('regex.list').rules).toEqual([other])
   })
 
   it.each(['character', 'preset', 'global'] as const)('expands regex macros from %s rules in settings, message display and the tester', async (scope) => {

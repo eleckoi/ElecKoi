@@ -24,10 +24,12 @@ export interface RegexTransformOptions {
   depth?: number
   isEdit?: boolean
   expandMacros?: (text: string, escape?: (value: string) => string) => string
+  onMatch?: () => void
 }
 
 const supportedFlags = new Set(['d', 'g', 'i', 'm', 's', 'u', 'v', 'y'])
 const compiledExpressions = new Map<string, RegExp>()
+const reportedInvalidRules = new WeakSet<RegexRule>()
 const maxCompiledPatterns = 128
 
 export function parseRegexPattern(pattern: string): ParsedPattern {
@@ -98,13 +100,16 @@ function applyRule(text: string, rule: RegexRule, replacementDecorator?: (replac
     if (!options.expandMacros) throw new DesktopError(ELECKOI_FAILURE_CODES.statePrecondition, `Regex rule ${rule.id} requires the macro runtime`, { what: '提供宏运行时' })
     return options.expandMacros(value, escape)
   }
-  rule = expandRulePattern(rule, expand)
-  const parsed = parseRegexPattern(rule.pattern)
   let expression: RegExp
   try {
-    expression = compileRegexRule(rule)
+    expression = compileRegexRule(expandRulePattern(rule, expand))
   } catch (error) {
-    if (rule.trimStrings || rule.minDepth !== undefined || rule.maxDepth !== undefined || rule.substituteRegex !== undefined) throw error
+    if (!reportedInvalidRules.has(rule)) {
+      reportedInvalidRules.add(rule)
+      const reason = error instanceof SyntaxError ? error.message.replace(/^Invalid regular expression:[\s\S]*\/: /, '')
+        : error instanceof DesktopError ? error.code : '正则匹配式无法准备'
+      console.warn(`已跳过无效正则规则 ${rule.id} (${rule.name}): ${reason}`)
+    }
     return text
   }
   const trimStrings = (rule.trimStrings ?? []).map(value => expand(value))
@@ -128,12 +133,13 @@ function applyRule(text: string, rule: RegexRule, replacementDecorator?: (replac
     }
     output += text.slice(cursor, match.index) + decorated
     cursor = match.index + match[0].length
-    if (!parsed.flags.includes('g')) break
+    if (!expression.global) break
     if (match[0].length === 0) expression.lastIndex += 1
   }
   if (matched && options.position && sourceOffset !== undefined) {
     options.position.offset = projectedOffset ?? output.length + sourceOffset - cursor
   }
+  if (matched) options.onMatch?.()
   return matched ? output + text.slice(cursor) : text
 }
 

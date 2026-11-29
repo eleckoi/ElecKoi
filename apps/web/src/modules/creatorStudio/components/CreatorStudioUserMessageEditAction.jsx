@@ -1,6 +1,7 @@
 import { useRef, useState, useSyncExternalStore } from 'react';
-import { Button, IconEditOutlineRegular, Modal, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives';
+import { Button, Modal, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives';
 import { useProductTranslation } from '../../../app/i18n/ProductLocaleContext.jsx';
+import { AgentMessageActionIcon } from '../../../ui/icons/elecKoiMessageIcons.jsx';
 import { resolveFailure } from '../../../utils/failureText.js';
 import '../../../ui/styles/product-dialogs.css';
 import '../styles/creator-user-message-edit.css';
@@ -28,7 +29,7 @@ export function CreatorStudioUserMessageEditAction({ sessionId, message, model, 
   }
   return <>
     <Tooltip label={tUi('修改')} side="bottom"><button type="button" className="creator-user-input-edit" aria-label={tUi('修改用户输入')} disabled={disabled}
-      onClick={() => { selectedSession.current = sessionId; setDraft(text); setError(''); }}><IconEditOutlineRegular size={18} /></button></Tooltip>
+      onClick={() => { selectedSession.current = sessionId; setDraft(text); setError(''); }}><AgentMessageActionIcon action="edit" weight="regular" /></button></Tooltip>
     <Modal open={draft !== null && active && selectedSession.current === sessionId} title={tUi('修改用户输入')} closeLabel={tUi('关闭')} onClose={close}
       className="product-dialog creator-user-input-modal" contentClassName="product-dialog-content" footer={<div className="product-dialog-actions">
         <Button variant="outline" disabled={busy} onClick={close}>{tUi('取消')}</Button>

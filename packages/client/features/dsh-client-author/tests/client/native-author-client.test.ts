@@ -352,14 +352,33 @@ describe('native frontend requests to running scripts', () => {
     })
   })
 
-  it('rejects duplicate actions during startup and removes every partial registration', async () => {
-    const r = harness([({ api }) => {
-      api.scripts.registerHandler('same', () => null)
-      api.scripts.registerHandler('same', () => null)
-    }])
+  it('removes the failed script panel, button and partial handlers while keeping its neighbors usable', async () => {
+    const scripts = [script('global'), script('preset'), script('character')]
+    const click = vi.fn()
+    const r = harness(scripts.map((item, index) => async ({ api }) => {
+      api.ui.registerButton({ id: 'same', label: item.scope, onClick: () => { click(item.scope) } })
+      api.scripts.registerHandler('same', () => item.scope)
+      if (index === 1) {
+        await api.ui.openPanel({ id: 'partial', title: 'Synthetic panel',
+          html: '<html><head><meta name="eleckoi-author-api" content="0.1.0"></head><body>Panel</body></html>' })
+        api.scripts.registerHandler('same', () => null)
+      }
+    }), scripts)
     await r.runtime.start()
-    expect(r.runtime.getSnapshot()).toMatchObject({ status: 'error', error: expect.stringContaining('操作名重复') })
-    await expect(r.mount().scripts.list()).rejects.toMatchObject({ code: 'SCRIPTS_NOT_READY' })
+    expect(r.runtime.getSnapshot()).toMatchObject({ status: 'ready', error: '', scriptStatuses: {
+      [scripts[0]!.key]: { status: 'running' },
+      [scripts[1]!.key]: { status: 'error', error: expect.stringContaining('操作名重复') },
+      [scripts[2]!.key]: { status: 'running' },
+    } })
+    const { buttons, panel } = r.runtime.getUiSnapshot()
+    expect(panel).toBeNull()
+    expect(buttons.map(button => button.label)).toEqual(['global', 'character'])
+    await r.runtime.invokeButton(buttons[1]!.key)
+    expect(click).toHaveBeenCalledExactlyOnceWith('character')
+    const api = r.mount()
+    expect((await api.scripts.list()).items.map(item => item.identity.scope)).toEqual(['global', 'character'])
+    await expect(api.scripts.request({ scope: 'preset', ownerId: scripts[1]!.ownerId, scriptId: scripts[1]!.id }, 'same', null)).rejects.toMatchObject({ code: 'SCRIPT_UNAVAILABLE' })
+    await expect(api.scripts.request(target, 'same', null)).resolves.toBe('character')
   })
 
   it('opens an owned panel through a message request and keeps panel calls bound to the originating script', async () => {
@@ -1215,22 +1234,25 @@ describe('native author Client ownership and interaction', () => {
   it('keeps the management service alive after startup failure and restarts only when context is explicitly changed', async () => {
     const r = harness([() => { throw new Error('Synthetic startup error') }, () => {}], [script()])
     await expect(r.runtime.start()).resolves.toBeUndefined()
-    expect(r.runtime.getSnapshot()).toMatchObject({ status: 'error', error: 'Synthetic startup error' })
-    expect(r.runtime.getSnapshot().scriptStatuses[script().key]).toMatchObject({ status: 'error' })
+    expect(r.runtime.getSnapshot()).toMatchObject({ status: 'ready', error: '', scriptStatuses: {
+      [script().key]: { status: 'error', error: 'Synthetic startup error' },
+    } })
+    expect(await r.mount().scripts.list()).toEqual({ items: [] })
     await r.runtime.refresh()
     expect(r.frames).toHaveLength(1)
-    expect(r.runtime.getSnapshot().status).toBe('error')
+    expect(r.runtime.getSnapshot().scriptStatuses[script().key]?.status).toBe('error')
     r.catalog = { ...r.catalog, version: 'synthetic-version-2' }; r.edited()
-    await vi.waitFor(() => expect(r.runtime.getSnapshot().status).toBe('ready'))
+    await vi.waitFor(() => expect(r.runtime.getSnapshot()).toMatchObject({ status: 'ready', scriptStatuses: { [script().key]: { status: 'running' } } }))
     expect(r.frames).toHaveLength(2)
-    expect(r.runtime.getSnapshot().scriptStatuses[script().key]!.status).toBe('running')
   })
 
   it('reports a failed source reload once instead of reporting again through its notification handler', async () => {
     const r = harness([() => {}, () => { throw new Error('Synthetic reload failure') }], [script()])
     await r.runtime.start()
     r.catalog = { ...r.catalog, version: 'synthetic-version-2' }; r.edited()
-    await vi.waitFor(() => expect(r.runtime.getSnapshot().status).toBe('error'))
+    await vi.waitFor(() => expect(r.runtime.getSnapshot()).toMatchObject({ status: 'ready', scriptStatuses: {
+      [script().key]: { status: 'error', error: 'Synthetic reload failure' },
+    } }))
     expect(r.report).toHaveBeenCalledTimes(1)
     expect(r.report.mock.calls[0]![0]).toMatchObject({ message: 'Synthetic reload failure' })
   })

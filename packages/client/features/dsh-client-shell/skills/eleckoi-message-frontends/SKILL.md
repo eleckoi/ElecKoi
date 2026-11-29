@@ -15,6 +15,6 @@ description: 在 ElecKoi 常规聊天楼层中制作或修改状态栏、正文�
 
 持续逻辑、变量规则、按钮和弹窗可由后台脚本配合；脚本面板是同一张卡的配套界面，不要求创建独立项目。需要时加载 eleckoi-character-authoring 的脚本参考。调用 SDK 前按所需能力读取 `references/author-sdk.md` 和 `references/author-sdk-reference.md`。
 
-regex.test 只验证文本转换与 EJS，不启动网页或证明交互成功。需要素材时加载 eleckoi-character-assets；需要自定义整套内容区交互结构时才转入 eleckoi-character-frontends。
+新写或改写正则时，提交能命中规则的合成样例和预期输出，创作能力试跑通过后才保存。regex.test 可先验证文本转换与 EJS。网页和按钮交互仍需实际页面验证。需要素材时加载 eleckoi-character-assets。需要自定义整套内容区交互结构时才转入 eleckoi-character-frontends。
 
 这些参考通过 Host 文件读取工具按需加载，不依赖用户工作区含产品源码。

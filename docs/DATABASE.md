@@ -208,7 +208,7 @@ v16→v17 在单个原子步骤中为两张原有表增加来源列，保留初�
 
 #### 旧格式导入、读取及清理
 
-旧聊天中先选角、再发普通正文的记录继续由 [Host 历史投影](../packages/host/product-api/src/roleplayReplyMessages.ts)、[Client 展示](../packages/client/features/dsh-client-conversations/src/client.js)和[会话摘要](../packages/client/features/dsh-client-roleplay/src/host/conversation-preview.mjs)读取。等正式支持的会话、备份和导入都不再包含该格式时，一起移除旧选角状态、正文分支和对应回归。新版只生成正文随工具调用提交的记录。
+旧聊天中先选角、再发普通正文的记录继续由 [Host 历史投影](../packages/host/product-api/src/roleplayReplyMessages.ts)、[Client 展示](../packages/client/features/dsh-client-conversations/src/client.js)和[会话摘要](../packages/client/features/dsh-client-roleplay/src/host/conversation-preview.mjs)读取。编辑时，[Host](../packages/host/runtime/src/sessionRoleplayReplyEdit.ts)根据原正文范围修改对应的助手消息。等正式支持的会话、备份和导入都不再包含该格式时，一起移除旧选角状态、正文分支、正文范围编辑和对应回归。新版只生成正文随工具调用提交的记录。
 
 [扮演计划](../packages/shared/src/contracts/presets/roleplayPlan.ts)读取旧预设时更新精确匹配的旧默认收尾步骤，用户自定义步骤仍按原文使用。等支持的预设、保存版本和导入不再包含该旧默认步骤时，删掉替换分支与专项回归。
 

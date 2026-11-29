@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SqliteDatabase } from '../../../../tests/helpers/SqliteDatabase'
 import { ConversationRepository } from '../src/domain/conversations/ConversationRepository'
 import { CharacterRepository } from '../src/domain/personas/CharacterRepository'
@@ -175,6 +175,20 @@ describe('regex processor', () => {
     expect(validateRegexRule(rule({ pattern: '/x/u' }))).toBeNull()
     expect(transformWithRegexRules('sample', [rule({ pattern: '/\\p{Letter}+/u', replacement: 'word' })], 'AiOutput')).toBe('word')
     expect(validateRegexRule(rule({ pattern: '/x/z' }))).toBe('不支持的正则标志：z')
+  })
+
+  it('keeps persisted text processing alive when an imported match expression cannot compile', () => {
+    const { repository } = harness()
+    const current = repository.get('card-a')
+    const broken = rule({ id: 'bad-import', name: 'Synthetic broken import', pattern: '*bad', trimStrings: [], substituteRegex: 0, minDepth: null })
+    const next = rule({ id: 'good-import', pattern: '/world/g', replacement: 'tail', order: 1 })
+    const saved = repository.save('card-a', { ...current, globalRules: [broken, next] }, current.revision)
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      expect(transformCollectionSurface('hello world', saved, 'AiOutput', 'Display')).toBe('hello tail')
+      expect(transformCollectionSurface('hello world', saved, 'AiOutput', 'Stored')).toBe('hello tail')
+      expect(warning).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('bad-import'))
+    } finally { warning.mockRestore() }
   })
 
   it('keeps scope priority and Android surface rules', () => {

@@ -13,21 +13,39 @@ export function roleplayReplySpeakers(meta: unknown): Speaker[] {
   })
 }
 
+export const ROLEPLAY_REPLY_TOOL = 'eleckoi_roleplay_reply'
+
+export function roleplayReplyPreview(text: string): string {
+  return [...text.trim()].slice(0, 240).join('')
+}
+
 /** Read the confirmed speaker fields from the original DSH tool call. */
-export function submittedRoleplayBlocks(speakers: readonly Speaker[], callId: string, readText: (field: string) => unknown): RoleplayReplyBlock[] {
+export function submittedRoleplayBlocks(speakers: readonly Speaker[], callId: string, readText: (field: string) => unknown,
+  onBody?: (block: RoleplayReplyBlock, field: string) => void): RoleplayReplyBlock[] {
   const blocks: RoleplayReplyBlock[] = []
   for (const { field, ...speaker } of speakers) {
-    const text = readText(field ?? speaker.speakerName)
-    if (typeof text === 'string' && text.trim()) blocks.push({ id: callId + ':' + blocks.length, kind: 'speech', ...speaker, text })
+    const key = field ?? speaker.speakerName
+    const text = readText(key)
+    if (typeof text === 'string' && text.trim()) {
+      const block = { id: callId + ':' + blocks.length, kind: 'speech' as const, ...speaker, text }
+      blocks.push(block)
+      onBody?.(block, key)
+    }
   }
   return blocks
 }
 
 /** Read ordinary DSH assistant text in the order its speaker tags arrive. */
-export function roleplayReplyBlocks(raw: string, speakers: readonly Speaker[], callId: string, streaming = false): RoleplayReplyBlock[] {
+export function roleplayReplyBlocks(raw: string, speakers: readonly Speaker[], callId: string, streaming = false,
+  onBody?: (block: RoleplayReplyBlock, start: number, end: number) => void): RoleplayReplyBlock[] {
   const blocks: RoleplayReplyBlock[] = []
-  const append = (speaker: Speaker, text: string) => {
-    if (text.trim() || streaming) blocks.push({ id: `${callId}:${blocks.length}`, kind: 'speech', ...speaker, text })
+  const append = (speaker: Speaker, start: number, end: number) => {
+    const text = raw.slice(start, end)
+    if (text.trim() || streaming) {
+      const block = { id: `${callId}:${blocks.length}`, kind: 'speech' as const, ...speaker, text }
+      blocks.push(block)
+      onBody?.(block, start, end)
+    }
   }
   const tags = speakers.map(speaker => ({ speaker, opening: `<${speaker.speakerName}>`, closing: `</${speaker.speakerName}>` }))
   let position = 0
@@ -45,17 +63,17 @@ export function roleplayReplyBlocks(raw: string, speakers: readonly Speaker[], c
     if (close < 0) {
       const body = raw.slice(bodyStart)
       const partial = streaming ? body.lastIndexOf('<') : -1
-      append(speaker, partial >= 0 && closing.startsWith(body.slice(partial)) ? body.slice(0, partial) : body)
+      append(speaker, bodyStart, partial >= 0 && closing.startsWith(body.slice(partial)) ? bodyStart + partial : raw.length)
       break
     }
     const body = raw.slice(bodyStart, close)
-    if (body.trim()) append(speaker, body)
+    if (body.trim()) append(speaker, bodyStart, close)
     position = close + closing.length
   }
   const [speaker] = speakers
   if (!found && speaker && speakers.length === 1) {
     const opening = `<${speaker.speakerName}>`
-    append(speaker, streaming && opening.startsWith(raw.trimStart()) ? '' : raw)
+    append(speaker, 0, streaming && opening.startsWith(raw.trimStart()) ? 0 : raw.length)
   }
   return blocks
 }

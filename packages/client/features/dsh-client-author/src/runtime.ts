@@ -319,6 +319,7 @@ export class NativeAuthorClient {
           registerButton: owner.registerButton, registerScriptHandler: requests.register,
           dispose: () => { requests.dispose(); owner.dispose() } }
       },
+      startupFailure: error => this.options.report(error),
       status: status => {
         const script = catalog.scripts.find(item => item.key === status.key)!
         this.publish({ ...this.snapshot, scriptStatuses: { ...this.snapshot.scriptStatuses,

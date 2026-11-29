@@ -8,6 +8,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import { imageOffloadProjection } from '@deepseek-ai/dsh-compaction-image-offload/projection'
 import { Session, SessionId, SessionLogOffset, SessionSeq, SessionStore } from '@deepseek-ai/dsh-session'
+import { compactCheckpointSource, CompactionId } from '@deepseek-ai/dsh-compaction'
 import { buildForkSeed } from '@deepseek-ai/dsh-session/fork'
 import { createAssistantMessage, createToolResultMessage, createUserMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
@@ -17,7 +18,7 @@ import { deleteDshSessionMessagesFrom, editDshSessionMessage, readDshSessionLog 
 const cleanups: Array<() => void | Promise<void>> = []
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup() })
 
-async function fixture(mode: 'plain' | 'multipart' | 'mixed' | 'delegated' | 'offloaded' = 'plain', seeded = false) {
+async function fixture(mode: 'plain' | 'multipart' | 'mixed' | 'delegated' | 'offloaded' = 'plain', seeded = false, compacted = false) {
   const root = mkdtempSync(join(tmpdir(), 'eleckoi-message-edit-'))
   cleanups.push(() => rmSync(root, { recursive: true, force: true }))
   const ctx = new Context()
@@ -79,12 +80,29 @@ async function fixture(mode: 'plain' | 'multipart' | 'mixed' | 'delegated' | 'of
     if (format === 'legacy') {
       session.append('step/start', { turn, step: 2 })
       reply = session.append('assistant/message', { turn, step: 2, stream: [], message: createAssistantMessage({
-        content: [{ type: 'text', text: '<合成发言甲>门开了。</合成发言甲>\n<合成发言乙>来了。</合成发言乙>' }], source: { provider: 'test', model: 'test' }
+        content: [{ type: 'text', text: '<合成发言甲>门开了。</合成发言甲>\n<合成发言甲>灯也亮了。</合成发言甲>\n<合成发言乙>来了。</合成发言乙>' }], source: { provider: 'test', model: 'test' }
       }) }, { surfaceOp: 'append' })
       session.append('step/end', { turn, step: 2 })
     }
     session.append(ROLEPLAY_OUTPUT_EVENT, { turn, replySeq: reply.seq, toolBacked: true, ...marker }, { ignorable: true })
     session.append('turn/end', { turn, reason: { kind: 'completed' } })
+  }
+  if (compacted) {
+    const compact = (summary: string) => {
+      const shadowedSeqs = [...session.surface.nodes]
+      const start = shadowedSeqs[0]!, end = shadowedSeqs.at(-1)!
+      const compactionId = CompactionId(`edit-fixture-${start}`)
+      const lifecycle = { compactionId, turn: null }
+      const content = [{ type: 'text' as const, text: summary }]
+      const opened = session.append('compaction/start', lifecycle)
+      const recorded = session.append('compaction/summary', { compactionId, summary: content, shadowedRange: { start, end },
+        shadowedSeqs, shadowedTokenCount: 30, provider: 'test', model: 'test' })
+      session.append('user/message', createUserMessage({ content, source: compactCheckpointSource(compactionId) }),
+        { surfaceOp: { op: 'replace', startSeq: start, endSeq: end }, sourceEventSeqs: [opened.seq, recorded.seq, ...shadowedSeqs] })
+      session.append('compaction/end', lifecycle)
+    }
+    compact('已经压缩过的旧正文')
+    compact('合并了旧压缩的摘要')
   }
   if (seeded) {
     const events = session.snapshotEvents()
@@ -207,21 +225,52 @@ describe('DSH message edit', { timeout: 30_000 }, () => {
     const { events: before } = await readSession()
     const oldReplies = roleplayReplyMessages(before)
     expect(oldReplies).toHaveLength(mode === 'mixed' ? 2 : 1)
-    const { addressSeq, event } = oldReplies.at(-1)!
+    const { addressSeq, event, blocks } = oldReplies.at(-1)!
     const turn = event.data.turn
-    const edits = [{ id: 'speakers-' + turn + ':0', text: '门开了。' }, { id: 'speakers-' + turn + ':1', text: '我进来了。' }]
+    const firstText = mode === 'multipart' ? '门还没开。\n\n' : '门开了。'
+    const edits = [{ id: blocks[0]!.id, text: firstText }, { id: blocks[1]!.id, text: '我已经到屋里。' }]
     editDshSessionMessage(root, sessionId, addressSeq, 'assistant', edits)
     const { events: after } = await readSession()
-    expect(roleplayReplyMessages(after).at(-1)?.content).toBe('合成发言甲：门开了。\n\n合成发言乙：我进来了。')
-    expect(after).toEqual(before.map(item => item === event ? {
-      ...event, data: { ...event.data, editedText: '合成发言甲：门开了。\n\n合成发言乙：我进来了。', editedBlocks: edits }
-    } : item))
+    expect(roleplayReplyMessages(after).at(-1)?.content).toBe(`合成发言甲：${firstText}\n\n合成发言乙：我已经到屋里。`)
+    expect(after.find(item => item.seq === event.seq)).toEqual(event)
+    expect(after.filter(item => item.type === 'tool/result')).toEqual(before.filter(item => item.type === 'tool/result'))
+    const original = before.findLast(item => item.type === 'assistant/message')!
+    const edited = after.findLast(item => item.type === 'assistant/message')!
+    expect(edited.seq).toBe(original.seq)
+    expect(edited.data.message.id).toBe(original.data.message.id)
+    if (mode === 'mixed') {
+      const args = JSON.stringify({ 合成发言甲: '门开了。', 合成发言乙: '我已经到屋里。' })
+      expect(edited.data.message.content).toEqual([{ ...original.data.message.content[0], arguments: args }])
+      expect(after.findLast(item => item.type === 'tool/call')).toEqual(expect.objectContaining({
+        data: { ...before.findLast(item => item.type === 'tool/call')!.data, arguments: args }
+      }))
+    } else {
+      expect(edited.data.message.content).toEqual([{ type: 'text', text: '<合成发言甲>门还没开。\n\n</合成发言甲>\n<合成发言甲></合成发言甲>\n<合成发言乙>我已经到屋里。</合成发言乙>' }])
+      expect(after.filter(item => item.type === 'tool/call')).toEqual(before.filter(item => item.type === 'tool/call'))
+    }
     deleteDshSessionMessagesFrom(root, sessionId, addressSeq, 'assistant')
     const { events: deleted } = await readSession()
     expect(roleplayReplyMessages(deleted)).toEqual(oldReplies.slice(0, -1))
     expect(deleted.filter(event => !('turn' in event.data) || event.data.turn !== turn)).toEqual(
       before.filter(event => !('turn' in event.data) || event.data.turn !== turn))
     expect(deleted.some(event => event.type === 'assistant/message' && event.data.turn === turn)).toBe(false)
+  })
+
+  it.each([false, true])('reopens the original pair after editing under nested checkpoints (seeded=%s)', async seeded => {
+    const { root, sessionId, readSession } = await fixture('mixed', seeded, true)
+    const before = await readSession()
+    const target = roleplayReplyMessages(before.events).at(-1)!
+    const projected = Session.create(sessionId, before.events, before.header, before.inheritedEventCount).deriveMessages()
+    expect(projected.map(message => message.content)).toEqual([[{ type: 'text', text: '合并了旧压缩的摘要' }]])
+    const edits = target.blocks.map(block => ({ id: block.id, text: `压缩后修改的${block.speakerName}正文` }))
+    editDshSessionMessage(root, sessionId, target.addressSeq, 'assistant', edits)
+    const after = await readSession()
+    const messages = Session.create(sessionId, after.events, after.header, after.inheritedEventCount).deriveMessages()
+    expect(messages.some(message => message.source.kind === 'compact-checkpoint')).toBe(false)
+    const call = messages.filter(message => message.role === 'assistant').flatMap(message => message.content)
+      .findLast(block => block.type === 'tool-call')!
+    expect(call).toMatchObject({ type: 'tool-call', arguments: JSON.stringify({ 合成发言甲: edits[0]!.text, 合成发言乙: edits[1]!.text }) })
+    expect(messages.at(-1)).toEqual(before.events.findLast(item => item.type === 'tool/result')!.data.message)
   })
 
   it('edits the delegated speaker in the main log and deletes from its displayed position', async () => {

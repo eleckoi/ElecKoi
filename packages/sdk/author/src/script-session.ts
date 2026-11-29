@@ -16,16 +16,24 @@ export interface AuthorScriptSessionOptions {
   createFrame(script: AuthorScriptDescriptor): AuthorScriptFrame
   adapter(script: AuthorScriptDescriptor): AuthorHostAdapter
   status(value: AuthorScriptStatus): void
+  startupFailure?(error: unknown): void
+}
+
+interface ScriptFrameEntry {
+  frame: AuthorScriptFrame
+  script: AuthorScriptDescriptor
+  controller: AbortController
+  cleanup?: () => void | Promise<void>
 }
 
 /** One catalog generation owns its frames, registrations and uncommitted candidates. */
 export class AuthorScriptSession {
   private readonly lifetime = new AbortController()
   private readonly registry = new AuthorVariableRuleRegistry()
-  private readonly frames: Array<{ frame: AuthorScriptFrame; script: AuthorScriptDescriptor; cleanup?: () => void | Promise<void> }> = []
+  private readonly frames: ScriptFrameEntry[] = []
   private readonly runs = new Map<string, { controller: AbortController; run: AuthorVariableRuleRun; stage: AuthorVariableRuleStage }>()
+  private started = false
   private ready = false
-  private readonly failed = new Set<string>()
   private closing: Promise<void> | undefined
 
   private readonly options: AuthorScriptSessionOptions
@@ -35,46 +43,64 @@ export class AuthorScriptSession {
   }
 
   async start(): Promise<void> {
-    if (this.ready || this.frames.length) throw new AuthorApiError('SCRIPT_ALREADY_STARTED', '这份脚本配置已经启动')
+    if (this.started) throw new AuthorApiError('SCRIPT_ALREADY_STARTED', '这份脚本配置已经启动')
+    this.started = true
     try {
       for (const script of this.options.scripts) {
         this.lifetime.signal.throwIfAborted()
         this.options.status({ key: script.key, id: script.id, status: 'starting', error: '' })
+        this.lifetime.signal.throwIfAborted()
+        let entry: ScriptFrameEntry | undefined
         try {
-          const frame = this.options.createFrame(script), entry: typeof this.frames[number] = { script, frame }
+          const frame = this.options.createFrame(script), controller = new AbortController()
+          entry = { script, frame, controller }
           this.frames.push(entry)
+          const signal = AbortSignal.any([this.lifetime.signal, controller.signal])
           const adapter = this.options.adapter(script)
           const api = installElecKoiAuthorApi(frame.window, { ...adapter,
             registerVariableRule: rule => this.registry.register(script.key, frame.window, rule) })
-          const program = await awaitStartup(frame.load(script.source, this.lifetime.signal), this.lifetime.signal)
-          this.lifetime.signal.throwIfAborted()
+          const program = await awaitStartup(frame.load(script.source, signal), signal)
+          signal.throwIfAborted()
           if (typeof program !== 'function') throw new AuthorApiError('INVALID_SCRIPT_MODULE', '原生脚本需要 export default 启动函数')
-          const cleanup = await awaitStartup(Promise.resolve(program({ api, signal: this.lifetime.signal,
+          const cleanup = await awaitStartup(Promise.resolve(program({ api, signal,
             get settings() { return structuredClone(script.settings) },
             get librarySettings() { return structuredClone(script.librarySettings) },
-            scope: script.scope, ownerId: script.ownerId, scriptId: script.id })), this.lifetime.signal, lateCleanup => {
+            scope: script.scope, ownerId: script.ownerId, scriptId: script.id })), signal, lateCleanup => {
               if (typeof lateCleanup === 'function') Promise.resolve().then(lateCleanup).catch(error => {
                 frame.window.console.error(`原生脚本停用后的清理失败：${script.key}`, error)
               })
             })
           if (cleanup !== undefined && typeof cleanup !== 'function') throw new AuthorApiError('INVALID_SCRIPT_CLEANUP', '脚本启动函数只返回清理函数或不返回值')
           if (typeof cleanup === 'function') entry.cleanup = cleanup
-          this.lifetime.signal.throwIfAborted()
-          this.options.status({ key: script.key, id: script.id, status: 'running', error: '' })
+          signal.throwIfAborted()
         } catch (error) {
-          if (!this.lifetime.signal.aborted) {
-            this.failed.add(script.key)
-            this.options.status({ key: script.key, id: script.id, status: 'error', error: failureText(error) })
-          }
-          throw error
+          this.lifetime.signal.throwIfAborted()
+          const failure = entry ? this.releaseFailedStartup(entry, error) : error
+          this.options.status({ key: script.key, id: script.id, status: 'error', error: failureText(failure) })
+          this.options.startupFailure?.(failure)
+          continue
         }
+        this.options.status({ key: script.key, id: script.id, status: 'running', error: '' })
       }
+      this.lifetime.signal.throwIfAborted()
       this.ready = true
     } catch (error) {
       try { await this.close() }
       catch (cleanupError) { throw new AggregateError([error, cleanupError], '原生脚本启动与清理均失败') }
       throw error
     }
+  }
+
+  private releaseFailedStartup(entry: ScriptFrameEntry, error: unknown): unknown {
+    const { frame, controller } = entry
+    this.frames.splice(this.frames.indexOf(entry), 1)
+    controller.abort(error)
+    const failures = [error]
+    try { frame.window.dispatchEvent(new frame.window.CustomEvent('pagehide')) }
+    catch (cleanupError) { failures.push(cleanupError) }
+    try { frame.dispose() }
+    catch (cleanupError) { failures.push(cleanupError) }
+    return failures.length === 1 ? error : new AggregateError(failures, failures.map(failureText).join('\n'))
   }
 
   updateSettings(updates: readonly Pick<AuthorScriptDescriptor, 'key' | 'settings' | 'librarySettings'>[]): void {
@@ -129,10 +155,11 @@ export class AuthorScriptSession {
     this.registry.close()
     const frames = this.frames.splice(0)
     const failures: unknown[] = []
+    const failed = new Set<string>()
     for (const { frame, script } of frames) {
       try { frame.window.dispatchEvent(new frame.window.CustomEvent('pagehide')) }
       catch (error) {
-        failures.push(error); this.failed.add(script.key)
+        failures.push(error); failed.add(script.key)
         this.options.status({ key: script.key, id: script.id, status: 'error', error: failureText(error) })
       }
     }
@@ -140,7 +167,7 @@ export class AuthorScriptSession {
       for (const { script, frame, cleanup } of frames.reverse()) {
         try {
           await cleanup?.()
-          if (!this.failed.has(script.key)) this.options.status({ key: script.key, id: script.id, status: 'stopped', error: '' })
+          if (!failed.has(script.key)) this.options.status({ key: script.key, id: script.id, status: 'stopped', error: '' })
         } catch (error) {
           failures.push(error)
           this.options.status({ key: script.key, id: script.id, status: 'error', error: failureText(error) })

@@ -1235,7 +1235,7 @@ class ProductDataStore {
     return this.requireRegexRules().export(characterId, ruleIds)
   }
 
-  async testRegexRule(text: string, rule: RegexRule, target: RegexRuleTarget, options: { surface?: 'Display' | 'Prompt' | 'Stored'; variablesJson?: string; depth?: number; isEdit?: boolean } = {}, signal?: AbortSignal): Promise<{ output: string; validationMessage: string | null }> {
+  async testRegexRule(text: string, rule: RegexRule, target: RegexRuleTarget, options: { surface?: 'Display' | 'Prompt' | 'Stored'; variablesJson?: string; depth?: number; isEdit?: boolean; onMatch?: () => void } = {}, signal?: AbortSignal): Promise<{ output: string; validationMessage: string | null }> {
     const surface = options.surface ?? 'Display'
     const variableSnapshot = options.variablesJson
     const expandMacros = (value: string, escape?: (value: string) => string) => {

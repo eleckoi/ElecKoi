@@ -24,7 +24,7 @@ const selectSpeaker = (turn, speakerName, isError = false, step = 1) => ({ type:
   turn, step, message: { isError }, meta: { source: ROLEPLAY_REPLY_SOURCE, speaker: { kind: 'speech', speakerName } },
 } })
 const start = turn => ({ type: 'turn/start', data: { turn } })
-const end = turn => ({ type: 'turn/end', data: { turn } })
+const end = turn => ({ type: 'turn/end', data: { turn, reason: { kind: 'completed' } } })
 const roleplayEvents = [start(1), input('你听见了吗'), assistant(1, '选角色前的文字'),
   assistant(1, '', '合成角色甲', 2), selectSpeaker(1, '合成角色甲', false, 2),
   assistant(1, '<合成角色甲>听见了。</合成角色甲>', 'ScenePartner', 3), selectSpeaker(1, 'ScenePartner', false, 3),
@@ -35,15 +35,6 @@ describe('bounded conversation catalog and retired request caches', () => {
     const preview = events => conversationPreviewProjection.wire.view(
       events.reduce(conversationPreviewProjection.apply, conversationPreviewProjection.init()))
     expect(preview(roleplayEvents)).toBe('听见了。\n\n我再放一遍。')
-    const edited = [...roleplayEvents.slice(0, -1), {
-      type: ROLEPLAY_OUTPUT_EVENT, data: { turn: 1, replySeq: 10, editedText: '修改后的正文', toolBacked: true },
-    }, end(1)]
-    expect(preview(edited)).toBe('修改后的正文')
-    const multipartEdit = [...roleplayEvents.slice(0, -1), {
-      type: ROLEPLAY_OUTPUT_EVENT, data: { turn: 1, replySeq: 10, editedText: '合成角色甲：等一下。\n\nScenePartner：录音机：已暂停。',
-        editedBlocks: [{ id: 'one', text: '等一下。' }, { id: 'two', text: '录音机：已暂停。' }], toolBacked: true },
-    }, end(1)]
-    expect(preview(multipartEdit)).toBe('等一下。\n\n录音机：已暂停。')
     expect(preview([...roleplayEvents, input('下一句')])).toBe('下一句')
     const laterTurn = [start(2), selectSpeaker(2, 'ScenePartner', true), assistant(2, '直接写出的助手正文'), end(2)]
     expect(preview([...roleplayEvents, ...laterTurn])).toBe('直接写出的助手正文')

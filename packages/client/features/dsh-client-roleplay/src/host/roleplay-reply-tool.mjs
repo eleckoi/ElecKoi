@@ -1,9 +1,8 @@
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import { DELEGATED_ROLEPLAY_REPLY_EVENT, ELECKOI_FAILURE_CODES, productFailure, ROLEPLAY_OUTPUT_EVENT, ROLEPLAY_REPLY_SOURCE, roleplayReplySpeakers, submittedRoleplayBlocks } from '@eleckoi/dsh-product-api'
+import { DELEGATED_ROLEPLAY_REPLY_EVENT, ELECKOI_FAILURE_CODES, productFailure, ROLEPLAY_OUTPUT_EVENT, ROLEPLAY_REPLY_SOURCE, ROLEPLAY_REPLY_TOOL, roleplayReplyPreview, roleplayReplySpeakers, submittedRoleplayBlocks } from '@eleckoi/dsh-product-api'
 
-export { ROLEPLAY_OUTPUT_EVENT, ROLEPLAY_REPLY_SOURCE }
-export const ROLEPLAY_REPLY_TOOL = 'eleckoi_roleplay_reply'
+export { ROLEPLAY_OUTPUT_EVENT, ROLEPLAY_REPLY_SOURCE, ROLEPLAY_REPLY_TOOL, roleplayReplyPreview }
 export const ROLEPLAY_REPLY_GROUP_ID = 'builtin:roleplay-reply'
 export const DELEGATED_REPLY_NOTICE = 'plugin:eleckoi-delegated-roleplay-reply'
 
@@ -11,7 +10,6 @@ export const DELEGATED_REPLY_NOTICE = 'plugin:eleckoi-delegated-roleplay-reply'
 const preventsDirectReply = name => name === ROLEPLAY_REPLY_TOOL || name === 'subagent' || name === 'subagent_fork'
 
 export const roleplayReplyEnabled = snapshot => !snapshot?.disabledToolGroupIds?.includes(ROLEPLAY_REPLY_GROUP_ID)
-export const roleplayReplyPreview = text => [...text.trim()].slice(0, 240).join('')
 
 export function withRoleplayReplyProtocolReminder(definition) {
   return {

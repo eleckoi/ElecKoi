@@ -296,8 +296,10 @@ describe('Shipped Host tool-result composition', () => {
     expect(data.characterAssets().list(characterId).items).toHaveLength(1002)
     expect(data.frontendProjects().readFile(projectOwner, projectId).content).toContain(reference)
     const ruleState = JSON.parse((await execute('eleckoi_call_capability', { capability_id: 'regex.list', arguments: {} })).content[0].text).value
+    const replacement = `<html><head><meta name="eleckoi-author-api" content="0.1.0"></head><body><img src="${reference}"></body></html>`
     const ruleResult = await execute('eleckoi_call_capability', { capability_id: 'regex.create', arguments: { expectedRevision: ruleState.revision,
-      rule: { name: 'Synthetic asset display', pattern: '<panel/>', replacement: `<html><head><meta name="eleckoi-author-api" content="0.1.0"></head><body><img src="${reference}"></body></html>`,
+      tests: [{ text: '<panel/>', expectedOutput: replacement, target: 'AiOutput', surface: 'Display' }],
+      rule: { name: 'Synthetic asset display', pattern: '<panel/>', replacement,
         enabled: true, targets: ['AiOutput'], displayOnly: true, promptOnly: false, runOnEdit: false, order: 0 } } })
     expect(ruleResult.isError, JSON.stringify(ruleResult)).not.toBe(true)
     const rule = JSON.parse(ruleResult.content[0].text).value.rule
@@ -368,7 +370,8 @@ describe('Shipped Host tool-result composition', () => {
           }
         } },
       { capability_id: 'regex.update', arguments: () => ({ target: { scope: 'global' }, expectedRevision: regexRevision, expectedOwnerRevision: regexOwnerRevision,
-        id: regex.id, changes: { replacement: editedReplacement } }), query: 'Synthetic regex edited tail', hits: 1,
+        id: regex.id, changes: { replacement: editedReplacement },
+        tests: [{ text: 'TOKEN', expectedOutput: editedReplacement, target: 'AiOutput', surface: 'Display' }] }), query: 'Synthetic regex edited tail', hits: 1,
         check(value) { expect(value.rule).toEqual({ ...regex, replacement: editedReplacement }); regexRevision = value.revision } },
       { capability_id: 'scripts.update', arguments: () => ({ target: { scope: 'global' }, expectedRevision: scriptRevision, id: source.id, changes: { content: editedSource } }),
         query: 'Synthetic script edited tail', hits: 1, check(value) {
@@ -545,6 +548,7 @@ describe('Shipped Host tool-result composition', () => {
       toolset_id: 'regex', operation_ids: ['regex.create', 'regex.test'], include_schema: true,
     })
     expect(regexGuide.toolset.guide.join('\n')).toContain('EJS')
+    expect(regexGuide.operations.find(operation => operation.id === 'regex.create').inputSchema.required).toContain('tests')
     expect(regexGuide.operations.find(operation => operation.id === 'regex.test').inputSchema.properties).toHaveProperty('variables')
     const spills = [], requests = []
     const saveText = ctx.spillStore.saveText.bind(ctx.spillStore)

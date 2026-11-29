@@ -85,7 +85,7 @@ PC 空会话显示居中的新会话首页，共用原来的官方输入框与�
 修改全局正则只传目标规则和变化字段：
 
 ```json
-{"capability_id":"regex.update","arguments":{"target":{"scope":"global"},"expectedRevision":5,"id":"读取返回的规则编号","changes":{"replacement":"新的替换内容"}}}
+{"capability_id":"regex.update","arguments":{"target":{"scope":"global"},"expectedRevision":5,"id":"读取返回的规则编号","changes":{"replacement":"新的替换内容"},"tests":[{"text":"能命中原匹配式的样例","target":"AiOutput","surface":"Display","expectedOutput":"新的替换内容"}]}}
 ```
 
 示例中的编号和版本必须使用实际读取结果。每次成功写入返回最新 `revision`，正则另返回 `ownerRevision`；下一次写入使用最新回执。冲突时重新读取并合并，失败不覆盖有效数据。角色脚本／正则遵循相同修订检查；角色设定仍使用原合同，不传 `expectedRevision`。
@@ -95,6 +95,8 @@ PC 空会话显示居中的新会话首页，共用原来的官方输入框与�
 全局修改影响共享该库的角色。更新已有原稿或源码时，未提交的库和条目开关保持。新建全局库、脚本和设定的触发规则默认关闭，保存条目不改变库开关。`scripts.configure` 和 `regex.configure` 只设置库开关，不批量改变条目开关。正则保存会同步当前启用组合与当前命名配置版本，脚本保存同步当前命名版本，其他命名版本保留。普通修改不需要重传整库正文、文件 base64 或版本 JSON；正则和脚本命名版本管理使用 `editorVersions`。全局设定库没有命名版本。
 
 `regex.test` 与存储范围无关，无需选择角色；其 `target` 是 `AiOutput` 等消息作用对象，`surface` 是显示／提示词／保存范围，按该操作的 schema 传参，不传库范围对象。
+
+`regex.create` 和改写规则行为的 `regex.update` 在保存前按 `tests` 试跑，至少一个样例须实际命中，所有输出须与 `expectedOutput` 一致。`editorVersions.save` 新增或改写正则时按 `scope` 和 `ruleId` 提交 `ruleTests`，非当前版本另带 `versionId`。试跑失败不会提交任何配置。
 
 角色的 `group` 是所属分组名称，空字符串表示未分组；`settings.update_group` 修改设定库文件夹名称或上级；`variables.update_object` 修改变量组。三者按各自的准确归属和编号操作。文件夹与变量组的 remove 操作删除整棵子树及其中条目，不用于重命名；变量运行配置保留，父级不存在或形成循环时不保存。
 

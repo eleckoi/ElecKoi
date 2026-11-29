@@ -131,7 +131,7 @@ export function projectRoleplayDialogue(messages, replies = [], beforeTurn = Inf
   const replyText = (reply, messageId, blocks, content) => {
     if (!roleplayBlocks || !blocks.length) return content
     const withNames = Boolean(showSpeakers || reply.blocks.length > 1 || Object.keys(reply.event.data.toolFields ?? {}).length > 1)
-    roleplayBlocks.set(messageId, { blocks, showSpeakers: withNames, edited: hasRoleplayEdit(reply) })
+    roleplayBlocks.set(messageId, { blocks, showSpeakers: withNames })
     return content
   }
   for (const reply of replies) {
@@ -197,31 +197,19 @@ export function projectRequestInput(surface, snapshot, transform) {
   return projectRequestReasoning(prependRequestInstructions(messages, transform.instructions), snapshot.reasoningPromptRules, snapshot.regexPromptMacros)
 }
 
-const editedHistory = new WeakMap()
-
-function hasRoleplayEdit({ event }) {
-  return event.data.editedText !== undefined || event.data.editedBlocks !== undefined
-}
-
-/** Add explicit edits and configured prompt replacements without changing recorded tool calls. */
-export function projectRoleplayPromptNotes(messages, replies = [], { before, showSpeakers, rules = [], macros }) {
-  if (before < 0) return messages
-  let edited = editedHistory.get(replies)
-  if (!edited) {
-    edited = replies.filter(hasRoleplayEdit)
-    editedHistory.set(replies, edited)
-  }
-  if (!edited.length && !rules.length) return messages
+/** Apply explicitly configured prompt replacements to the request only. */
+function projectRoleplayPromptNotes(messages, replies = [], { before, showSpeakers, rules = [], macros }) {
+  if (before < 0 || !rules.length) return messages
   const roleplayBlocks = new Map()
   const history = previousTurnDialogue(projectRoleplayDialogue(messages.slice(0, before),
-    rules.length ? replies : edited, Infinity, { showSpeakers, roleplayBlocks }))
+    replies, Infinity, { showSpeakers, roleplayBlocks }))
   const notes = history.flatMap((message, index) => {
     if (message.role !== 'assistant') return []
     const reply = roleplayBlocks.get(message.id)
     const source = reply ? roleplayPromptText(reply.blocks, reply.showSpeakers) : messageText(message)
     const depth = history.length - index
-    const text = rules.length ? transformAiReplyPrompt(source, rules, macros, depth, reply?.blocks, reply?.showSpeakers) : source
-    return text !== source || reply?.edited ? [`本段历史倒数第 ${depth} 条对话的角色回复：\n${text}`] : []
+    const text = transformAiReplyPrompt(source, rules, macros, depth, reply?.blocks, reply?.showSpeakers)
+    return text !== source ? [`本段历史倒数第 ${depth} 条对话的角色回复：\n${text}`] : []
   })
   if (!notes.length) return messages
   const text = ['以下是角色回复的续写版本。对应原始记录有差异时，以这里的内容为准。', ...notes].join('\n\n')

@@ -41,7 +41,8 @@ export const conversationPreviewProjection = {
   apply(state, event) {
     if (event.type === 'turn/start') return { preview: state.preview, turn: event.data.turn, reply: '' }
     if (event.type === 'turn/end' && event.data.turn === state.turn) {
-      const directPreview = event.data.reason.kind === 'completed' && state.directCandidate?.seq === state.directReplySeq
+      const directPreview = event.data.reason.kind === 'completed' && state.directReplySeq !== undefined
+        && state.directCandidate?.seq === state.directReplySeq
         ? state.directCandidate?.preview : undefined
       return { preview: directPreview || state.preview, turn: 0, reply: '' }
     }
@@ -72,10 +73,6 @@ export const conversationPreviewProjection = {
       if (event.type === ROLEPLAY_OUTPUT_EVENT) {
         if (event.data.replySeq === undefined) return { ...state, roleplay: true }
         if (event.data.directReply) return { ...state, directReplySeq: event.data.replySeq }
-        if (event.data.toolBacked && (Array.isArray(event.data.editedBlocks) || typeof event.data.editedText === 'string')) {
-          const reply = toPreview(Array.isArray(event.data.editedBlocks) ? replyBody(event.data.editedBlocks) : event.data.editedText)
-          return { ...state, reply, preview: reply }
-        }
       }
       if (event.type === 'assistant/message' && state.roleplay) {
         const preview = event.data.interrupted ? '' : toPreview(event.data.message.content

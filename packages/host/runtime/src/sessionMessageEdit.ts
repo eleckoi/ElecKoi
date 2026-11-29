@@ -2,15 +2,17 @@ import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { sessionFormatCatalog } from '@deepseek-ai/dsh-session-format-catalog'
-import { delegatedRoleplayReplyBlocks, ELECKOI_FAILURE_CODES, productFailure, isDelegatedRoleplayReply, isToolBackedRoleplayReply, roleplayReplyMessages } from '@eleckoi/dsh-product-api'
+import { delegatedRoleplayReplyBlocks, ELECKOI_FAILURE_CODES, productFailure, isDelegatedRoleplayReply, isToolBackedRoleplayReply, roleplayReplyMessages, ROLEPLAY_REPLY_TOOL } from '@eleckoi/dsh-product-api'
 import type { ConversationMessageEdit } from '@eleckoi/dsh-product-api/types'
 import { readDshSessionLog } from './trajectory'
 import { retainSessionModelPreferences } from './sessionModelPreferences'
 import { interruptedTurnClosers, Session, SessionId, SessionLogOffset, SessionSeq, type SessionEvent, type SessionHeader, type SessionMessageProjection } from '@deepseek-ai/dsh-session'
 import { buildForkSeed } from '@deepseek-ai/dsh-session/fork'
-import { ROLEPLAY_REPLY_TOOL } from '@eleckoi/dsh-client-roleplay/host/roleplay-reply-tool.mjs'
+import { rewriteRoleplayReplyBody, invalidateEditedCompactions, rewriteAssistantTextStream } from './sessionRoleplayReplyEdit'
 
 type MessageRole = 'user' | 'assistant'
+type StoredSessionLog = NonNullable<ReturnType<typeof readDshSessionLog>>
+type EditableSessionLog = Omit<StoredSessionLog, 'events'> & { events: readonly SessionEvent[] }
 
 function editReplyBlocks<T extends { id: string; text: string }>(blocks: T[] | undefined, edits: Exclude<ConversationMessageEdit, string>): T[] {
   if (!blocks || blocks.length < 2 || edits.length !== blocks.length || blocks.some((block, index) => {
@@ -66,7 +68,8 @@ export function editDshSessionMessage(
     if (typeof content === 'string' && original.length > 1) {
       throw productFailure(ELECKOI_FAILURE_CODES.inputInvalid, '请按段编辑这条回复。', { field: '回复段落' })
     }
-    const blocks = typeof content === 'string' ? original.map(block => ({ ...block, text: content })) : editReplyBlocks(original, content)
+    const replacement = content
+    const blocks = typeof replacement === 'string' ? original.map(block => ({ ...block, text: replacement })) : editReplyBlocks(original, replacement)
     const data = { ...delegated.data, blocks, text: blocks.map(block => block.text).join('\n\n') }
     rewriteDshSessionEvents(sessionRoot, log,
       log.events.map(event => event === delegated ? { ...delegated, data } : event), projections)
@@ -74,22 +77,15 @@ export function editDshSessionMessage(
   }
   const reply = role === 'assistant' ? log.events.find(event => event.seq === eventSeq && isToolBackedRoleplayReply(event)) : undefined
   if (isToolBackedRoleplayReply(reply)) {
-    const blocks = roleplayReplyMessages(log.events).find(item => item.event === reply)?.blocks
-    const data = { ...reply.data }
-    if (Array.isArray(content)) {
-      const updated = editReplyBlocks(blocks, content)
-      data.editedBlocks = updated.map(({ id, text }) => ({ id, text }))
-      data.editedText = updated.map(({ speakerName, text }) => `${speakerName}：${text}`).join('\n\n')
-    } else {
-      if (blocks && blocks.length > 1 && (data.editedText === undefined || data.editedBlocks)) {
-        throw productFailure(ELECKOI_FAILURE_CODES.inputInvalid, '请按段编辑这条回复。', { field: '回复段落' })
-      }
-      data.editedText = content
+    const stored = roleplayReplyMessages(log.events).find(item => item.event === reply)
+    if (!stored) throw productFailure(ELECKOI_FAILURE_CODES.stateMismatch, '找不到角色回复的原始正文。', { what: '角色回复的原始正文' })
+    if (typeof content === 'string' && stored.blocks.length !== 1) {
+      throw productFailure(ELECKOI_FAILURE_CODES.inputInvalid, '请按段编辑这条回复。', { field: '回复段落' })
     }
-    // This is a user edit to the product reply. The model event, tool call
-    // arguments and tool result remain exactly as originally recorded.
-    const events = log.events.map(event => event === reply ? { ...reply, data } : event)
-    rewriteDshSessionEvents(sessionRoot, log, events, projections)
+    const updates = typeof content === 'string' ? [{ ...stored.blocks[0]!, text: content }] : editReplyBlocks(stored.blocks, content)
+    const changed = new Set<number>()
+    const events = rewriteRoleplayReplyBody(log.events, stored, updates, changed)
+    rewriteDshSessionEvents(sessionRoot, log, invalidateEditedCompactions(events, changed), projections)
     return
   }
   if (typeof content !== 'string') throw productFailure(ELECKOI_FAILURE_CODES.inputInvalid, '这条消息只接受一段正文。', { field: '消息正文' })
@@ -122,13 +118,15 @@ export function editDshSessionMessage(
   })
   if (!replaced) blocks.unshift({ type: 'text', text: content })
   const editedMessage = { ...message, content: blocks }
-  const editedData = role === 'user' ? editedMessage : { ...data, message: editedMessage }
+  const editedData = selected.type === 'assistant/message'
+    ? { ...data, message: editedMessage, stream: rewriteAssistantTextStream(selected.data.stream, content) }
+    : editedMessage
   const events = log.events.map((event) => event === selected
-    ? { ...event, data: editedData } as typeof event : event)
-  rewriteDshSessionEvents(sessionRoot, log, events, projections)
+    ? { ...event, data: editedData } as unknown as typeof event : event)
+  rewriteDshSessionEvents(sessionRoot, log, invalidateEditedCompactions(events, new Set([selected.seq])), projections)
 }
 
-export function readEditableDshSessionLog(sessionRoot: string, sessionId: string): NonNullable<ReturnType<typeof readDshSessionLog>> {
+export function readEditableDshSessionLog(sessionRoot: string, sessionId: string): EditableSessionLog {
   const log = readDshSessionLog(sessionRoot, sessionId)
   if (!log) throw productFailure(ELECKOI_FAILURE_CODES.lookupNotFound, '找不到要编辑的 DSH 会话。', { what: '要编辑的 DSH 会话' })
   if (log.header.origin === 'subagent') {
@@ -138,12 +136,13 @@ export function readEditableDshSessionLog(sessionRoot: string, sessionId: string
     || basename(log.path) !== `session.v${sessionFormatCatalog.currentVersion}.jsonl`) {
     throw productFailure(ELECKOI_FAILURE_CODES.dataLegacyMismatch, 'DSH 会话必须先迁移到当前格式，才能编辑消息。', { what: 'DSH 会话的格式', expected: '当前格式' })
   }
-  return log
+  // The official catalog returns transport JSON; the current version check above narrows it to current Session events.
+  return { ...log, events: log.events as unknown as readonly SessionEvent[] }
 }
 
 /** Preserve the current official format, identities and all unrelated events. */
 export function rewriteDshSessionEvents(
-  sessionRoot: string, log: NonNullable<ReturnType<typeof readDshSessionLog>>, events: SessionEvent[],
+  sessionRoot: string, log: EditableSessionLog, events: SessionEvent[],
   projections: readonly SessionMessageProjection[] | undefined
 ): void {
   const sessionId = log.header.id
@@ -194,12 +193,12 @@ export function rewriteDshSessionEvents(
 
 /** Rebuild a root's inherited cut after an edit while retaining receipt ownership. */
 export function encodeEditedSessionRows(
-  log: NonNullable<ReturnType<typeof readDshSessionLog>>, events: SessionEvent[],
+  log: Pick<StoredSessionLog, 'header' | 'inheritedEventCount'>, events: SessionEvent[],
   projections: readonly SessionMessageProjection[] | undefined
 ) {
   if (!log.header.isSeeded && log.inheritedEventCount === 0) {
     return { rows: [sessionFormatCatalog.encodeCurrentHeader(log.header, log.inheritedEventCount),
-      ...events.map(event => sessionFormatCatalog.encodeCurrentEvent(event))], eventCount: events.length }
+      ...events.map(event => sessionFormatCatalog.encodeCurrentEvent(event as unknown as Parameters<typeof sessionFormatCatalog.encodeCurrentEvent>[0]))], eventCount: events.length }
   }
   const seed = events.length ? buildForkSeed(events, SessionSeq(events.length - 1)) : []
   const session = Session.create(SessionId(log.header.id), seed,

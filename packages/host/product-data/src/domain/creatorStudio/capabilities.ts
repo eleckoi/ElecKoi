@@ -10,14 +10,15 @@ import { emptyEntry } from '../settingLibraries/index'
 import { settingLibraryAgentReadStrategySchema, settingLibraryEntryChangesSchema, settingLibraryGroupSchema, settingLibrarySchema, settingLibraryTriggerModeSchema, type SettingLibraryEntry } from '@shared/contracts/settingLibrary/schemas'
 import { applySettingLibraryEntryUpdates } from '@shared/contracts/settingLibrary/entryUpdates'
 import { variableItemConfigSchema, variableObjectConfigSchema, VARIABLE_INITIALIZATION_OBJECT_ID } from '@shared/contracts/variables/schemas'
-import { regexRuleEditorCollectionSchema, regexRuleSchema, regexRuleSurfaceSchema, regexRuleTargetSchema } from '@shared/contracts/regex/schemas'
+import { regexRuleEditorCollectionSchema, regexRuleSchema } from '@shared/contracts/regex/schemas'
 import { scriptLibrarySchema, scriptSchema, scriptFolderSchema, type ScriptLibrary, type ScriptTree } from '@shared/contracts/scripts/schemas'
 import { editorLibraryKindSchema, editorLibraryVersionsSchema } from '@shared/contracts/editorVersions/schemas'
-import { ruleAppliesToSurface, validateRegexRule } from '@shared/foundation/regex/RegexRuleProcessor'
 import { loadVariableSchema } from '../variables/index'
 import { ELECKOI_FAILURE_CODES } from '@shared/contracts/errors/codes'
 import { DesktopError } from '@shared/foundation/DesktopError'
 import { creatorMediaCapabilities } from './mediaCapabilities'
+import { previewCreatorRegex, regexBehavior, regexExampleSchema, regexTestsSchema, regexVersionTestsSchema,
+  verifyCreatorRegex, verifyCreatorRegexVersions } from './regexTests'
 export { creatorToolsets, creatorAuthoringInstructions } from './guides'
 
 const id = z.string().min(1)
@@ -88,7 +89,7 @@ const versionSaveSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('scripts'), documents: z.array(scriptLibrarySchema.safeExtend({ scope: z.enum(['global', 'character']) })), versions: versionLibraries }).strict(),
   z.object({ kind: z.literal('regex'), documents: z.array(regexRuleEditorCollectionSchema.safeExtend({
     target: z.object({ scope: z.literal('character'), ownerId: id }).strict(),
-  })).length(1), versions: versionLibraries }).strict(),
+  })).length(1), versions: versionLibraries, ruleTests: regexVersionTestsSchema.optional() }).strict(),
 ])
 const roleSettingDocument = settingLibrarySchema.omit({ characterId: true }).strict()
 const settingWriteFields = { target: settingReadTarget.optional(), expectedRevision: z.number().int().nonnegative().optional()
@@ -546,10 +547,6 @@ export function creatorCapabilities(data: Context['eleckoiProductData']): Creato
     const target = resolveConfigurationTarget(characterId, input.target), { rules, ...library } = data.readRegexLibrary(target.scope, target.ownerId)
     return { ...library, rule: find(rules, input.id) }
   }, 'explicit-scope')
-  const assertRegex = (rule: z.output<typeof regexRuleSchema>) => {
-    const failure = validateRegexRule(rule)
-    if (failure) throw new DesktopError(ELECKOI_FAILURE_CODES.inputInvalid, failure, { field: 'rule' })
-  }
   const readRegexForWrite = (characterId: string, input: { target?: z.output<typeof configurationTarget> | undefined; expectedRevision: number; expectedOwnerRevision?: string | undefined }) => {
     const target = resolveConfigurationTarget(characterId, input.target), library = data.readRegexLibrary(target.scope, target.ownerId)
     if (library.revision !== input.expectedRevision || input.expectedOwnerRevision !== undefined && library.ownerRevision !== input.expectedOwnerRevision) {
@@ -557,37 +554,26 @@ export function creatorCapabilities(data: Context['eleckoiProductData']): Creato
     }
     return library
   }
-  operation('regex', 'create', '在指定范围新增正则规则', 'write', z.object({ ...regexWriteFields, rule: regexRuleSchema.omit({ id: true }).strict() }).strict(), (characterId, input) => {
+  operation('regex', 'create', '新增正则规则，运行 tests 并核对预期输出后保存', 'write', z.object({ ...regexWriteFields,
+    rule: regexRuleSchema.omit({ id: true }).strict(), tests: regexTestsSchema }).strict(), async (characterId, input, signal) => {
     const library = readRegexForWrite(characterId, input), rule = { ...defined(input.rule), id: randomUUID() }
-    assertRegex(rule)
+    await verifyCreatorRegex(data, rule, input.tests, signal)
+    signal?.throwIfAborted()
     const saved = data.saveRegexLibrary({ ...library, rules: [...library.rules, rule] }, [rule.id])
     return { revision: saved.revision, ownerRevision: saved.ownerRevision, rule: find(saved.rules, rule.id) }
   }, 'explicit-scope')
-  operation('regex', 'update', '部分修改指定范围的一条正则规则', 'write', z.object({ id, ...regexWriteFields, changes: changes(regexRuleSchema.omit({ id: true })) }).strict(), (characterId, input) => {
+  operation('regex', 'update', '部分修改正则规则，改动匹配、替换或适用条件须通过 tests', 'write', z.object({ id, ...regexWriteFields,
+    changes: changes(regexRuleSchema.omit({ id: true })), tests: regexTestsSchema.optional() }).strict(), async (characterId, input, signal) => {
     const library = readRegexForWrite(characterId, input)
-    const rule = { ...find(library.rules, input.id), ...defined(input.changes) }
-    assertRegex(rule)
+    const previous = find(library.rules, input.id), rule = { ...previous, ...defined(input.changes) }
+    if (input.tests || regexBehavior(previous) !== regexBehavior(rule)) await verifyCreatorRegex(data, rule, input.tests, signal)
+    signal?.throwIfAborted()
     const rules = library.rules.map(item => item.id === rule.id ? rule : item)
     const saved = data.saveRegexLibrary({ ...library, rules }, input.changes.enabled === undefined ? [] : [rule.id])
     return { revision: saved.revision, ownerRevision: saved.ownerRevision, rule: find(saved.rules, rule.id) }
   }, 'explicit-scope')
-  operation('regex', 'test', '预览正则在指定范围的替换（不保存）', 'read', z.object({ text: z.string(), rule: regexRuleSchema.strict(), target: regexRuleTargetSchema,
-    variables: z.record(z.string(), z.json()).nullable().optional(), surface: regexRuleSurfaceSchema, depth: z.number().int().nonnegative().optional(), isEdit: z.boolean().optional(),
-  }).strict(), (_characterId, input, signal) => {
-    assertRegex(input.rule)
-    const appliesToSurface = ruleAppliesToSurface(input.rule, input.surface, input.target)
-    const { trimStrings, minDepth, maxDepth, substituteRegex, ...required } = input.rule
-    const rule = { ...required, ...(trimStrings === undefined ? {} : { trimStrings }),
-      ...(minDepth === undefined ? {} : { minDepth }), ...(maxDepth === undefined ? {} : { maxDepth }),
-      ...(substituteRegex === undefined ? {} : { substituteRegex }) }
-    return data.testRegexRule(input.text, rule, input.target, { surface: input.surface,
-      ...(input.variables === undefined ? {} : { variablesJson: JSON.stringify(input.variables) }),
-      ...(input.depth === undefined ? {} : { depth: input.depth }), ...(input.isEdit === undefined ? {} : { isEdit: input.isEdit }),
-    }, signal).then(result => {
-      if (result.validationMessage) throw new DesktopError(ELECKOI_FAILURE_CODES.inputInvalid, result.validationMessage, { field: '正则规则' })
-      return { output: result.output, changed: result.output !== input.text, appliesToSurface }
-    })
-  }, 'explicit-scope')
+  operation('regex', 'test', '预览正则在指定范围的替换（不保存）', 'read', regexExampleSchema.extend({ rule: regexRuleSchema.strict() }),
+    (_characterId, input, signal) => previewCreatorRegex(data, input.rule, input, signal), 'explicit-scope')
   operation('regex', 'remove', '删除指定范围的一条正则规则', 'write', z.object({ id, ...regexWriteFields }).strict(), (characterId, input) => {
     const library = readRegexForWrite(characterId, input)
     find(library.rules, input.id)
@@ -605,14 +591,20 @@ export function creatorCapabilities(data: Context['eleckoiProductData']): Creato
         document: input.kind === 'scripts' ? data.readScriptLibrary(target.scope, target.ownerId)
           : characterId ? data.readRegexEditor({ scope: 'character', ownerId: requireCharacterTarget(characterId) }) : null }
     }, 'explicit-scope')
-  operation('editorVersions', 'save', '原子保存角色卡或共享全局正则／脚本及命名版本', 'write', versionSaveSchema,
-    (characterId, input) => {
+  operation('editorVersions', 'save', '原子保存配置及命名版本，新增或改写正则须通过 ruleTests', 'write', versionSaveSchema,
+    (characterId, input, signal) => {
       const targets = input.kind === 'regex' ? input.documents.map(document => document.target) : input.documents
       if (targets.some(target => target.scope === 'character') || input.versions.some(version => version.scope === 'character')) requireCharacterTarget(characterId)
       for (const version of input.versions) if (version.scope === 'character' && version.ownerId !== characterId) throw new DesktopError(ELECKOI_FAILURE_CODES.securityDenied, '配置版本不属于当前编辑角色。', { what: '其它角色的配置版本' })
       for (const target of targets) if (target.scope === 'character' && target.ownerId !== characterId) throw new DesktopError(ELECKOI_FAILURE_CODES.securityDenied, '配置不属于当前编辑角色。', { what: '其它角色的配置' })
-      const saved = data.saveEditorLibraries({ ...input, documents: input.documents.map(document => JSON.stringify(document)) })
-      return { ...saved, documents: saved.documents.map(document => JSON.parse(document) as unknown) }
+      const save = () => {
+        signal?.throwIfAborted()
+        const saved = data.saveEditorLibraries({ kind: input.kind, versions: input.versions,
+          documents: input.documents.map(document => JSON.stringify(document)) })
+        return { ...saved, documents: saved.documents.map(document => JSON.parse(document) as unknown) }
+      }
+      if (input.kind === 'scripts') return save()
+      return verifyCreatorRegexVersions(data, input.documents[0]!, input.versions, input.ruleTests, signal).then(save)
     }, 'explicit-scope')
   return [...catalog, ...creatorMediaCapabilities(data)]
 }
