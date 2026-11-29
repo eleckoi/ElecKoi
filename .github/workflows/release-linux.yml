@@ -7,6 +7,10 @@ on:
         description: Existing release tag, for example v0.3.10
         required: true
         type: string
+      source_ref:
+        description: Optional exact source commit for rebuilding an existing version
+        required: false
+        type: string
       publish_to_release:
         description: Attach the verified .deb and Linux update manifest to the existing GitHub Release
         default: false
@@ -28,10 +32,10 @@ jobs:
       package: ${{ steps.version.outputs.package }}
 
     steps:
-      - name: Check out the release tag
+      - name: Check out the release source
         uses: actions/checkout@v4
         with:
-          ref: refs/tags/${{ inputs.tag }}
+          ref: ${{ inputs.source_ref || format('refs/tags/{0}', inputs.tag) }}
           persist-credentials: false
 
       - name: Install pnpm
@@ -47,11 +51,16 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
-      - name: Verify tag matches package version
+      - name: Verify source commit and package version
         id: version
         env:
           RELEASE_TAG: ${{ inputs.tag }}
+          SOURCE_REF: ${{ inputs.source_ref }}
         run: |
+          if [[ -n "$SOURCE_REF" && ( ! "$SOURCE_REF" =~ ^[0-9a-f]{40}$ || "$(git rev-parse HEAD)" != "$SOURCE_REF" ) ]]; then
+            echo "::error::A rebuild must use an exact source commit."
+            exit 1
+          fi
           version=$(node -p "require('./apps/desktop/package.json').version")
           if [[ "$RELEASE_TAG" != "v$version" ]]; then
             echo "::error::Release tag must match apps/desktop/package.json (v$version)."
@@ -88,6 +97,9 @@ jobs:
           test "$(dpkg-deb -f "$package" Package)" = eleckoi
           node scripts/verify-linux-update-metadata.mjs "$package" release/latest-linux.yml
           sudo apt-get install -y --no-install-recommends "$package"
+          grep -Fx 'Icon=eleckoi' /usr/share/applications/eleckoi.desktop
+          test -s /usr/share/icons/hicolor/48x48/apps/eleckoi.png
+          test -s /usr/share/icons/hicolor/256x256/apps/eleckoi.png
           executable=$(readlink -f /usr/bin/eleckoi)
           test "$(cat "$(dirname "$executable")/resources/package-type")" = deb
           test -s "$(dirname "$executable")/resources/app-update.yml"

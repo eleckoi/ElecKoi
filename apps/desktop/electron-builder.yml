@@ -57,7 +57,7 @@ win:
 
 linux:
   executableName: eleckoi
-  icon: resources/icons/eleckoi-app-icon.png
+  icon: build/linux-icons
   category: Utility
   target:
     - target: deb
