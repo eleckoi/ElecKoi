@@ -13,6 +13,7 @@ export class NativeFrontendClient {
   private closed = false
   constructor(private readonly remote: FrontendRemote) {}
   get projects(): FrontendRemote['eleckoiAuthorFrontends'] { return this.remote.eleckoiAuthorFrontends }
+  get assets(): FrontendRemote['eleckoiCharacterAssets'] { return this.remote.eleckoiCharacterAssets }
 
   /** 订阅明确工作区的最新状态，串行重读并释放旧连接。
    * @param owner - 应用或明确角色的工作区。
@@ -86,7 +87,7 @@ export class NativeFrontendClient {
    */
   watchAssets(characterId: string, listener: (catalog: CharacterAssetCatalog) => void, onError: (error: unknown) => void): () => void {
     if (this.closed) throw productFailure(ELECKOI_FAILURE_CODES.lifecycleNotReady, '资产服务尚未就绪。', { what: '资产服务' })
-    const remote = this.remote.eleckoiCharacterAssets
+    const remote = this.assets
     let abort: AbortController | undefined, stopped = false
     const watcher: Watch = {
       start: () => {

@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { File as UploadFile } from 'node:buffer'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { NativeFrontendClient } from '@eleckoi/dsh-client-author/frontends'
+import { NativeFrontendProvider } from '../../src/modules/authorFrontend/index.js'
 
 const avatarCropModalMock = vi.hoisted(() => vi.fn(() => null))
-const uploadAssetsMock = vi.hoisted(() => vi.fn())
 
 vi.mock('@douyinfe/semi-ui-19/lib/es/avatar', () => ({
   default: ({ children, ...props }) => <span {...props}>{children}</span>,
@@ -18,9 +20,6 @@ vi.mock('@douyinfe/semi-ui-19/lib/es/input/textarea', () => ({
   ),
 }))
 vi.mock('../../src/ui/ui/AvatarCropModal.jsx', () => ({ AvatarCropModal: avatarCropModalMock }))
-vi.mock('../../src/modules/characterAssets/useCharacterAssets.js', () => ({
-  useCharacterAssets: () => ({ upload: uploadAssetsMock }),
-}))
 
 import { CharacterBasicInfoPanel } from '../../src/modules/persona/components/CharacterBasicInfoPanel.jsx'
 import { CharacterCard } from '../../src/modules/persona/components/CharacterCard.jsx'
@@ -32,14 +31,29 @@ vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 afterEach(() => {
   document.body.innerHTML = ''
   avatarCropModalMock.mockClear()
-  uploadAssetsMock.mockReset()
 })
 
 it('crops the selected cast portrait before uploading and keeps the old picture when cancelled', async () => {
-  const original = { id: 'actor', name: '合成角色乙', portraitAssetId: 'old-portrait', circleAssetId: 'old-circle', squareAssetId: null, crop: null }
+  const original = { id: 'actor', name: '合成角色', portraitAssetId: 'old-portrait', circleAssetId: 'old-circle', squareAssetId: null, crop: null }
+  const assets = {
+    changes: vi.fn((_id, signal) => ({
+      async *[Symbol.asyncIterator]() {
+        await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }))
+      },
+      dispose: vi.fn(async () => {}),
+    })),
+    canReveal: vi.fn(async () => ({ ok: true, value: false })),
+    beginUpload: vi.fn(async () => ({ ok: true, value: { id: 'new-portrait', offset: 0 } })),
+    appendUpload: vi.fn(async (_owner, id, offset, data) => ({ ok: true, value: { id, offset: offset + atob(data).length } })),
+    finishUpload: vi.fn(async () => ({ ok: true, value: { characterId: 'card', revision: 1, items: [], folders: [] } })),
+  }
+  const client = new NativeFrontendClient({ eleckoiCharacterAssets: assets })
+  const connection = { getSnapshot: () => client, subscribe: () => () => {} }
   function Editor() {
     const [roles, setRoles] = React.useState([original])
-    return <CastRosterView characterId="card" roles={roles} setRoles={setRoles} />
+    return <NativeFrontendProvider connection={connection}>
+      <CastRosterView characterId="card" roles={roles} setRoles={setRoles} />
+    </NativeFrontendProvider>
   }
   const container = document.createElement('div'); document.body.append(container)
   const root = createRoot(container)
@@ -56,20 +70,22 @@ it('crops the selected cast portrait before uploading and keeps the old picture 
     }
     await select()
     expect(crop()).toMatchObject({ file: source, title: '裁剪竖版头像', cropWidth: 210, cropHeight: 280, outputShape: 'portrait' })
-    expect(uploadAssetsMock).not.toHaveBeenCalled()
+    expect(assets.beginUpload).not.toHaveBeenCalled()
     await act(async () => crop().onCancel())
     expect(crop().file).toBeNull()
     expect(portrait()).toContain('old-portrait')
-    expect(uploadAssetsMock).not.toHaveBeenCalled()
+    expect(assets.beginUpload).not.toHaveBeenCalled()
     await select()
-    uploadAssetsMock.mockResolvedValue(['new-portrait'])
-    const cropped = new File(['cropped'], 'portrait-cropped.png', { type: 'image/png' })
+    const cropped = new UploadFile(['cropped'], 'portrait-cropped.png', { type: 'image/png' })
     await act(async () => crop().onSave(cropped))
-    expect(uploadAssetsMock).toHaveBeenCalledExactlyOnceWith([cropped])
+    expect(assets.changes).toHaveBeenCalledExactlyOnceWith('card', expect.any(AbortSignal))
+    expect(assets.beginUpload).toHaveBeenCalledExactlyOnceWith('card', { name: cropped.name, size: cropped.size, folderId: null })
+    expect(assets.appendUpload).toHaveBeenCalledExactlyOnceWith('card', 'new-portrait', 0, btoa('cropped'))
+    expect(assets.finishUpload).toHaveBeenCalledExactlyOnceWith('card', 'new-portrait')
     expect(portrait()).toContain('new-portrait')
     expect(container.querySelector('.character-cast-circle-thumb-btn img').getAttribute('src')).toContain('new-portrait')
     expect(crop().file).toBeNull()
-  } finally { await act(async () => root.unmount()) }
+  } finally { await act(async () => root.unmount()); client.dispose() }
 })
 
 describe('character basic information editor', () => {
