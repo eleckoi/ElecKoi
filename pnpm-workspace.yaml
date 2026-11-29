@@ -61,6 +61,7 @@ patchedDependencies:
   '@deepseek-ai/dsh-client-ui-workspace@0.2.2-rc.5': patches/@deepseek-ai__dsh-client-ui-workspace@0.2.2-rc.5.patch
   # RETIRE WHEN: official DSH can summarize on the explicitly selected route when the previous provider is unregistered, in both /compact and pre-switch automatic compaction.
   # RETIRE WHEN: official DSH can check final projected input pressure and remeasure after its native compaction.
+  # RETIRE WHEN: official DSH recovers an oversized summary by retrying a smaller, tool-balanced prefix in automatic and manual compaction.
   '@deepseek-ai/dsh-compaction-basic@0.2.2-rc.5': patches/@deepseek-ai__dsh-compaction-basic@0.2.2-rc.5.patch
   # RETIRE WHEN: official DSH prices final request messages and tools with route attachment pricing.
   '@deepseek-ai/dsh-token-meter@0.2.2-rc.5': patches/@deepseek-ai__dsh-token-meter@0.2.2-rc.5.patch

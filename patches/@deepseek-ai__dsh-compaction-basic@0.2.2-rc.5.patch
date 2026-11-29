@@ -1,5 +1,5 @@
 diff --git a/lib/index.js b/lib/index.js
-index b1970a7..6246847 100644
+index b1970a744502d15e5e18782c485b9dfbe2ae9cc4..62d5701734d1d554190a2e8644747890f7dedef0 100644
 --- a/lib/index.js
 +++ b/lib/index.js
 @@ -278,6 +278,14 @@ const COMPACTION_INSTRUCTION = [
@@ -49,7 +49,56 @@ index b1970a7..6246847 100644
  		messages,
  		toolHistory: agent.session.toolHistory(),
  		...input.tools === void 0 ? {} : { tools: [...input.tools] },
-@@ -836,8 +847,12 @@ var BasicCompactionEngine = class extends CompactionEngine {
+@@ -475,7 +486,7 @@ async function compactSurfaceRegion(dependencies, session, start, end, agent, op
+ 	let closing = false;
+ 	let stage = "summary";
+ 	try {
+-		const summarized = await summarizeCompaction(dependencies, prepareCompaction(dependencies, session, selection), agent, compactionId, options.sourceCommandId, assertStable, signal);
++		const summarized = await summarizeCompaction(dependencies, prepareCompaction(dependencies, session, selection), agent, compactionId, options.sourceCommandId, assertStable, options.retrySmallerPrefix === true, signal);
+ 		if (options.owner === null) signal?.throwIfAborted();
+ 		assertStable(dependencies, session, summarized);
+ 		stage = "commit";
+@@ -578,8 +589,21 @@ function prepareCompaction(dependencies, session, selection) {
+ 		input: buildSummarizationInput(session, selection.shadowedSeqs)
+ 	};
+ }
++// RETIRE WHEN: DSH automatically retries provider-rejected summary requests on a smaller balanced span.
++function smallerBalancedEnd(session, selection) {
++	const midpoint = Math.floor((selection.shadowedSeqs.length - 1) / 2);
++	for (let index = midpoint; index >= 0; index -= 1) {
++		const seq = selection.shadowedSeqs[index];
++		if (seq !== selection.end && toolPairingBalancedAfter(session, seq)) return seq;
++	}
++	for (let index = midpoint + 1; index < selection.shadowedSeqs.length - 1; index += 1) {
++		const seq = selection.shadowedSeqs[index];
++		if (toolPairingBalancedAfter(session, seq)) return seq;
++	}
++	return void 0;
++}
+ /** Run the summarizer and frame its replacement checkpoint. */
+-async function summarizeCompaction(dependencies, prepared, agent, compactionId, sourceCommandId, assertStable, signal) {
++async function summarizeCompaction(dependencies, prepared, agent, compactionId, sourceCommandId, assertStable, retrySmallerPrefix, signal) {
+ 	let summaryResult;
+ 	for (;;) {
+ 		signal?.throwIfAborted();
+@@ -589,8 +613,14 @@ async function summarizeCompaction(dependencies, prepared, agent, compactionId,
+ 		} catch (error) {
+ 			if (signal?.aborted === true) throw error;
+ 			assertStable(dependencies, agent.session, prepared);
+-			if (!dependencies.recover(error, agent, prepared.shadowedSeqs, signal)) throw error;
+-			prepared = prepareCompaction(dependencies, agent.session, validateSurfaceRegion(agent.session, prepared.start, prepared.end));
++			if (dependencies.recover(error, agent, prepared.shadowedSeqs, signal)) {
++				prepared = prepareCompaction(dependencies, agent.session, validateSurfaceRegion(agent.session, prepared.start, prepared.end));
++				continue;
++			}
++			if (!retrySmallerPrefix || !(error instanceof LlmError) || error.code !== CONTEXT_WINDOW_EXCEEDED_CODE) throw error;
++			const end = smallerBalancedEnd(agent.session, prepared);
++			if (end === void 0) throw error;
++			prepared = prepareCompaction(dependencies, agent.session, validateSurfaceRegion(agent.session, prepared.start, end));
+ 		}
+ 	}
+ 	const checkpointMessage = createUserMessage({
+@@ -836,8 +866,12 @@ var BasicCompactionEngine = class extends CompactionEngine {
  		const logResult = (result, trigger) => {
  			ctx.logger.info(`compaction (${trigger}): shadowed ${result.shadowedSeqs.length} surface nodes (seqs ${result.shadowedRange.start}-${result.shadowedRange.end}, ~${result.shadowedTokenCount} tokens)`);
  		};
@@ -63,7 +112,7 @@ index b1970a7..6246847 100644
  				const result = await this.compactIfNeeded(agent, "pressure", signal);
  				if (result !== null) logResult(result, "step pressure");
  			} catch (error) {
-@@ -855,6 +870,7 @@ var BasicCompactionEngine = class extends CompactionEngine {
+@@ -855,6 +889,7 @@ var BasicCompactionEngine = class extends CompactionEngine {
  		});
  		ctx.on("agent/request", async ({ agent, signal }, next) => {
  			const config = await next();
@@ -71,7 +120,7 @@ index b1970a7..6246847 100644
  			const previous = agent.session.requestHeader();
  			if (signal.aborted || previous === void 0 || config.provider === "" || config.model === "" || previous.config.provider === config.provider && previous.config.model === config.model) return config;
  			try {
-@@ -871,6 +887,29 @@ var BasicCompactionEngine = class extends CompactionEngine {
+@@ -871,6 +906,29 @@ var BasicCompactionEngine = class extends CompactionEngine {
  			}
  			return config;
  		}, { prepend: true });
@@ -101,7 +150,7 @@ index b1970a7..6246847 100644
  		ctx.on("session/event", (session, event) => {
  			if (event.type !== "assistant/message") return;
  			const agent = this.overflowAgents.get(session);
-@@ -914,10 +953,10 @@ var BasicCompactionEngine = class extends CompactionEngine {
+@@ -914,10 +972,10 @@ var BasicCompactionEngine = class extends CompactionEngine {
  	* @param signal - optional cancellation forwarded to the adapter.
  	* @returns safe text summary blocks and the exact auxiliary call envelope and output.
  	*/
@@ -115,7 +164,15 @@ index b1970a7..6246847 100644
  	}
  	/**
  	* Compact for replayed step-boundary pressure or one provider-confirmed context
-@@ -946,35 +985,38 @@ var BasicCompactionEngine = class extends CompactionEngine {
+@@ -939,42 +997,45 @@ var BasicCompactionEngine = class extends CompactionEngine {
+ 				const measurement = this.ctx.tokenMeter.measure(agent.session);
+ 				const range = selectCompactableRange(agent.session, measurement, 0);
+ 				if (range === null) return null;
+-				return this.compactRegion(range.start, range.end, agent, signal);
++				return this.compactSelectedRegion(range.start, range.end, agent, signal, true);
+ 			}
+ 			/* v8 ignore next -- closed-union exhaustiveness guard */
+ 			default: assertNever(trigger, "compaction trigger");
  		}
  	}
  	/** Price the proposed header; switch checks require history below its threshold. */
@@ -156,7 +213,7 @@ index b1970a7..6246847 100644
 -			result = await this.compactRegion(range.start, range.end, agent, signal);
 -			measurement = meter.measure(agent.session, header);
 -			if (measurement.totalTokens < spec.thresholdTokens) return result;
-+			result = await this.compactRegion(range.start, range.end, agent, signal, requireBelowThreshold ? target : void 0, projected?.previous);
++			result = await this.compactSelectedRegion(range.start, range.end, agent, signal, true, requireBelowThreshold ? target : void 0, projected?.previous);
 +			tokens = await remeasure();
 +			if (tokens < spec.thresholdTokens) return result;
  		}
@@ -165,18 +222,25 @@ index b1970a7..6246847 100644
  	}
  	/**
  	* Compact one inclusive positional range from the agent-owned surface using
-@@ -985,8 +1027,8 @@ var BasicCompactionEngine = class extends CompactionEngine {
+@@ -985,10 +1046,14 @@ var BasicCompactionEngine = class extends CompactionEngine {
  	* @param signal - optional summarization cancellation signal.
  	* @returns the successful durable compaction result.
  	*/
 -	async compactRegion(start, end, agent, signal) {
 -		return compactSurfaceRegion(this.regionDependencies(), agent.session, start, end, agent, {
 +	async compactRegion(start, end, agent, signal, selected, previous) {
++		return this.compactSelectedRegion(start, end, agent, signal, false, selected, previous);
++	}
++	async compactSelectedRegion(start, end, agent, signal, retrySmallerPrefix, selected, previous) {
 +		return compactSurfaceRegion(this.regionDependencies(selected, previous), agent.session, start, end, agent, {
  			owner: "current-turn",
- 			stability: "whole-surface"
+-			stability: "whole-surface"
++			stability: "whole-surface",
++			retrySmallerPrefix
  		}, signal);
-@@ -1008,7 +1050,7 @@ var BasicCompactionEngine = class extends CompactionEngine {
+ 	}
+ 	/**
+@@ -1008,9 +1073,10 @@ var BasicCompactionEngine = class extends CompactionEngine {
  					operationSignal.throwIfAborted();
  					const range = selectCompactableRange(agent.session, this.ctx.tokenMeter.measure(agent.session), 0);
  					if (range === null) return null;
@@ -184,8 +248,11 @@ index b1970a7..6246847 100644
 +					return await compactSurfaceRegion(this.regionDependencies(agent.model.current()), agent.session, range.start, range.end, agent, {
  						owner: null,
  						stability: "selected-span",
++						retrySmallerPrefix: true,
  						...sourceCommandId === void 0 ? {} : { sourceCommandId },
-@@ -1027,10 +1069,10 @@ var BasicCompactionEngine = class extends CompactionEngine {
+ 						flush: async () => {
+ 							await this.ctx.sessions.flush(agent.session);
+@@ -1027,10 +1093,10 @@ var BasicCompactionEngine = class extends CompactionEngine {
  		}
  	}
  	/** Bind the effective token meter and dynamically dispatched summarizer hook. */
@@ -199,7 +266,7 @@ index b1970a7..6246847 100644
  				session: agent.session,
  				sourceEventSeqs,
 diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
-index b1d59fe..72fb9ba 100644
+index b1d59fe7ce069a10397566478999effc14ef98fb..92e013abbd3bc461482c39aeedc3c683a7eff724 100644
 --- a/lib/types/index.d.ts
 +++ b/lib/types/index.d.ts
 @@ -8,7 +8,7 @@ import z from '@deepseek-ai/schemastery';
@@ -223,7 +290,7 @@ index b1d59fe..72fb9ba 100644
      /**
       * Compact for replayed step-boundary pressure or one provider-confirmed context
       * overflow. Both triggers price the latest durable routed request envelope;
-@@ -67,9 +68,10 @@ export declare class BasicCompactionEngine extends CompactionEngine {
+@@ -67,9 +68,11 @@ export declare class BasicCompactionEngine extends CompactionEngine {
       * @param end - inclusive last surface-node seq.
       * @param agent - owner of the target session, used by the summarizer.
       * @param signal - optional summarization cancellation signal.
@@ -232,11 +299,24 @@ index b1d59fe..72fb9ba 100644
       */
 -    compactRegion(start: SessionSeq, end: SessionSeq, agent: Agent, signal?: AbortSignal): Promise<CompactionResult>;
 +    compactRegion(start: SessionSeq, end: SessionSeq, agent: Agent, signal?: AbortSignal, selected?: Readonly<ModelSelection>): Promise<CompactionResult>;
++    private compactSelectedRegion;
      /**
       * Force one useful idle-session compaction below the pressure threshold, and
       * resolve only after its standalone marker pair is durably checkpointed.
+diff --git a/lib/types/region.d.ts b/lib/types/region.d.ts
+index 78615840f13d24b320845827663ec33f5953d1f1..65fd3cd7932e59fcc9902a635d8114adf394afb8 100644
+--- a/lib/types/region.d.ts
++++ b/lib/types/region.d.ts
+@@ -20,6 +20,7 @@ interface CompactionTransactionOptions {
+     readonly owner: 'current-turn' | null;
+     /** Surface relationship that must survive asynchronous summarization. */
+     readonly stability: 'whole-surface' | 'selected-span';
++    readonly retrySmallerPrefix?: boolean;
+     /** Optional durability checkpoint after a successfully closed bracket. */
+     readonly flush?: () => Promise<void>;
+     /** Manual command that initiated this transaction, when present. */
 diff --git a/lib/types/summarizer.d.ts b/lib/types/summarizer.d.ts
-index 1d1c8c8..4e0e692 100644
+index 1d1c8c8d4acb8b8190836a51aeef248fd389cbc1..4e0e692de011daccb36f1da8285370ae716de4d3 100644
 --- a/lib/types/summarizer.d.ts
 +++ b/lib/types/summarizer.d.ts
 @@ -5,7 +5,7 @@
@@ -270,7 +350,7 @@ index 1d1c8c8..4e0e692 100644
   * Wrap raw summary blocks in the durable checkpoint framing.
   * @param summary - safe text-only model output.
 diff --git a/src/index.ts b/src/index.ts
-index 096fa72..8778cde 100644
+index 096fa72fe46a1a715a3a34a2a109b4dc379de42b..0dd8442a498d8ebbb72eb18dd1cdfc11397112d4 100644
 --- a/src/index.ts
 +++ b/src/index.ts
 @@ -12,7 +12,7 @@ import type { EpochHeader, Session, SessionSeq } from '@deepseek-ai/dsh-session'
@@ -328,12 +408,21 @@ index 096fa72..8778cde 100644
    }
  
    /**
+@@ -304,7 +309,7 @@ export class BasicCompactionEngine extends CompactionEngine {
+         const measurement = this.ctx.tokenMeter.measure(agent.session)
+         const range = selectCompactableRange(agent.session, measurement, 0)
+         if (range === null) return null
+-        return this.compactRegion(range.start, range.end, agent, signal)
++        return this.compactSelectedRegion(range.start, range.end, agent, signal, true)
+       }
+       /* v8 ignore next -- closed-union exhaustiveness guard */
+       default:
 @@ -359,7 +364,7 @@ export class BasicCompactionEngine extends CompactionEngine {
            + `(${measurement.totalTokens} estimated tokens >= threshold ${spec.thresholdTokens})`,
          )
        }
 -      result = await this.compactRegion(range.start, range.end, agent, signal)
-+      result = await this.compactRegion(range.start, range.end, agent, signal, requireBelowThreshold ? target : undefined)
++      result = await this.compactSelectedRegion(range.start, range.end, agent, signal, true, requireBelowThreshold ? target : undefined)
        measurement = meter.measure(agent.session, header)
        if (measurement.totalTokens < spec.thresholdTokens) return result
      }
@@ -345,10 +434,21 @@ index 096fa72..8778cde 100644
     * @returns the successful durable compaction result.
     */
    override async compactRegion(
-@@ -384,9 +390,10 @@ export class BasicCompactionEngine extends CompactionEngine {
+@@ -384,14 +390,26 @@ export class BasicCompactionEngine extends CompactionEngine {
      end: SessionSeq,
      agent: Agent,
      signal?: AbortSignal,
++    selected?: Readonly<ModelSelection>,
++  ): Promise<CompactionResult> {
++    return this.compactSelectedRegion(start, end, agent, signal, false, selected)
++  }
++
++  private async compactSelectedRegion(
++    start: SessionSeq,
++    end: SessionSeq,
++    agent: Agent,
++    signal: AbortSignal | undefined,
++    retrySmallerPrefix: boolean,
 +    selected?: Readonly<ModelSelection>,
    ): Promise<CompactionResult> {
      return compactSurfaceRegion(
@@ -357,7 +457,13 @@ index 096fa72..8778cde 100644
        agent.session,
        start,
        end,
-@@ -422,7 +429,7 @@ export class BasicCompactionEngine extends CompactionEngine {
+       agent,
+-      { owner: 'current-turn', stability: 'whole-surface' },
++      { owner: 'current-turn', stability: 'whole-surface', retrySmallerPrefix },
+       signal,
+     )
+   }
+@@ -422,7 +440,7 @@ export class BasicCompactionEngine extends CompactionEngine {
            )
            if (range === null) return null
            return await compactSurfaceRegion(
@@ -366,7 +472,15 @@ index 096fa72..8778cde 100644
              agent.session,
              range.start,
              range.end,
-@@ -459,10 +466,10 @@ export class BasicCompactionEngine extends CompactionEngine {
+@@ -430,6 +448,7 @@ export class BasicCompactionEngine extends CompactionEngine {
+             {
+               owner: null,
+               stability: 'selected-span',
++              retrySmallerPrefix: true,
+               ...sourceCommandId === undefined ? {} : { sourceCommandId },
+               flush: async () => {
+                 await this.ctx.sessions.flush(agent.session)
+@@ -459,10 +478,10 @@ export class BasicCompactionEngine extends CompactionEngine {
    }
  
    /** Bind the effective token meter and dynamically dispatched summarizer hook. */
@@ -379,8 +493,85 @@ index 096fa72..8778cde 100644
        recover: (error, agent, sourceEventSeqs, signal) => this.ctx.waterfall('compaction/summary-error', {
          session: agent.session,
          sourceEventSeqs,
+diff --git a/src/region.ts b/src/region.ts
+index 7b3d77d299881fa47b8dfdab7fae0a92cd7d462c..08940626b1655f40d514a60927c804433bfac447 100644
+--- a/src/region.ts
++++ b/src/region.ts
+@@ -16,7 +16,7 @@ import {
+ } from '@deepseek-ai/dsh-compaction'
+ import type { CompactionResult } from '@deepseek-ai/dsh-compaction'
+ import type { CommandId } from '@deepseek-ai/dsh-commands/brand'
+-import { createUserMessage, errorChain } from '@deepseek-ai/dsh-llm'
++import { CONTEXT_WINDOW_EXCEEDED_CODE, createUserMessage, errorChain, LlmError } from '@deepseek-ai/dsh-llm'
+ import type { Message, UserMessage } from '@deepseek-ai/dsh-llm'
+ import type { TokenMeasurement, TokenMeter } from '@deepseek-ai/dsh-token-meter'
+ import { SessionSeq, type Session, type SessionEvent } from '@deepseek-ai/dsh-session'
+@@ -57,6 +57,7 @@ interface CompactionTransactionOptions {
+   readonly owner: 'current-turn' | null
+   /** Surface relationship that must survive asynchronous summarization. */
+   readonly stability: 'whole-surface' | 'selected-span'
++  readonly retrySmallerPrefix?: boolean
+   /** Optional durability checkpoint after a successfully closed bracket. */
+   readonly flush?: () => Promise<void>
+   /** Manual command that initiated this transaction, when present. */
+@@ -227,6 +228,7 @@ export async function compactSurfaceRegion(
+       compactionId,
+       options.sourceCommandId,
+       assertStable,
++      options.retrySmallerPrefix === true,
+       signal,
+     )
+     if (options.owner === null) signal?.throwIfAborted()
+@@ -383,6 +385,20 @@ function prepareCompaction(
+   }
+ }
+ 
++// RETIRE WHEN: DSH automatically retries provider-rejected summary requests on a smaller balanced span.
++function smallerBalancedEnd(session: Session, selection: SurfaceSelection): SessionSeq | undefined {
++  const midpoint = Math.floor((selection.shadowedSeqs.length - 1) / 2)
++  for (let index = midpoint; index >= 0; index -= 1) {
++    const seq = selection.shadowedSeqs[index]!
++    if (seq !== selection.end && toolPairingBalancedAfter(session, seq)) return seq
++  }
++  for (let index = midpoint + 1; index < selection.shadowedSeqs.length - 1; index += 1) {
++    const seq = selection.shadowedSeqs[index]!
++    if (toolPairingBalancedAfter(session, seq)) return seq
++  }
++  return undefined
++}
++
+ /** Run the summarizer and frame its replacement checkpoint. */
+ async function summarizeCompaction(
+   dependencies: RegionDependencies,
+@@ -391,6 +407,7 @@ async function summarizeCompaction(
+   compactionId: CompactionResult['compactionId'],
+   sourceCommandId: CommandId | undefined,
+   assertStable: StabilityCheck,
++  retrySmallerPrefix: boolean,
+   signal?: AbortSignal,
+ ): Promise<SummarizedCompaction> {
+   let summaryResult: SummaryResult
+@@ -402,9 +419,16 @@ async function summarizeCompaction(
+     } catch (error: unknown) {
+       if (signal?.aborted === true) throw error
+       assertStable(dependencies, agent.session, prepared)
+-      if (!dependencies.recover(error, agent, prepared.shadowedSeqs, signal)) throw error
++      if (dependencies.recover(error, agent, prepared.shadowedSeqs, signal)) {
++        prepared = prepareCompaction(dependencies, agent.session,
++          validateSurfaceRegion(agent.session, prepared.start, prepared.end))
++        continue
++      }
++      if (!retrySmallerPrefix || !(error instanceof LlmError) || error.code !== CONTEXT_WINDOW_EXCEEDED_CODE) throw error
++      const end = smallerBalancedEnd(agent.session, prepared)
++      if (end === undefined) throw error
+       prepared = prepareCompaction(dependencies, agent.session,
+-        validateSurfaceRegion(agent.session, prepared.start, prepared.end))
++        validateSurfaceRegion(agent.session, prepared.start, end))
+     }
+   }
+   const checkpointMessage = createUserMessage({
 diff --git a/src/summarizer.ts b/src/summarizer.ts
-index 6220a53..41d3113 100644
+index 6220a53b255abda122be6aca711991c3a1654401..41d3113d1240e07e29419874f3c9d69f303d2060 100644
 --- a/src/summarizer.ts
 +++ b/src/summarizer.ts
 @@ -10,7 +10,7 @@ import { deepFreeze } from '@deepseek-ai/dsh-util-values'

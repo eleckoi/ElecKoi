@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import { LlmRuntime, LlmAdapter, BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
+import { LlmRuntime, LlmAdapter, BlockAssembler, CONTEXT_WINDOW_EXCEEDED_CODE, createUserMessage } from '@deepseek-ai/dsh-llm'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
@@ -310,6 +310,121 @@ describe('model request parameters', () => {
       expect(events.filter(event => event.type === 'tool/result' && event.data.meta?.source !== ROLEPLAY_REPLY_SOURCE)
         .map(event => event.data.message.content[0].text))
         .toEqual(mode === 'automatic' ? [oldResult, currentResult] : [oldResult])
+    } finally {
+      await ctx.fiber.dispose()
+      rmSync(root, { recursive: true, force: true })
+    }
+  }, 30_000)
+
+  it.each(['automatic', 'request recovery', 'manual'])('resumes unfiltered long history after a summary overflows (%s)', async mode => {
+    const root = mkdtempSync(join(tmpdir(), 'eleckoi-overflow-compaction-'))
+    const ctx = new Context()
+    const selection = { provider: 'synthetic-overflow', model: 'synthetic-model' }
+    const capacity = 1_048_576, completion = 256_000
+    const requests = []
+    let legacy = true, lookup = false
+    try {
+      for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SessionQueryEngine, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry, TokenMeter]) {
+        await ctx.plugin(plugin)
+      }
+      await ctx.sessionProjections.register(inputContinuationsProjection)
+      await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'sessions'), compression: 'none' })
+      class Adapter extends LlmAdapter {
+        async resolveModel(provider, id) { return { provider, id, name: id, context: { contextWindow: capacity }, defaultMaxTokens: completion } }
+        async *stream(request) {
+          const tools = request.messages.filter(message => message.role === 'tool')
+          const toolCharacters = tools.flatMap(message => message.content).reduce((count, block) => count + block.text.length, 0)
+          // The local meter charges a quarter token per character. This model's
+          // synthetic tokenizer prices the CJK tool output at one token per character.
+          const inputTokens = ctx.tokenMeter.measureRequest(request) + toolCharacters * .75
+          const rejected = !legacy && inputTokens + request.maxTokens > capacity
+          requests.push({ request, rejected, toolCharacters })
+          if (rejected) {
+            yield { type: 'finish', reason: { kind: 'error', failure: { code: CONTEXT_WINDOW_EXCEEDED_CODE, message: 'Synthetic provider rejected an oversized request.' } } }
+            return
+          }
+          if (legacy && lookup) {
+            lookup = false
+            const block = { type: 'tool-call', id: `history-lookup-${requests.length}`, name: 'lookup_scene', arguments: '{}' }
+            yield { type: 'block-start', index: 0, blockType: 'tool-call' }
+            yield { type: 'block-end', index: 0, block }
+            yield { type: 'finish', reason: { kind: 'tool-calls' } }
+            return
+          }
+          yield { type: 'block-start', index: 0, blockType: 'text' }
+          yield { type: 'block-end', index: 0, block: { type: 'text', text: request.purpose === 'compaction' ? '旧场景的摘要。' : '角色成功接着聊了。' } }
+          if (request.purpose !== 'compaction') {
+            yield { type: 'usage', usage: { inputTokens: legacy ? 149524 : inputTokens, outputTokens: 12 } }
+          }
+          yield { type: 'finish', reason: { kind: 'stop' } }
+        }
+      }
+      ctx.llm.registerAdapter([selection.provider], new Adapter())
+      const thresholdRatio = mode === 'automatic' ? .25 : .8
+      await ctx.plugin(BasicCompactionEngine, { thresholdRatio, retainTokens: 0, maxTokens: 8192, compactionRetries: 1 })
+      await ctx.plugin(AgentLoop, { agents: [] })
+      const sessionId = SessionId('long-history-synthetic')
+      const { agent } = await ctx.agentLoop.createAgent(ctx, { sessionId, agentOptions: selection })
+      writeSessionSnapshot(root, sessionId, { conversationId: 'long-history-synthetic' })
+      installRequestConfig(agent.ctx, root, sessionId)
+      installConversationContext(agent, root, { capture() {} }, runtimeContextsFor(sessionId, { conversationContext: { history: [] } }),
+        createRoleplayHistoryReader(ctx))
+      const project = agent.projectModelRequest
+      agent.projectModelRequest = async (...args) => {
+        const request = await project(...args)
+        if (!legacy) return request
+        return { ...request, messages: request.messages.filter(message => message.role !== 'tool'
+          && !message.content.some(block => block.type === 'tool-call')) }
+      }
+      agent.ctx.tools.register(defineTool({ name: 'lookup_scene', description: 'Synthetic scene lookup', parameters: {},
+        output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+        async execute() { return '设'.repeat(140_000) } }))
+      const send = async text => {
+        agent.followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }))
+        await agent.whenIdle()
+        expect(agent.session.snapshotEvents().findLast(event => event.type === 'turn/end').data.reason.kind).toBe('completed')
+      }
+      for (let index = 0; index < 8; index += 1) {
+        lookup = true
+        await send(`旧场景 ${index}`)
+      }
+      const originalResults = agent.session.snapshotEvents().filter(event => event.type === 'tool/result')
+      expect(originalResults).toHaveLength(8)
+      const beforeUpgrade = requests.length
+      const pressure = ctx.sessionProjections.snapshot(agent.session).values.contextPressure
+      expect(Math.round(pressure.projectedTokens / pressure.contextWindow * 100)).toBe(14)
+      expect(requests.some(({ request }) => request.purpose === 'compaction')).toBe(false)
+
+      legacy = false
+      if (mode === 'manual') await expect(ctx.compaction.compactNow(agent, new AbortController().signal)).resolves.not.toBeNull()
+      await send('接着旧场景继续。')
+      const current = requests.slice(beforeUpgrade)
+      expect(current.map(({ request, rejected }) => [request.purpose, rejected])).toEqual([
+        ...(mode === 'request recovery' ? [[undefined, true]] : []), ['compaction', true], ['compaction', false], [undefined, false],
+      ])
+      const [oversized, summary, final] = current.slice(-3)
+      expect(oversized.toolCharacters).toBe(1_120_000)
+      expect(summary.toolCharacters).toBeGreaterThan(0)
+      expect(final.toolCharacters).toBeGreaterThan(0)
+      expect(summary.toolCharacters + final.toolCharacters).toBe(oversized.toolCharacters)
+      for (const { request } of current) {
+        const calls = request.messages.flatMap(message => message.content).filter(block => block.type === 'tool-call').map(block => block.id)
+        expect(request.messages.filter(message => message.role === 'tool').map(message => message.toolCallId)).toEqual(calls)
+      }
+      expect(final.request.messages.some(message => message.source?.kind === 'compact-checkpoint')).toBe(true)
+      expect(final.request.messages.some(message => message.content.some(block => block.text === '接着旧场景继续。'))).toBe(true)
+      const events = agent.session.snapshotEvents()
+      expect(events.filter(event => event.type === 'compaction/summary')).toHaveLength(1)
+      expect(events.filter(event => event.type === 'tool/result')).toEqual(originalResults)
+      await ctx.sessions.flush(agent.session)
+      const reader = await ctx.sessionPersistence.open(sessionId, 'read')
+      try {
+        const persisted = await reader.read()
+        expect(persisted.events.filter(event => event.type === 'tool/result')).toEqual(originalResults)
+        expect(persisted.events.filter(event => event.type === 'compaction/end')).toEqual([
+          expect.objectContaining({ data: expect.not.objectContaining({ error: expect.anything() }) })
+        ])
+      } finally { await reader.close() }
     } finally {
       await ctx.fiber.dispose()
       rmSync(root, { recursive: true, force: true })

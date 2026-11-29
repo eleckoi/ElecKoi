@@ -160,6 +160,8 @@ v16→v17 在单个原子步骤中为两张原有表增加来源列，保留初�
 
 - [角色聊天压缩计量适配](../packages/client/features/dsh-client-roleplay/src/host/conversation-context.mjs) 在角色会话发包前，按包含角色设定和提示词规则的最终请求估算自动压缩压力。范围和工具配对由 DSH 原生引擎决定。这段适配不转换持久历史。锁定的上游可以计量最终请求并在原生压缩后重建请求，且自动、手动、阈值和工具配对回归均通过时，将请求投影和预览移到官方入口，删除 Agent Loop、Compaction Basic、Token Meter 三个补丁中的对应段和登记，更新锁文件。
 
+- [DSH 摘要请求超限恢复](../patches/@deepseek-ai__dsh-compaction-basic@0.2.2-rc.5.patch) 在自动压缩、模型拒绝聊天后的恢复或会话级手动压缩中，收到摘要请求的 `CONTEXT_WINDOW_EXCEEDED` 后改用原范围内更短、工具配对完整的前缀。仅成功摘要覆盖对应的请求历史，旧会话文件原始事件保持可读。上游在这些入口通过同样的超限、工具配对和冷读回归后，移除重试代码、启用参数及本项，刷新补丁锁定值；保留正常压缩和精确选区合同。
+
 - [酒馆 V1 角色卡导入](../packages/host/product-data/src/domain/characterTransfer/characterCardFormats.ts) 在解析独立 JSON 或 PNG 内嵌角色卡时识别根层角色字段，以共用转换流程生成当前角色、设定和开场白。停止支持 SillyTavern V1 JSON 和 PNG 导入后，删除根层识别、V1 作者备注映射及专项回归。
 
 - [Android 输入框退格补丁](../patches/@deepseek-ai__dsh-client-ui-conversation@0.2.2-rc.5.patch) 只修正会话输入框收到普通 Chromium Android 退格时的事件处理，不转换存档。锁定的官方输入组件可在文字中间和全角括号内各删除一字并保留正确光标后，移除对应补丁段、登记说明和专项回归，再刷新锁文件哈希。符号节点、选区与输入法组字仍沿官方路径。
