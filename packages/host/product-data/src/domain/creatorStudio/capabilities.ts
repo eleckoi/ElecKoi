@@ -24,6 +24,7 @@ export { creatorToolsets, creatorAuthoringInstructions } from './guides'
 const id = z.string().min(1)
 const empty = z.object({}).strict()
 const entity = z.object({ id }).strict()
+const ids = z.array(id).min(1).describe('来自目录的准确条目编号，按所给顺序返回。')
 const castMemberId = id.describe('从 character.read 返回的本卡 cast 读取准确编号，改名时沿用原编号。')
 const castMemberFields = characterCastMemberSchema.omit({ id: true }).extend({
   name: characterCastMemberSchema.shape.name.describe('登场角色名。单人和多人都使用这份名单。需要分别发言的角色使用不同名字。'),
@@ -57,7 +58,8 @@ const settingReadTarget = z.discriminatedUnion('scope', [
   z.object({ scope: z.literal('character') }).strict(),
   z.object({ scope: z.literal('global'), libraryId: id }).strict(),
 ]).describe('省略 target 时操作当前角色；全局设定条目和文件夹读写必须提供 scope=global 和 settings.list 返回的准确 libraryId。')
-const summarizeSettings = (entries: SettingLibraryEntry[]) => entries.map(
+const summarizeSettings = (entries: Pick<SettingLibraryEntry,
+  'id' | 'title' | 'groupId' | 'kind' | 'agentReadStrategy' | 'contentMode' | 'enabled' | 'triggerMode'>[]) => entries.map(
   ({ id, title, groupId, kind, agentReadStrategy, contentMode, enabled, triggerMode }) => {
     const keywordMatch = agentReadStrategy === 'keyword'
     let readStrategy = '无规则'
@@ -106,6 +108,15 @@ const find = <T extends { id: string }>(items: T[], key: string): T => {
   if (matches.length !== 1) throw new DesktopError(ELECKOI_FAILURE_CODES.lookupNotFound, `找不到唯一的条目：${key}`, { what: '唯一匹配的条目' })
   return matches[0]!
 }
+const inRequestedOrder = <T extends { id: string }>(items: T[], ids: string[]): T[] => {
+  const byId = new Map<string, T | null>()
+  for (const item of items) byId.set(item.id, byId.has(item.id) ? null : item)
+  return ids.map(id => {
+    const item = byId.get(id)
+    if (!item) throw new DesktopError(ELECKOI_FAILURE_CODES.lookupNotFound, `找不到唯一的条目：${id}`, { what: '唯一匹配的条目' })
+    return item
+  })
+}
 const assertSettingPosition = (entry: Pick<SettingLibraryEntry, 'promptPositionId' | 'position'>, positions: SettingDocument['promptPositions']) => {
   if (entry.promptPositionId && !positions.some(position => position.id === entry.promptPositionId && position.anchor === entry.position)) {
     throw new DesktopError(ELECKOI_FAILURE_CODES.inputInvalid, '自定义位置必须属于当前设定库，且 position 与该位置的 anchor 一致。', { field: 'promptPositionId' })
@@ -135,9 +146,13 @@ export interface CreatorCapability {
 /** Permanent character authoring operations. The target identity comes from the Session. */
 export function creatorCapabilities(data: Context['eleckoiProductData']): CreatorCapability[] {
   const catalog: CreatorCapability[] = []
-  const requireCharacterTarget = (characterId: string) => {
+  const requireCharacterId = (characterId: string) => {
     if (!characterId) throw new DesktopError(ELECKOI_FAILURE_CODES.statePrecondition, '请通过 character.list 发现准确编号并提供 character_id，或通过 character.create 新建空角色；也可从菜单选择快捷目标。', { what: '创作操作的目标角色' })
-    if (!data.readCharacters().items.some(item => item.id === characterId)) throw new DesktopError(ELECKOI_FAILURE_CODES.characterNotFound, '所选角色已不存在，请重新选择角色。', { what: '所选角色' })
+    return characterId
+  }
+  const requireCharacterTarget = (characterId: string) => {
+    requireCharacterId(characterId)
+    if (!data.hasCharacter(characterId)) throw new DesktopError(ELECKOI_FAILURE_CODES.characterNotFound, '所选角色已不存在，请重新选择角色。', { what: '所选角色' })
     return characterId
   }
   const resolveConfigurationTarget = (characterId: string, target: z.output<typeof configurationTarget> = { scope: 'character' }) => ({
@@ -179,7 +194,7 @@ export function creatorCapabilities(data: Context['eleckoiProductData']): Creato
       inputSchema: { ...z.toJSONSchema(schema, { unrepresentable: 'throw' }) } as Record<string, unknown>,
       execute(characterId, input, signal) {
         signal?.throwIfAborted()
-        if (target === 'selected-character' && !data.readCharacters().items.some(item => item.id === characterId)) throw new DesktopError(ELECKOI_FAILURE_CODES.characterNotFound, '所选角色已不存在，请重新选择角色。', { what: '所选角色' })
+        if (target === 'selected-character' && !data.hasCharacter(characterId)) throw new DesktopError(ELECKOI_FAILURE_CODES.characterNotFound, '所选角色已不存在，请重新选择角色。', { what: '所选角色' })
         return execute(characterId, schema.parse(input), signal)
       } })
   }
@@ -271,15 +286,15 @@ export function creatorCapabilities(data: Context['eleckoiProductData']): Creato
   })
   operation('settings', 'list', '列出当前角色或全局设定库的条目和文件夹', 'read', z.object({ target: settingListTarget.optional() }).strict(), (characterId, input) => {
     if (input.target?.scope === 'global') {
-      const collection = data.readGlobalSettingLibraries()
+      const collection = data.readGlobalSettingAuthoringCatalog(input.target.libraryId)
       const libraries = input.target.libraryId ? [find(collection.libraries, input.target.libraryId)] : collection.libraries
       return { scope: 'global', revision: collection.revision, libraries: libraries.map(library => ({
         id: library.id, name: library.name, enabled: library.enabled, entries: summarizeSettings(library.entries), groups: library.groups, promptPositions: library.promptPositions,
       })) }
     }
-    const library = data.readSettingLibrary(requireCharacterTarget(characterId))
+    const library = data.readSettingAuthoringCatalog(requireCharacterId(characterId))
     return { entries: summarizeSettings(library.entries), groups: library.groups, promptPositions: library.promptPositions,
-      activeVersionId: library.activeVersionId, versions: library.versions.map(({ id, name }) => ({ id, name })), source: { scope: 'character', characterId: library.characterId } }
+      activeVersionId: library.activeVersionId, versions: library.versions, source: { scope: 'character', characterId: library.characterId } }
   }, 'explicit-scope')
   const readRoleLibrary = (characterId: string) => {
     const snapshot = data.readSettingLibrarySnapshot(requireCharacterTarget(characterId))
@@ -308,13 +323,19 @@ export function creatorCapabilities(data: Context['eleckoiProductData']): Creato
       versions: input.library.versions.map(version => ({ ...version, entries: normalizeEntries(version.entries) })) })
     return readRoleLibrary(characterId)
   })
+  const readSettingEntries = (characterId: string, target: z.output<typeof settingReadTarget> | undefined, ids: string[]) => {
+    const result = target?.scope === 'global' ? data.readGlobalSettingAuthoringEntries(target.libraryId, ids)
+      : { entries: data.readSettingAuthoringEntries(requireCharacterId(characterId), ids) }
+    return { ...result, entries: inRequestedOrder(result.entries, ids) }
+  }
   operation('settings', 'read', '读取当前角色或指定全局库的一条完整设定原稿', 'read', z.object({ id, target: settingReadTarget.optional() }).strict(), (characterId, input) => {
-    if (input.target?.scope === 'global') {
-      const collection = data.readGlobalSettingLibraries(), library = find(collection.libraries, input.target.libraryId)
-      return { ...find(library.entries, input.id), revision: collection.revision, source: { scope: 'global', libraryId: library.id, libraryName: library.name, libraryEnabled: library.enabled } }
-    }
-    return find(data.readSettingLibrary(requireCharacterTarget(characterId)).entries, input.id)
+    const { entries, ...scope } = readSettingEntries(characterId, input.target, [input.id])
+    return { ...entries[0]!, ...scope }
   }, 'explicit-scope')
+  operation('settings', 'read_many', '一次读取同一角色或同一共享库中指定的完整设定原稿', 'read', z.object({
+    ids: z.array(id).min(1).describe('来自 settings.list 的准确条目编号，按所给顺序返回。读取分组时，使用目录中该文件夹及所需子文件夹的条目编号。'),
+    target: settingReadTarget.optional(),
+  }).strict(), (characterId, input) => readSettingEntries(characterId, input.target, input.ids), 'explicit-scope')
   operation('settings', 'create', '在当前角色或指定全局库新增设定条目，触发规则默认关闭', 'write', settingChanges.safeExtend(settingWriteFields), (characterId, { target, expectedRevision, ...input }) => {
     const store = settingsStore(characterId, { target, expectedRevision }), { library } = store
     const base = emptyEntry()
@@ -405,11 +426,14 @@ export function creatorCapabilities(data: Context['eleckoiProductData']): Creato
     }
   }
   operation('variables', 'list', '列出变量和变量组', 'read', empty, characterId => {
-    const config = data.readVariableConfig(characterId)
+    const config = data.readVariableAuthoringCatalog(characterId)
     return { objects: config.objects, variables: config.variables.map(({ id, title, objectId, type, enabled, readMode, defaultValue }) => ({ id, title, objectId, type, enabled, readMode, defaultValue })), schemaCode: config.schemaCode, initialStateJson: config.initialStateJson,
-      activeVersionId: config.activeVersionId, versions: config.versions.map(({ id, name }) => ({ id, name })) }
+      activeVersionId: config.activeVersionId, versions: config.versions }
   })
-  operation('variables', 'read', '读取变量配置', 'read', entity, (characterId, input) => find(data.readVariableConfig(characterId).variables, input.id))
+  const readVariables = (characterId: string, ids: string[]) => inRequestedOrder(data.readVariableAuthoringEntries(characterId, ids), ids)
+  operation('variables', 'read', '读取当前角色的一条变量定义', 'read', entity, (characterId, input) => readVariables(characterId, [input.id])[0]!)
+  operation('variables', 'read_many', '一次读取当前角色的多个变量定义', 'read', z.object({ ids }).strict(),
+    (characterId, input) => ({ variables: readVariables(characterId, input.ids) }))
   operation('variables', 'create', '新增变量', 'write', mutableVariable.strict(), (characterId, input) => {
     const config = data.readVariableConfig(characterId), timestamp = stamp()
     if (input.objectId) find(config.objects, input.objectId)
@@ -465,15 +489,20 @@ export function creatorCapabilities(data: Context['eleckoiProductData']): Creato
     return library
   }
   operation('scripts', 'list', '列出全局或当前角色的脚本目录和设置', 'read', z.object({ target: configurationTarget.optional() }).strict(), (characterId, input) => {
-    const target = resolveConfigurationTarget(characterId, input.target), library = data.readScriptLibrary(target.scope, target.ownerId)
-    return { ...target, enabled: library.enabled, revision: library.revision, items: library.trees.map(tree => tree.type === 'folder'
-      ? { id: tree.id, type: tree.type, name: tree.name, enabled: tree.enabled, scripts: tree.scripts.map(({ id, name, enabled, runtime }) => ({ id, name, enabled, runtime })) }
-      : { id: tree.id, type: tree.type, name: tree.name, enabled: tree.enabled, runtime: tree.runtime }), variables: library.variables }
+    const target = resolveConfigurationTarget(characterId, input.target)
+    return data.readScriptAuthoringCatalog(target.scope, target.ownerId)
   }, 'explicit-scope')
+  const readScriptEntries = (characterId: string, input: { target?: z.output<typeof configurationTarget> | undefined }, ids: string[]) => {
+    const target = resolveConfigurationTarget(characterId, input.target)
+    return data.readScriptAuthoringEntries(target.scope, target.ownerId, ids)
+  }
   operation('scripts', 'read', '读取全局或当前角色的完整脚本源码或文件夹', 'read', z.object({ id, target: configurationTarget.optional() }).strict(), (characterId, input) => {
-    const target = resolveConfigurationTarget(characterId, input.target), library = data.readScriptLibrary(target.scope, target.ownerId)
-    return { ...target, enabled: library.enabled, revision: library.revision, item: find(scriptItems(library), input.id) }
+    const { items, ...library } = readScriptEntries(characterId, input, [input.id])
+    return { ...library, item: items[0]! }
   }, 'explicit-scope')
+  operation('scripts', 'read_many', '一次读取同一范围内指定的脚本源码或文件夹', 'read',
+    z.object({ ids, target: configurationTarget.optional() }).strict(),
+    (characterId, input) => readScriptEntries(characterId, input, input.ids), 'explicit-scope')
   operation('scripts', 'create', '新增 ElecKoi 原生脚本（默认停用）', 'write', z.object({
     ...configurationWriteFields, folderId: z.string().optional(), name: z.string().min(1), content: z.string(), info: z.string().optional(), data: z.record(z.string(), z.json()).optional(),
   }).strict(), (characterId, input) => {
@@ -541,12 +570,20 @@ export function creatorCapabilities(data: Context['eleckoiProductData']): Creato
   }, 'explicit-scope')
   operation('regex', 'list', '读取全局或当前角色的完整正则规则', 'read', z.object({ target: configurationTarget.optional() }).strict(), (characterId, input) => {
     const target = resolveConfigurationTarget(characterId, input.target)
-    return data.readRegexLibrary(target.scope, target.ownerId)
+    return data.readRegexAuthoringCatalog(target.scope, target.ownerId)
   }, 'explicit-scope')
+  const readRegexEntries = (characterId: string, input: { target?: z.output<typeof configurationTarget> | undefined }, ids: string[]) => {
+    const target = resolveConfigurationTarget(characterId, input.target)
+    const { rules, ...library } = data.readRegexAuthoringEntries(target.scope, target.ownerId, ids)
+    return { ...library, rules: inRequestedOrder(rules, ids) }
+  }
   operation('regex', 'read', '按编号读取指定范围的一条完整正则规则', 'read', z.object({ id, target: configurationTarget.optional() }).strict(), (characterId, input) => {
-    const target = resolveConfigurationTarget(characterId, input.target), { rules, ...library } = data.readRegexLibrary(target.scope, target.ownerId)
-    return { ...library, rule: find(rules, input.id) }
+    const { rules, ...library } = readRegexEntries(characterId, input, [input.id])
+    return { ...library, rule: rules[0]! }
   }, 'explicit-scope')
+  operation('regex', 'read_many', '一次读取同一范围内指定的完整正则规则', 'read',
+    z.object({ ids, target: configurationTarget.optional() }).strict(),
+    (characterId, input) => readRegexEntries(characterId, input, input.ids), 'explicit-scope')
   const readRegexForWrite = (characterId: string, input: { target?: z.output<typeof configurationTarget> | undefined; expectedRevision: number; expectedOwnerRevision?: string | undefined }) => {
     const target = resolveConfigurationTarget(characterId, input.target), library = data.readRegexLibrary(target.scope, target.ownerId)
     if (library.revision !== input.expectedRevision || input.expectedOwnerRevision !== undefined && library.ownerRevision !== input.expectedOwnerRevision) {

@@ -58,6 +58,9 @@ export function createRoleplayReplyAccumulator() {
   }>()
   return (event: SessionEvent): RoleplayReply | ProcessOnly | undefined => {
     if (event.type === ROLEPLAY_OUTPUT_EVENT && event.data.replySeq === undefined) {
+      // A numbered reply can refresh its live roster after a lookup. Keep
+      // the earlier process and call identities for the same turn.
+      if (event.data.replyFormat === 'numbered' && turns.has(event.data.turn)) return
       turns.set(event.data.turn, { blocks: [], bodyParts: [], processMessageIds: [], calls: new Map(),
         toolFields: event.data.toolFields !== undefined, selections: new Map() })
     } else if (event.type === 'assistant/message') {

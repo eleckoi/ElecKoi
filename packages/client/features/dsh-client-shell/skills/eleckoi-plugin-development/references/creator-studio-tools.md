@@ -6,7 +6,7 @@
 
 会话菜单在「归档会话」下方提供「删除会话」，使用官方菜单与确认弹窗。确认后关闭该会话及关联子会话的运行句柄，清理日志目录、运行快照、工具结果、工作区成员、置顶与归档记录；仅删除不再被其他会话引用的图片附件，保留工作区项目文件。清理失败时保留日志与错误提示供重试，不把不完整清理报告为成功。工作区中的普通旧会话也可删除，角色对话及其后代仍由角色消息列表管理。
 
-创作会话始终采用当前全局创作预设，通过同一个 `eleckoi-creator-active` 身份在轮次边界重组，保留原 Session、历史、工作目录及编辑目标；不会改为每个对话固定选择四种模式。组合以锁定版本声明的 `cordis` 创造模式为基础，加入产品创作能力与上传文件读取，保留插件管理、技能、文件、终端和子代理能力，并遵循当前预设的工具组配置。权限入口使用官方三项，作用范围遵循各工具的正式权限合同。
+创作会话始终采用当前全局创作预设，通过同一个 `eleckoi-creator-active` 身份在轮次边界重组，保留原 Session、历史、工作目录及编辑目标。工作室沿用锁定版本 `cordis` 创造模式的直接调用方式。模型可直接调用创作、文件和其他已启用的工具。工具组与会话权限沿现有正式合同执行。
 
 默认创作预设同时启用「本地工作区」「任务与工作流」「多代理协作」「联网搜索」「插件发现」与 ElecKoi「创作能力」。自定义创作预设继续遵循各自的工具选择，不因进入工作室强制打开编程工具；Windows 与其他平台的命令工具仍沿用官方启用条件。
 
@@ -28,15 +28,17 @@ PC 空会话显示居中的新会话首页，共用原来的官方输入框与�
 
 `eleckoi_list_toolsets` 列出领域；`eleckoi_describe_toolset` 返回领域的 `guide`、`examples` 和操作参数；`eleckoi_call_capability` 执行准确操作编号。模型在修改前读取对应说明和 `inputSchema`，再读取已有数据。说明随运行版本提供，已有创作预设也能查询当前合同。
 
+轨迹按 DSH 原生调用记录操作和结果。长结果溢出时，轨迹保留续读回执，同会话用原创作工具的 `result` 参数分页或搜索。
+
 领域目录同时给出对应技能名称。常驻指令只路由任务，领域 guide 保持简短；详细知识通过正式 DSH `skill` 工具加载，再按需读取技能 references。分层与分发见 [创作设计](../CREATOR_AUTHORING_DESIGN.md)。角色配置及脚本按钮面板使用 eleckoi-character-authoring，资产使用 eleckoi-character-assets。常规楼层界面通常由正则生成 HTML，也可直接使用正文 HTML，加载 eleckoi-message-frontends；需要自定义整套内容区交互的独立项目才加载 eleckoi-character-frontends。
 
 | 领域 | 操作 |
 | --- | --- |
-| `character` | `list`、`create`、`read`、`update`；登场角色 `create_cast_member`、`update_cast_member`、`remove_cast_member`；开场白 `read_openings`、`save_openings` |
-| `settings` | `list`、`read`、`create`、`update`、`update_many`、`edit`、`remove`、`create_group`、`update_group`、`remove_group`；角色完整配置另有 `read_library`、`save_library`；全局库另有 `create_library`、`update_library`、`remove_library` |
-| `variables` | `list`、`read`、`create`、`update`、`remove`、`create_object`、`update_object`、`remove_object`、`update_schema`、`validate_schema` |
-| `scripts` | `list`、`read`、`create`、`update`、`remove`、`create_folder`、`update_folder`、`remove_folder`、`move`、`configure` |
-| `regex` | `list`、`read`、`create`、`update`、`remove`、`configure`、`test` |
+| `character` | `list`、`create`、`read`、`update`；登场角色 `create_cast_member`、`update_cast_member`、`remove_cast_member`；开场白 `read_openings`、`save_openings`；工作室转卡 `inspect_tavern_card`、`import_tavern_card`、`export_card` |
+| `settings` | `list`、`read`、`read_many`、`create`、`update`、`update_many`、`edit`、`remove`、`create_group`、`update_group`、`remove_group`；角色完整配置另有 `read_library`、`save_library`；全局库另有 `create_library`、`update_library`、`remove_library` |
+| `variables` | `list`、`read`、`read_many`、`create`、`update`、`remove`、`create_object`、`update_object`、`remove_object`、`update_schema`、`validate_schema` |
+| `scripts` | `list`、`read`、`read_many`、`create`、`update`、`remove`、`create_folder`、`update_folder`、`remove_folder`、`move`、`configure` |
+| `regex` | `list`、`read`、`read_many`、`create`、`update`、`remove`、`configure`、`test` |
 | `editorVersions` | `read`、`save`；原子保存正则、脚本与完整命名版本 |
 | `assets` | `list`、`read`、`read_content`、`import`、`import_file`、`rename`、`duplicate`、`delete`、`create_folder`、`rename_folder`、`move`；当前角色资产 |
 | `frontends` | `list`、`read_file`、`import`、`import_file`、`write_files`、`update`、`select`、`configure`、`delete`、`export`；当前角色独立项目 |
@@ -44,6 +46,12 @@ PC 空会话显示居中的新会话首页，共用原来的官方输入框与�
 操作完整编号由领域和操作组成，例如 `scripts.create`。编号精确匹配；更新只发送要改的字段。`eleckoi_describe_toolset` 默认返回该组全部操作的准确 `inputSchema` 与调用合同；`operation_ids` 可缩小范围，明确 `include_schema=false` 时才只看摘要。目录中的 `target` 是目标种类，不是 `character_id`；显式编辑角色使用 `character.list` 返回的准确角色编号。
 
 普通调用提供 `capability_id`、业务 `arguments` 与可选角色编号；只读省略 `arguments` 等同空对象，仍须满足具体操作的必填字段。写操作必须明确提供业务参数，不自动补内容。结果续读只传 `result`，路径使用本会话已有溢出回执，不与普通调用混用。调用失败保留原错误并附对应操作合同，帮助修正参数；写入是否提交不明时先读取核对，不自动重新写入。
+
+### 转换酒馆角色卡
+
+工作室介绍能力时会列出酒馆卡转换。接受保留 `ccv3` 或 `chara` 内嵌数据的原始 PNG，也接受酒馆角色卡 JSON。提供本会话附件或工作区文件路径。图片重编码丢失内嵌数据时，改用原文件或 JSON。
+
+用 `skill` 加载 `eleckoi-convert-tavern-card`。在 `character` 组发现实际调用参数，先读原卡，再通过正式导入器新建角色。通过现有创作能力适配脚本、正则、变量与玩法，完成后可以导出 ElecKoi PNG 或 ZIP，并用正式 `present` 工具交付文件。转卡知识直接维护在技能 Markdown 中。
 
 ### 读写范围
 
@@ -59,7 +67,11 @@ PC 空会话显示居中的新会话首页，共用原来的官方输入框与�
 
 `settings.list` 返回全部全局库的编号、名称、启停、条目目录、文件夹与插入位置，可在 `target` 中加入 `libraryId` 只列一个库。不同库允许条目同名或同编号，读取时必须同时使用库编号和条目编号。`regex.read` 使用与 `regex.list` 相同的 `target` 并提供规则 `id`。`scope="character"` 或省略 `target` 读取当前编辑角色。正则和脚本的 `list/read` 返回 scope 与 ownerId；角色编号由工作室选择确定，不能在参数中改成其他角色。
 
-创作读取包含停用项，返回已保存的原稿和配置；不以启用、关键词或聊天触发条件过滤，也不执行 EJS。设定和脚本的列表不包含各条正文或源码，必须继续 `read`；正则列表包含完整规则。工作室不会自动加载全局正文或脚本源码，`presetPrompts` 只读当前创作预设，两者分别归属。规则生效、显示被替换或读到目录都不能视作 AI 已读过源码。大结果沿原 `eleckoi_call_capability` 的 `result` 续读或搜索，按 `next_offset` 读至结束，不重新执行原操作。
+`settings.read` 按编号读单条原稿。`settings.read_many` 把同一角色库或全局库的准确条目编号放进 `ids`，按请求顺序返回原稿。读取分组时，先从目录取该组及所需子组的条目编号。角色目录读取当前条目摘要和版本名称，正文查询只取选中的当前条目。
+
+变量、正则和脚本也支持按一组准确编号调用 `read_many`，按输入顺序返回。变量读取当前角色启用的配置版本及其中的定义。脚本目录从索引读取，单读和批读按所选脚本或文件夹打开源码；脚本写入仍核对整个库的磁盘修改和修订。正则列表返回该范围的完整规则。
+
+创作读取包含停用项，返回已保存的原稿和配置；不以启用、关键词或聊天触发条件过滤，也不执行 EJS。工作室不会自动加载全局正文或脚本源码，`presetPrompts` 只读当前创作预设。大结果沿原 `eleckoi_call_capability` 的 `result` 续读或搜索，按 `next_offset` 读至结束，不重新执行原操作。
 
 条目、文件夹与库设置的普通写入使用与读取相同的 `target`。省略时操作当前角色；全局设定条目和文件夹必须同时提供 `libraryId`。不会通过条目名称猜测归属或自动改到另一范围。
 

@@ -9,6 +9,7 @@ import { formatDate } from "../../../utils/format.js";
 import { SidebarSectionHeader } from "../../../ui/ui/SidebarSectionHeader.jsx";
 import { SidebarScrollArea } from "../../../ui/ui/SidebarScrollArea.jsx";
 import { VirtualListRows, useVirtualListRows } from "../../../ui/ui/VirtualListRows.jsx";
+import { failureAlreadyPublished } from "../../../utils/swallowedFailure.js";
 
 export function ConversationList({
   keyword,
@@ -238,11 +239,13 @@ export function ConversationList({
             <WindowIcon />
             <span>{tUi("打开独立聊天窗口")}</span>
           </button>
-          <div className="context-separator" />
-          <button type="button" onClick={() => runMenuAction((item) => onHideChat(item.id))}>
-            <TrashIcon />
-            <span>{tUi("从消息列表中删除")}</span>
-          </button>
+          {menu.item.character_id && <>
+            <div className="context-separator" />
+            <button type="button" onClick={() => void runMenuAction((item) => onHideChat(item.id)).catch(failureAlreadyPublished)}>
+              <TrashIcon />
+              <span>{tUi("从消息列表中删除")}</span>
+            </button>
+          </>}
         </div>,
         document.body,
       ) : null}

@@ -1,7 +1,7 @@
 import SessionQuery from '@deepseek-ai/dsh-session-query'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import { runtimeContextsFor } from '../helpers/runtime-contexts.js'
-import { streamRoleplayReply } from '../helpers/tool-call.js'
+import { roleplayReplyArguments, streamRoleplayReply } from '../helpers/tool-call.js'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
@@ -151,7 +151,7 @@ describe('official Session and product save boundary', { timeout: 30_000 }, () =
     await f.ctx.eleckoiConversationLifecycle.wait(f.conversationId, f.ctx.eleckoiRoleplaySessions.currentOperation(f.conversationId));
     expect(requests).toHaveLength(1);
     const tool = requests[0].tools.find(tool => tool.name === 'eleckoi_roleplay_reply')
-    expect(Object.keys(tool.parameters.properties)).toEqual(members.map(member => member.name))
+    expect(Object.keys(tool.parameters.properties)).toEqual(['speaker_1', 'content_1', 'speaker_2', 'content_2'])
     expect(tool.description).toContain('Eligible speakers for this turn: ["合成角色甲","合成角色乙"].')
     expect(tool.description).toContain('The reply body can be in any format.')
     expect(tool.description).toContain('Do not prepend a redundant "Character Name:" prefix or speaker labels from the chat history.')
@@ -183,10 +183,10 @@ describe('official Session and product save boundary', { timeout: 30_000 }, () =
     expect(requests[1].messages.find(message => message.id === firstResult.id)).toEqual(firstResult)
     expect(firstReply.content).toContainEqual(expect.objectContaining({
       type: 'tool-call', name: 'eleckoi_roleplay_reply',
-      arguments: JSON.stringify(Object.fromEntries(blocks.map(({ name, text }) => [name, text])))
+      arguments: JSON.stringify(roleplayReplyArguments(blocks))
     }))
     const nextTool = requests[1].tools.find(tool => tool.name === 'eleckoi_roleplay_reply');
-    expect(Object.keys(nextTool.parameters.properties)).toEqual([...members, newMember].map(member => member.name));
+    expect(Object.keys(nextTool.parameters.properties)).toEqual(['speaker_1', 'content_1', 'speaker_2', 'content_2', 'speaker_3', 'content_3']);
     expect(nextTool.description).toContain('Eligible speakers for this turn: ["合成角色甲","合成角色乙","新角色"].')
     expect(systemText(requests[1])).not.toMatch(/合成角色甲|合成角色乙|新角色/);
     expect(roleplayReplyMessages(readDshSessionLog(join(f.root, 'sessions'), f.conversationId).events).at(-1)?.blocks)

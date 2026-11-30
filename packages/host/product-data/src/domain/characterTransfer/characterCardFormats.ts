@@ -66,24 +66,40 @@ function decodeElecKoi(bytes: Uint8Array): DecodedCharacterCard {
 }
 
 function decodeSillyTavern(bytes: Uint8Array): DecodedCharacterCard {
+  const { raw, isImage } = readSillyTavernCard(bytes)
+  const decoded = convertSillyTavernCard(raw)
+  return isImage ? { ...decoded, sourceImage: bytes } : decoded
+}
+
+/** Read the original authoring material, including extensions the importer does not execute. */
+export function readSillyTavernCard(bytes: Uint8Array): { raw: JsonObject; isImage: boolean } {
   if (!isPng(bytes)) {
     const text = new TextDecoder().decode(bytes).trim()
     if (!text.startsWith('{')) throw new DesktopError(ELECKOI_FAILURE_CODES.inputUnsupported, '酒馆角色卡必须是 PNG 或 JSON 文件', { what: '角色卡文件格式', expected: 'PNG 或 JSON' })
-    return convertSillyTavernCard(parseJsonObject(text, '酒馆角色卡 JSON 已损坏'))
+    const raw = parseJsonObject(text, '酒馆角色卡 JSON 已损坏')
+    sillyTavernData(raw)
+    return { raw, isImage: false }
   }
   const chunks = readPngText(bytes)
   const encoded = chunks.get('ccv3')?.trim() || chunks.get('chara')?.trim()
   if (!encoded) throw new DesktopError(ELECKOI_FAILURE_CODES.inputUnsupported, '图片里没有酒馆角色卡数据', { what: '图片里的酒馆角色卡数据' })
-  return { ...convertSillyTavernCard(parseEncodedJson(encoded, '酒馆角色卡数据无法解码')), sourceImage: bytes }
+  const raw = parseEncodedJson(encoded, '酒馆角色卡数据无法解码')
+  sillyTavernData(raw)
+  return { raw, isImage: true }
 }
 
-function convertSillyTavernCard(root: JsonObject): DecodedCharacterCard {
+function sillyTavernData(root: JsonObject) {
   // RETIRE WHEN: SillyTavern V1 JSON and PNG imports have been removed from
   // the supported file formats. Remove this flat-root branch and its import cases together.
   const isFlatCard = !Object.hasOwn(root, 'spec') && !Object.hasOwn(root, 'data') && !Object.hasOwn(root, 'format')
     && !Object.hasOwn(root, 'entries') && Boolean(cleanString(root.name).trim())
   const data = record(root.data) ?? (isFlatCard ? root : undefined)
   if (!data) throw new DesktopError(ELECKOI_FAILURE_CODES.dataShapeInvalid, '酒馆角色卡缺少角色数据', { what: '酒馆角色卡的角色数据' })
+  return { data, isFlatCard }
+}
+
+function convertSillyTavernCard(root: JsonObject): DecodedCharacterCard {
+  const { data, isFlatCard } = sillyTavernData(root)
   const name = cleanString(data.name) || '未命名角色'
   const openings = [cleanString(data.first_mes), ...stringList(data.alternate_greetings)].map((item) => item.trim()).filter(Boolean)
     .filter((value, index, values) => values.indexOf(value) === index)

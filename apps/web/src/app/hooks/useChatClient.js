@@ -250,7 +250,8 @@ export function useChatClient({ conversations, characters: characterCatalog, mod
     deleteCharacterIds,
     loadModelOptions,
     togglePinChat: chatSessions.togglePinChat,
-    hideChatEntry: chatSessions.hideChatEntry,
+    hideCharacterEntry: chatSessions.hideCharacterEntry,
+    restoreCharacterEntry: chatSessions.restoreCharacterEntry,
     removeHistoryChat: chatSessions.removeHistoryChat,
     openChatWindow: chatSessions.openChatWindow,
   };

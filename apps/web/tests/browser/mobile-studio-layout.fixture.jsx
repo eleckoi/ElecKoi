@@ -2,7 +2,7 @@ import React, { useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Button, ICON_SYMBOLS, IconAgentPresetOutlineRegular, IconPanelLeftOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives';
 import { TrajectoryView, trajectoryZh } from 'official-trajectory-fixture';
-import { InputBar, DraftEditorRuntime, registerPlainText, conversationZh } from 'official-studio-composer-fixture';
+import { InputBar, QueueDock, DraftEditorRuntime, registerPlainText, conversationZh } from 'official-studio-composer-fixture';
 import { MainPageContext } from '../../src/app/windows/MainPageContext.jsx';
 import { MobileCreatorStudioPage } from '../../src/mobile/MobileCreatorStudioPage.jsx';
 import { MobileConversationPage } from '../../src/mobile/MobileConversationPage.jsx';
@@ -32,14 +32,17 @@ let store = { view: 'chat', viewRequest: null };
 const readStore = () => store, subscribeStore = listener => { listeners.add(listener); return () => listeners.delete(listener); };
 const openView = (view, focus) => { store = { view, viewRequest: { view, focus } }; listeners.forEach(listener => listener()); };
 const completeViewRequest = () => { store = { ...store, viewRequest: null }; listeners.forEach(listener => listener()); };
-let session = { running: false, blank: false, openState: 'open', loadingOlder: false, hasMore: false, pendingSubmissions: [] };
+let session = { running: false, blank: false, openState: 'open', loadingOlder: false, hasMore: false, pendingSubmissions: [], subagent: null };
+let queue = [];
+const updateStudio = () => { store = { ...store }; listeners.forEach(listener => listener()); };
 const runtime = new DraftEditorRuntime(); registerPlainText(runtime.editor); runtime.setDraft('合成草稿');
 const keyboard = { editor: runtime.editor, arbitrate: () => 'pass', space: () => false, dismissPopup() {}, bindFilePicker: () => () => {}, submit() {}, steerQueue() {} };
 const hook = value => select => select(value);
+const composerTranslate = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), conversationZh[key] ?? key);
 function NativeComposer(owner) {
   return <InputBar {...owner} useSession={select => select(session)} useInput={hook({ phase: 'plain', draft: '合成草稿', attachmentIds: [], queue: [] })}
     useAccess={() => true} useNotices={hook(null)} useBusyEnter={hook('queue')} useStopShortcut={hook([])} useMenuLauncher={hook(null)} useFileUploads={hook({})} useLexicon={hook([])} useProjection={() => undefined}
-    inputActions={{}} keyboard={keyboard} registerFileIntake={() => () => {}} sessionId={sessionId} t={(key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), conversationZh[key] ?? key)}
+    inputActions={{}} keyboard={keyboard} registerFileIntake={() => () => {}} sessionId={sessionId} t={composerTranslate}
     renderSlot={name => name === 'conversation.composer.dock' ? <span data-synthetic-stats="">合成统计</span> : null} />;
 }
 const inspection = { eventNodes: [], eventLocations: new Map(), requests: [], callSchemas: new Map(), partial: null, runningCalls: [] };
@@ -48,7 +51,19 @@ const trajectoryProps = { useSession: select => select(session), useTrajectory: 
   loadOlder: async () => false, loadImage: async () => '', setActualDuration() {}, renderSlot: () => null, t: translate };
 const modelSnapshot = { configs: [] }, characterSnapshot = { collection: { items: [], groups: [] } };
 let studioSnapshot = { status: 'ready', active: { sessionId, characterId: '', presetId: 'synthetic-preset' }, reference: {}, items: [], error: '' };
-window.mobileStudioFixture = { setPhase(blank, editing = false) { session = { ...session, blank }; studioSnapshot = { ...studioSnapshot, editingSessionId: editing ? sessionId : null }; store = { ...store }; listeners.forEach(listener => listener()); } };
+window.mobileStudioFixture = {
+  setPhase(blank, editing = false) {
+    session = { ...session, blank };
+    studioSnapshot = { ...studioSnapshot, editingSessionId: editing ? sessionId : null };
+    updateStudio();
+  },
+  setQueueCount(count) {
+    session = { ...session, running: count > 0 };
+    queue = Array.from({ length: count }, (_, index) => ({ id: `queued-${index}`, source: { kind: 'user' },
+      content: [{ type: 'text', text: `合成待发送消息 ${index + 1}` }] }));
+    updateStudio();
+  },
+};
 const model = { subscribe: subscribeStore, getSnapshot: () => studioSnapshot, restoreRecent: async () => studioSnapshot.active, release() {},
   readDefaultModel: async () => null, refresh: async () => {}, create: async () => {} };
 const drawerSnapshot = { shown: false };
@@ -68,9 +83,20 @@ const view = { presets: { subscribe: () => () => {}, getSnapshot: () => presetSn
       : name.endsWith('.utilities') ? <Button size="sm" aria-label="下载 Session 日志">日志</Button> : null}
     openView={openView} actions={{ completeViewRequest }} renderSlotChain={(_name, _owner, options) => options.fallback}
     renderFactorySlot={(_name, owner) => renderNativeContent(owner.presentation)}
-    renderSlot={(name, owner, options) => name === 'eleckoi.creator-studio.view' ? <div data-slot={name} data-view={options.only}>
-      {options.only === 'trajectory' ? <TrajectoryView {...trajectoryProps} viewRequest={owner.viewRequest} completeViewRequest={owner.completeViewRequest} />
-        : <p>合成对话正文</p>}</div> : name === 'eleckoi.creator-studio.composer.bar' ? <NativeComposer {...owner} /> : null} />,
+    renderSlot={(name, owner, options) => {
+      if (name === 'eleckoi.creator-studio.view') return <div data-slot={name} data-view={options.only}>
+        {options.only === 'trajectory' ? <TrajectoryView {...trajectoryProps} viewRequest={owner.viewRequest} completeViewRequest={owner.completeViewRequest} />
+          : <p>合成对话正文</p>}</div>;
+      if (name === 'eleckoi.creator-studio.composer.bar') return <NativeComposer {...owner} />;
+      if (name === 'eleckoi.creator-studio.input.dock') return <div data-slot={name} style={{ display: 'contents' }}>
+        <QueueDock useSession={hook(session)} useProjection={() => ({ 'next-turn': queue })} updateQueue={async (id, action) => {
+          queue = action.kind === 'edit' ? queue.map(item => item.id === id ? { ...item, content: action.content } : item)
+            : queue.filter(item => item.id !== id);
+          updateStudio();
+        }} notify={() => {}} loadImage={async () => ''} t={composerTranslate} renderFactorySlot={(_slot, owner) => owner.text} />
+      </div>;
+      return null;
+    }} />,
 };
 function Fixture() {
   return <>

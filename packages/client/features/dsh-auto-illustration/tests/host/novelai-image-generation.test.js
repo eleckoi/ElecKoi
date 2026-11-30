@@ -111,7 +111,7 @@ describe('NAI preset illustration', () => {
         const text = withFrames ? '合成角色回复\n\n[[IMAGE:1]]' : '合成角色回复';
         const block = { type: 'tool-call', id: ToolCallId(`synthetic-reply-${requests.length}`), name: ROLEPLAY_REPLY_TOOL,
           arguments: requests.length === 1 && order === 'invalid-json' ? '{invalid JSON' : JSON.stringify({
-            未命名角色: text, ...(hasIllustration ? { frames: withFrames ? frames : [] } : {}),
+            speaker_1: '未命名角色', content_1: text, ...(hasIllustration ? { frames: withFrames ? frames : [] } : {}),
           }) };
         yield { type: 'block-start', index: 0, blockType: 'tool-call' };
         yield { type: 'tool-call-delta', index: 0, id: block.id, name: block.name, argumentsDelta: block.arguments };
@@ -153,7 +153,7 @@ describe('NAI preset illustration', () => {
         expect(events.findLast(event => event.type === 'turn/end').data.reason).toEqual({ kind: 'completed' });
         const accepted = events.findLast(event => event.type === 'tool/result' && !event.data.message.isError);
         const body = events.find(event => event.type === 'assistant/message' && event.data.step === accepted.data.step).data.message.content[0];
-        expect(JSON.parse(body.arguments).未命名角色).toBe('合成角色回复');
+        expect(JSON.parse(body.arguments)).toMatchObject({ speaker_1: '未命名角色', content_1: '合成角色回复' });
         expect(bodyStreamed).toBe(true);
         const batches = events.filter(event => event.type === 'eleckoi/illustration');
         expect(batches).toHaveLength(0);

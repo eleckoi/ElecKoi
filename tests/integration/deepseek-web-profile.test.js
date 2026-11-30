@@ -126,10 +126,22 @@ it.each(['desktop', 'android'])('%s sends preset custom positions while regenera
   await send(second)
   verifyRequest(second)
   const nativeProcess = (events, turn) => events.filter(event =>
-    event.data.turn === turn && ['assistant/message', 'tool/result'].includes(event.type)).map(event => event.data.message)
+    event.data.turn === turn && (event.type === 'assistant/message' || event.type === 'tool/result' && event.surfaceOp === 'append'))
+    .map(event => event.data.message)
+  const expectFoldedReceipt = (projected, original) => {
+    const { content, ...identity } = original
+    expect(projected).toMatchObject(identity)
+    const hint = /^Previous tool result \(ok\)\. read (\{.*\})$/.exec(projected.content[0].text)
+    expect(hint).not.toBeNull()
+    expect(readFileSync(JSON.parse(hint[1]).file_path, 'utf8')).toBe(content.map(block => block.text).join(''))
+  }
   const expectProcess = history => {
     const requestMessages = new Map(requests.at(-1).map(message => [message.id, message]))
-    expect(history.map(message => requestMessages.get(message.id))).toEqual(history)
+    for (const message of history) {
+      const projected = requestMessages.get(message.id)
+      if (message.role === 'tool') expectFoldedReceipt(projected, message)
+      else expect(projected).toEqual(message)
+    }
     expect(history.flatMap(message => message.content).some(block => block.type === 'tool-call')).toBe(true)
     expect(history.flatMap(message => message.content).some(block => block.type === 'reasoning')).toBe(true)
     expect(history.some(message => message.role === 'tool')).toBe(true)
@@ -162,12 +174,12 @@ it.each(['desktop', 'android'])('%s sends preset custom positions while regenera
     .flatMap(event => event.data.message.content.filter(block => block.type === 'tool-call' && block.name === ROLEPLAY_REPLY_TOOL)
       .map(block => JSON.parse(block.arguments)))
   expect(assistantText(regenerated)).toEqual(['合成角色：合成回复 1', '合成角色：合成回复 3'])
-  expect(rawReplies(regenerated)).toEqual([{ 合成角色: '合成回复 1' }, { 合成角色: '合成回复 3' }])
+  expect(rawReplies(regenerated)).toEqual([{ speaker_1: '合成角色', content_1: '合成回复 1' }, { speaker_1: '合成角色', content_1: '合成回复 3' }])
   const regeneratedReply = roleplayReplyMessages(regenerated).at(-1)
   const regeneratedEdit = '重新生成后修改的正文'
   await invoke('editMessage', { eventSeq: regeneratedReply.addressSeq, role: 'assistant', content: regeneratedEdit })
   const editedRegeneration = await inspect()
-  expect(rawReplies(editedRegeneration)).toEqual([{ 合成角色: '合成回复 1' }, { 合成角色: regeneratedEdit }])
+  expect(rawReplies(editedRegeneration)).toEqual([{ speaker_1: '合成角色', content_1: '合成回复 1' }, { speaker_1: '合成角色', content_1: regeneratedEdit }])
   expect(JSON.stringify(editedRegeneration)).not.toContain('合成回复 3')
   await send('重新生成并编辑后的下一轮输入')
   expectProcess(nativeProcess(editedRegeneration, regeneratedReply.event.data.turn))
@@ -195,7 +207,7 @@ it.each(['desktop', 'android'])('%s sends preset custom positions while regenera
   expect(assistantText(edited)).toEqual(['合成角色：合成回复 1', '合成角色：编辑后的扮演正文'])
   const results = events => events.filter(event => event.type === 'tool/result').map(event => event.data.message)
   expect(results(edited)).toEqual(results(beforeEdit))
-  expect(rawReplies(edited).at(-1)).toEqual({ 合成角色: '编辑后的扮演正文' })
+  expect(rawReplies(edited).at(-1)).toEqual({ speaker_1: '合成角色', content_1: '编辑后的扮演正文' })
   expect(edited.findLast(event => event.type === 'tool/result' && event.data.meta?.source === 'eleckoi-roleplay-reply').data.meta.preview)
     .toBe('编辑后的扮演正文')
   expect(JSON.stringify(edited)).not.toContain(lastReply.blocks[0].text)
@@ -206,14 +218,15 @@ it.each(['desktop', 'android'])('%s sends preset custom positions while regenera
   await invoke('deleteMessagesFrom', { eventSeq: lastReply.addressSeq, role: 'assistant' })
   const deleted = await inspect()
   expect(assistantText(deleted)).toEqual(['合成角色：合成回复 1'])
-  expect(deleted.filter(event => event.type === 'tool/result' && event.data.meta?.source === 'eleckoi-roleplay-reply')).toHaveLength(1)
+  expect(deleted.filter(event => event.type === 'tool/result' && event.surfaceOp === 'append'
+    && event.data.meta?.source === 'eleckoi-roleplay-reply')).toHaveLength(1)
   await send(plainInput)
   expectProcess(earlierProcess)
   expectRemoved(nativeProcess(beforeEdit, lastReply.event.data.turn))
   expect(JSON.stringify(requests.at(-1))).not.toContain('编辑后的扮演正文')
   const afterPlainReply = await inspect()
   expect(assistantText(afterPlainReply)).toEqual(['合成角色：合成回复 1', plainReply])
-  expect(rawReplies(afterPlainReply)).toEqual([{ 合成角色: '合成回复 1' }])
+  expect(rawReplies(afterPlainReply)).toEqual([{ speaker_1: '合成角色', content_1: '合成回复 1' }])
   const original = afterPlainReply.findLast(event => event.type === 'assistant/message')
   expect(original.data.message.content).toContainEqual({ type: 'text', text: plainReply })
   const directReply = roleplayReplyMessages(afterPlainReply).at(-1)
@@ -245,8 +258,9 @@ it.each(['desktop', 'android'])('%s sends preset custom positions while regenera
   const compactedHistory = compactionRequests.at(-1)
   const compactedCall = compactedHistory.flatMap(message => message.content).find(block =>
     block.type === 'tool-call' && block.name === ROLEPLAY_REPLY_TOOL)
-  expect(JSON.parse(compactedCall.arguments)).toEqual({ 合成角色: compactionEdit })
-  expect(compactedHistory.find(message => message.role === 'tool' && message.toolCallId === compactedCall.id)).toEqual(earlierProcess.find(message => message.role === 'tool'))
+  expect(JSON.parse(compactedCall.arguments)).toEqual({ speaker_1: '合成角色', content_1: compactionEdit })
+  expectFoldedReceipt(compactedHistory.find(message => message.role === 'tool' && message.toolCallId === compactedCall.id),
+    earlierProcess.find(message => message.role === 'tool'))
   expect(JSON.stringify(compactedHistory)).not.toContain('合成回复 1')
   expect(compactedHistory.some(message => message.source?.kind === 'plugin:eleckoi-roleplay-prompt')).toBe(false)
   const checkpoint = compactingAgent.session.deriveMessages().find(message => message.source.kind === 'compact-checkpoint')
@@ -559,11 +573,15 @@ it.each(['desktop', 'android'])('%s replaces the edited default Creator once and
   await resolved.agent.whenIdle()
   expect(resolved.agent.session.snapshotEvents().findLast(event => event.type === 'turn/end').data.reason).toEqual({ kind: 'completed' })
   expect(requests).toHaveLength(1)
+  expect(requests[0].tools.map(tool => tool.name)).not.toContain('run_code')
+  expect(requests[0].tools.map(tool => tool.name)).not.toContain('eleckoi_roleplay_reply')
   expect(requests[0].tools.map(tool => tool.name)).toEqual(expect.arrayContaining([
     'eleckoi_list_toolsets', 'eleckoi_describe_toolset', 'eleckoi_call_capability',
     'read', 'edit', 'working_directory', 'todo_write', 'skill', 'subagent', 'plugin_manager',
   ]))
   expect(JSON.stringify(requests[0].messages)).toContain(DEFAULT_CREATOR_INSTRUCTIONS)
+  const system = JSON.stringify(requests[0].messages.filter(message => message.role === 'system'))
+  expect(system).not.toMatch(/roleplay_output_protocol|eleckoi_roleplay_reply|当前预设已关闭角色扮演正文/)
   const edited = ctx.eleckoiProductData.saveAgentPreset({ ...upgraded,
     entries: upgraded.entries.map(entry => ({ ...entry, content: 'Synthetic edit after upgrade' })),
   }, upgraded.regexRules)
@@ -938,7 +956,7 @@ it('desktop compacts image and text history after switching away from an unavail
   const summaryMessages = requests.at(-1).messages
   const summarizedCalls = roleplayCalls(summaryMessages)
   expect(summarizedCalls).toHaveLength(1)
-  expect(Object.values(JSON.parse(summarizedCalls[0].arguments))).toEqual(['Synthetic reply.'])
+  expect(JSON.parse(summarizedCalls[0].arguments)).toEqual({ speaker_1: 'Synthetic character', content_1: 'Synthetic reply.' })
   expect(summaryMessages.filter(message => message.role === 'tool').map(message => message.toolCallId)).toEqual([summarizedCalls[0].id])
   await send(control, 'Continue from the retained reply.')
   const continued = requests.at(-1).messages

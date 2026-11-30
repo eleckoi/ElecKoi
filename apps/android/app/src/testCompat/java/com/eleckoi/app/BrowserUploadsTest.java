@@ -4,6 +4,7 @@ import org.junit.Test;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import static org.junit.Assert.*;
 
 public class BrowserUploadsTest {
@@ -48,6 +49,25 @@ public class BrowserUploadsTest {
                 assertFalse(Files.exists(abandoned));
                 assertArrayEquals(new byte[]{8},Files.readAllBytes(active.toPath()));
             }
+        } finally { Files.delete(cache); }
+    }
+
+    @Test public void cancelledCopyDiscardsPartialFilesAndLeavesTheSessionUsable() throws Exception {
+        Path cache = Files.createTempDirectory("upload-test-");
+        try (BrowserUploads uploads = new BrowserUploads(cache)) {
+            AtomicBoolean cancelled = new AtomicBoolean();
+            InputStream provider = new ByteArrayInputStream(new byte[] {1, 2, 3}) {
+                @Override public int read(byte[] buffer, int offset, int length) {
+                    cancelled.set(true);
+                    return super.read(buffer, offset, length);
+                }
+            };
+            assertThrows(IOException.class, () -> uploads.stage(
+                Collections.singletonList(new BrowserUploads.Input("cancelled.bin", () -> provider)), cancelled::get));
+            try (var paths = Files.walk(cache)) { assertEquals(3, paths.count()); }
+            File next = uploads.stage(Collections.singletonList(new BrowserUploads.Input("next.bin",
+                () -> new ByteArrayInputStream(new byte[] {7})))).get(0);
+            assertArrayEquals(new byte[] {7}, Files.readAllBytes(next.toPath()));
         } finally { Files.delete(cache); }
     }
 }

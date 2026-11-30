@@ -68,7 +68,7 @@ final class PlatformBrowser extends BrowserSurface {
             }
             @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams options) {
                 listener.chooseFiles(options.getAcceptTypes(),options.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE,
-                    options.getMode()==FileChooserParams.MODE_SAVE,options.getFilenameHint(),callback::onReceiveValue); return true;
+                    options.getMode()==FileChooserParams.MODE_SAVE,false,options.getFilenameHint(),callback::onReceiveValue); return true;
             }
         });
         web.setDownloadListener((url,agent,disposition,mime,length)->listener.download(url,disposition,mime,null));
@@ -107,7 +107,7 @@ final class PlatformBrowser extends BrowserSurface {
         },url,cookie,current,()->{ CookieManager.getInstance().flush(); currentUrl=url; web.loadUrl(url); },failed);
     }
     @Override void command(String type,JSONObject payload,Consumer<String> completion) {
-        if(needsRecreation() || !listener.sameHost(getUrl())) return;
+        if(needsRecreation() || !listener.sameHost(getUrl())) { if(completion!=null) completion.accept(null); return; }
         String command=payload("type",type).toString();
         try { command=new JSONObject(command).put("payload",payload).toString(); } catch(Exception error) { throw new IllegalArgumentException(error); }
         web.evaluateJavascript("window.ElecKoiPlatform?.browserCommand("+command+")",completion==null?null:completion::accept);

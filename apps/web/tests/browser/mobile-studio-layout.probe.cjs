@@ -15,7 +15,7 @@ app.whenReady().then(async () => {
   const wait = async source => { for (let count = 0; count < 120; count++) { if (await evaluate(source)) return; await new Promise(resolve => setTimeout(resolve, 25)); } throw new Error(`Timed out: ${source}`); };
   try {
     await win.loadURL(pathToFileURL(htmlPath).href);
-    const reports = [], heroReports = [];
+    const reports = [], heroReports = [], queues = [];
     await wait(`Boolean(document.querySelector('.creator-studio-view-tabs'))`);
     for (const width of [320, 390, 768]) for (const height of [844, 400]) for (const theme of ['light', 'dark']) {
       win.setContentSize(width, height);
@@ -41,6 +41,24 @@ app.whenReady().then(async () => {
           writeFileSync(join(process.env.ELECKOI_MOBILE_STUDIO_SCREENSHOTS, `${width}-${theme}.png`), (await win.webContents.capturePage()).toPNG());
         }
       }
+      await evaluate(`document.querySelector('.creator-studio-view-tabs button').click()`);
+      await wait(`document.querySelector('[data-view]').dataset.view==='chat'`);
+      await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+      const baseline = await evaluate(`(() => { const {x,width}=document.querySelector('[data-composer-card]').getBoundingClientRect();return {x,width} })()`);
+      for (const count of [1, 3]) {
+        await evaluate(`window.mobileStudioFixture.setQueueCount(${count})`);
+        await wait(`Boolean(document.querySelector('[data-queue-dock]'))`);
+        if (count > 1) await evaluate(`document.querySelector('[data-queue-dock] [aria-expanded="false"]')?.click()`);
+        await wait(`document.querySelectorAll('[data-queue-dock] li').length===${count}`);
+        const layout = await evaluate(`(() => {
+          const rect=node=>{const {x,y,width,right,bottom}=node.getBoundingClientRect();return {x,y,width,right,bottom}};
+          const queue=document.querySelector('[data-queue-dock]'), card=document.querySelector('[data-composer-card]');
+          return {panel:rect(queue.firstElementChild),card:rect(card),draft:card.querySelector('[data-composer-input]').textContent,
+            actions:queue.querySelector('li').querySelectorAll('button[aria-label]').length};
+        })()`);
+        queues.push({ width, height, theme, count, baseline, ...layout });
+      }
+      await evaluate(`window.mobileStudioFixture.setQueueCount(0)`);
       await evaluate(`window.studioInput=document.querySelector('[data-composer-input]');window.mobileStudioFixture.setPhase(true)`);
       await wait(`Boolean(document.querySelector('.creator-studio-hero-headline'))`);
       await evaluate(`Promise.all([document.fonts.ready,new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))])`);
@@ -59,7 +77,8 @@ app.whenReady().then(async () => {
     await evaluate(`document.querySelector('[aria-label="更多插件"]').click()`);
     await wait(`Boolean(document.querySelector('[role=menuitem]'))`);
     if (!(await evaluate(`document.querySelector('[role=menuitem]').parentElement.textContent.includes('创建你的插件')`))) throw new Error('Plugin entry actions missing');
-    if (process.env.ELECKOI_MOBILE_STUDIO_SCREENSHOTS) writeFileSync(join(process.env.ELECKOI_MOBILE_STUDIO_SCREENSHOTS, 'report.json'), JSON.stringify({ active: reports, hero: heroReports }, null, 2));
-    writeFileSync(reportPath, JSON.stringify({ active: reports, hero: heroReports }, null, 2)); win.destroy(); app.exit(0);
+    const report = JSON.stringify({ active: reports, hero: heroReports, queues }, null, 2);
+    if (process.env.ELECKOI_MOBILE_STUDIO_SCREENSHOTS) writeFileSync(join(process.env.ELECKOI_MOBILE_STUDIO_SCREENSHOTS, 'report.json'), report);
+    writeFileSync(reportPath, report); win.destroy(); app.exit(0);
   } catch (cause) { console.error(cause); win.destroy(); app.exit(1); }
 });

@@ -13,12 +13,12 @@ import { buildForkSeed } from '@deepseek-ai/dsh-session/fork'
 import { createAssistantMessage, createToolResultMessage, createUserMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { DELEGATED_ROLEPLAY_REPLY_EVENT, isDelegatedRoleplayReply, roleplayReplyMessages, ROLEPLAY_OUTPUT_EVENT, ROLEPLAY_REPLY_SOURCE } from '@eleckoi/dsh-product-api'
-import { deleteDshSessionMessagesFrom, editDshSessionMessage, readDshSessionLog } from '@eleckoi/dsh-runtime'
+import { deleteDshSessionMessagesFrom, editDshSessionMessage, readDshSessionLog, rewindDshSession } from '@eleckoi/dsh-runtime'
 
 const cleanups: Array<() => void | Promise<void>> = []
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup() })
 
-async function fixture(mode: 'plain' | 'multipart' | 'mixed' | 'delegated' | 'offloaded' = 'plain', seeded = false, compacted = false) {
+async function fixture(mode: 'plain' | 'multipart' | 'mixed' | 'delegated' | 'offloaded' | 'long-numbered' = 'plain', seeded = false, compacted = false) {
   const root = mkdtempSync(join(tmpdir(), 'eleckoi-message-edit-'))
   cleanups.push(() => rmSync(root, { recursive: true, force: true }))
   const ctx = new Context()
@@ -59,15 +59,22 @@ async function fixture(mode: 'plain' | 'multipart' | 'mixed' | 'delegated' | 'of
     const anchor = session.append(DELEGATED_ROLEPLAY_REPLY_EVENT, { ...selection, status: 'waiting' }, { ignorable: true })
     session.append(DELEGATED_ROLEPLAY_REPLY_EVENT, { ...selection, status: 'complete', anchorSeq: anchor.seq, text: '来了。' }, { ignorable: true })
   }
-  const replyFormats = mode === 'mixed' ? ['legacy', 'fields'] : mode === 'multipart' ? ['legacy'] : []
+  const replyFormats = mode === 'long-numbered' ? Array.from({ length: 120 }, (_, index) => index % 2 ? 'numbered' : 'fields')
+    : mode === 'mixed' ? ['legacy', 'fields'] : mode === 'multipart' ? ['legacy'] : []
   for (const [index, format] of replyFormats.entries()) {
     const turn = 3 + index, step = 1, name = 'eleckoi_roleplay_reply', callId = ToolCallId('speakers-' + turn)
     const speakers = [{ speakerName: '合成发言甲', speakerId: 'speaker-a' }, { speakerName: '合成发言乙', speakerId: 'speaker-b' }]
-    const marker = format === 'fields' ? { toolFields: Object.fromEntries(speakers.map(speaker => [speaker.speakerName, speaker])) }
-      : { nativeText: true as const }
-    const argumentsJson = JSON.stringify(format === 'fields' ? { 合成发言甲: '门开了。', 合成发言乙: '来了。' }
-      : { names: speakers.map(speaker => speaker.speakerName).reverse() })
+    const toolFields = Object.fromEntries(speakers.map(speaker => [speaker.speakerName, speaker]))
+    const marker = format === 'legacy' ? { nativeText: true as const }
+      : { toolFields, ...(format === 'numbered' ? { replyFormat: 'numbered' as const } : {}) }
+    const argumentsJson = JSON.stringify(format === 'numbered'
+      ? { speaker_1: '合成发言甲', content_1: '门开了。', speaker_2: '合成发言乙', content_2: '来了。' }
+      : format === 'fields' ? { 合成发言甲: '门开了。', 合成发言乙: '来了。' }
+        : { names: speakers.map(speaker => speaker.speakerName).reverse() })
     session.append('turn/start', { turn })
+    if (mode === 'long-numbered') session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: `混合历史第 ${turn} 轮` }], source: { kind: 'user' }
+    }), { surfaceOp: 'append' })
     session.append(ROLEPLAY_OUTPUT_EVENT, { turn, ...marker }, { ignorable: true })
     session.append('step/start', { turn, step })
     let reply = session.append('assistant/message', { turn, step, stream: [], message: createAssistantMessage({
@@ -75,7 +82,9 @@ async function fixture(mode: 'plain' | 'multipart' | 'mixed' | 'delegated' | 'of
     }) }, { surfaceOp: 'append' })
     session.append('tool/call', { turn, step, callId, name, arguments: argumentsJson })
     session.append('tool/result', { turn, step, message: createToolResultMessage({ callId, isError: false, content: [{ type: 'text', text: '已选定发言者' }] }),
-      meta: { source: ROLEPLAY_REPLY_SOURCE, speakers } }, { surfaceOp: 'append' })
+      meta: { source: ROLEPLAY_REPLY_SOURCE,
+        speakers: format === 'numbered' ? speakers.map((speaker, index) => ({ ...speaker, field: `content_${index + 1}` })) : speakers,
+      } }, { surfaceOp: 'append' })
     session.append('step/end', { turn, step })
     if (format === 'legacy') {
       session.append('step/start', { turn, step: 2 })
@@ -254,6 +263,39 @@ describe('DSH message edit', { timeout: 30_000 }, () => {
     expect(deleted.filter(event => !('turn' in event.data) || event.data.turn !== turn)).toEqual(
       before.filter(event => !('turn' in event.data) || event.data.turn !== turn))
     expect(deleted.some(event => event.type === 'assistant/message' && event.data.turn === turn)).toBe(false)
+  })
+
+  it('edits original fields and rewinds a long stored history with both reply formats', async () => {
+    const { root, sessionId, readSession } = await fixture('long-numbered')
+    const before = await readSession()
+    const replies = roleplayReplyMessages(before.events)
+    expect(replies).toHaveLength(120)
+    const [oldReply, newReply] = [replies[0]!, replies.at(-1)!]
+    const editedText = '编辑后的 "状态栏"\n路径 C:\\合成目录'
+    for (const reply of [oldReply, newReply]) editDshSessionMessage(root, sessionId, reply.addressSeq, 'assistant',
+      reply.blocks.map((block, index) => ({ id: block.id, text: index === 0 ? editedText : block.text })))
+    const edited = await readSession()
+    const editedReplies = roleplayReplyMessages(edited.events)
+    const editedTurns = new Set([oldReply.event.data.turn, newReply.event.data.turn])
+    const otherEvents = (events: typeof before.events) => events.filter(event => !('turn' in event.data) || !editedTurns.has(Number(event.data.turn)))
+    expect(otherEvents(edited.events)).toEqual(otherEvents(before.events))
+    expect(editedReplies.slice(1, -1)).toEqual(replies.slice(1, -1))
+    const argsAt = (turn: number) => {
+      const call = edited.events.find(event => event.type === 'tool/call' && event.data.turn === turn)
+      if (call?.type !== 'tool/call') throw new Error('Missing edited tool call')
+      return JSON.parse(call.data.arguments)
+    }
+    expect(argsAt(oldReply.event.data.turn)).toEqual({ 合成发言甲: editedText, 合成发言乙: '来了。' })
+    expect(argsAt(newReply.event.data.turn)).toEqual({ speaker_1: '合成发言甲', content_1: editedText, speaker_2: '合成发言乙', content_2: '来了。' })
+    expect(editedReplies[0]?.blocks[0]).toMatchObject({ speakerId: 'speaker-a', text: editedText })
+    expect(editedReplies.at(-1)?.blocks[0]).toMatchObject({ speakerId: 'speaker-a', text: editedText })
+
+    rewindDshSession(root, sessionId, newReply.event.data.turn)
+    const rewound = await readSession()
+    const savedBoundary = edited.events.findIndex(event => event.type === 'turn/start' && event.data.turn === newReply.event.data.turn)
+    expect(rewound.events).toEqual(edited.events.slice(0, savedBoundary))
+    const reopened = Session.create(sessionId, rewound.events, rewound.header, rewound.inheritedEventCount)
+    expect(roleplayReplyMessages(reopened.snapshotEvents())).toEqual(editedReplies.slice(0, -1))
   })
 
   it.each([false, true])('reopens the original pair after editing under nested checkpoints (seeded=%s)', async seeded => {

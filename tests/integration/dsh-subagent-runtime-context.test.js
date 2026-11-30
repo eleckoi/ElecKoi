@@ -181,7 +181,7 @@ describe('DSH subagent runtime context inheritance', () => {
         expect(roleplayReplyMessages(events).flatMap(result => result.blocks.map(block => block.text)))
           .not.toContain('Synthetic child closing result')
         const [selection, publication] = events.filter(event => event.type === DELEGATED_ROLEPLAY_REPLY_EVENT)
-        expect(selection.data).toMatchObject({ childSessionId: childId, childStep: 2, status: 'waiting',
+        expect(selection.data).toMatchObject({ childSessionId: childId, childStep: 2, status: 'waiting', replyFormat: 'numbered',
           toolFields: { 合成角色乙: { speakerId: 'speaker-b' }, 合成角色甲: { speakerId: 'speaker-a' } } })
         expect(publication.data).toMatchObject({ id: selection.data.id, anchorSeq: selection.seq,
           status: 'complete', blocks: [{ speakerId: 'speaker-b', text: 'Synthetic child closing result' },
@@ -197,6 +197,17 @@ describe('DSH subagent runtime context inheritance', () => {
         expect(final.messages.find(message => message.source.kind === 'plugin:eleckoi-delegated-roleplay-reply')?.content)
           .toContainEqual({ type: 'text', text: '以下子代理角色正文已在对话中显示。\n<合成角色乙>Synthetic child closing result</合成角色乙>\n\n<合成角色甲>Synthetic second speaker</合成角色甲>' })
       }
+      const notice = events.findLast(event => event.type === 'user/message' && event.data.source.kind === 'subagent-settled')
+      root.agent.inject(createUserMessage({ source: notice.data.source, content: notice.data.content }))
+      root.agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'Synthetic player follow-up' }] }))
+      await root.agent.whenIdle()
+      const followed = root.agent.session.snapshotEvents()
+      const followup = followed.findLast(event => event.type === 'turn/start')
+      const inputs = followed.filter(event => event.type === 'user/message' && event.seq > followup.seq)
+      expect(inputs.map(event => event.data.source.kind)).toEqual(expect.arrayContaining(['subagent-settled', 'user']))
+      expect(roleplayReplyMessages(followed).at(-1)).toMatchObject({
+        content: 'Synthetic parent closing summary', event: { data: { turn: followup.data.turn, directReply: true } },
+      })
       expect(ctx.agents.list().filter(agent => agent.session.header.origin === 'subagent')).toHaveLength(0)
       await root.dispose()
     } finally { release.resolve(); await ctx.fiber.dispose() }

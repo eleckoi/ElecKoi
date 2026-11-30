@@ -30,7 +30,7 @@ export function roleplayReplyResult(event) {
 export function installRoleplayReply(agent, isEnabled = () => true, readConversation = () => ({}), readIllustration = () => undefined, readMainSession) {
   const { ctx, session } = agent
   let unregister, advertisedCast = [], advertisedCardName, advertisedFrames, fields
-  let output
+  let output, turnInputs
   const refreshTool = () => {
     const { cast = [], persona, characterName } = readConversation()
     const illustration = readIllustration()
@@ -39,7 +39,7 @@ export function installRoleplayReply(agent, isEnabled = () => true, readConversa
     if (unregister && allowFrames === advertisedFrames && cardName === advertisedCardName && cast.length === advertisedCast.length
       && cast.every(({ id, name }, index) => id === advertisedCast[index].id && name === advertisedCast[index].name)) return
     unregister?.()
-    fields = replyFields(cast, cardName)
+    fields = replyRoster(cast, cardName)
     unregister = ctx.tools.register(defineRoleplayReply(agent, fields, allowFrames, () => output), { when: isEnabled })
     advertisedCast = cast
     advertisedCardName = cardName
@@ -53,7 +53,7 @@ export function installRoleplayReply(agent, isEnabled = () => true, readConversa
     const data = { id, mainSessionId: parent.id, childSessionId: agent.id,
       childTurn: output.turn, childStep: output.step, toolCallId: callId,
       ...(anchorMessageId ? { anchorMessageId } : {}) }
-    const anchor = parent.append(DELEGATED_ROLEPLAY_REPLY_EVENT, { ...data, toolFields: fields, status: 'waiting' }, { ignorable: true })
+    const anchor = parent.append(DELEGATED_ROLEPLAY_REPLY_EVENT, { ...data, toolFields: fields, replyFormat: 'numbered', status: 'waiting' }, { ignorable: true })
     output.delegated.set(callId, { ...data, parent, anchorSeq: anchor.seq, startedAt: anchor.time })
   }
   const settleDelegated = (callId, blocks = []) => {
@@ -75,11 +75,28 @@ export function installRoleplayReply(agent, isEnabled = () => true, readConversa
   ctx.on('agent/prepare-step', ({ agent: owner }) => {
     if (owner === agent) refreshTool()
   })
+  if (!readMainSession) ctx.on('agent/pre-step', async ({ agent: owner, turn }, next) => {
+    if (owner !== agent) return next()
+    const decision = await next()
+    if (decision.kind === 'enter') {
+      // The admitted batch includes an existing player input on regeneration.
+      // Durable user events alone omit that input, and older history may contain notices.
+      if (turnInputs?.turn !== turn) turnInputs = { turn, player: false, settlement: false }
+      for (const { source } of decision.messages) {
+        if (source.kind === 'user') turnInputs.player = true
+        if (source.kind === 'subagent-settled') turnInputs.settlement = true
+      }
+    }
+    return decision
+  })
   ctx.on('agent/request', ({ agent: owner, turn, step }, next) => {
     if (owner === agent) {
       if (output?.turn !== turn) {
         output = { turn, enabled: isEnabled(), delegated: new Map() }
-        session.append(ROLEPLAY_OUTPUT_EVENT, { turn, toolFields: fields }, { ignorable: true })
+      }
+      if (output.roster !== fields) {
+        output.roster = fields
+        session.append(ROLEPLAY_OUTPUT_EVENT, { turn, toolFields: fields, replyFormat: 'numbered' }, { ignorable: true })
       }
       output.step = step
     }
@@ -136,11 +153,13 @@ export function installRoleplayReply(agent, isEnabled = () => true, readConversa
   ctx.on('agent/turn-stopping', ({ agent: owner, turn }) => {
     if (owner !== agent || output?.turn !== turn || !output.enabled) return
     if (output.replySeq !== undefined) {
-      session.append(ROLEPLAY_OUTPUT_EVENT, { turn, replySeq: output.replySeq, toolBacked: true, toolFields: fields }, { ignorable: true })
+      session.append(ROLEPLAY_OUTPUT_EVENT, { turn, replySeq: output.replySeq, toolBacked: true,
+        toolFields: output.roster, replyFormat: 'numbered' }, { ignorable: true })
       return
     }
     const assistant = output.latestAssistant
-    if (readMainSession || output.calledReplyOrSubagent || !assistant || assistant.data.interrupted
+    const settlementOnly = turnInputs?.turn === turn && turnInputs.settlement && !turnInputs.player
+    if (readMainSession || settlementOnly || output.calledReplyOrSubagent || !assistant || assistant.data.interrupted
       || output.directReplySeq === assistant.seq
       || !assistant.data.message.content.some(block => block.type === 'text' && block.text.trim())) return
     output.directReplySeq = assistant.seq
@@ -148,53 +167,55 @@ export function installRoleplayReply(agent, isEnabled = () => true, readConversa
   })
 }
 
-function replyFields(cast, cardName) {
+function replyRoster(cast, cardName) {
   const speakers = new Map()
   for (const { name, id } of cast) speakers.set(name, speakers.has(name) ? null : id)
   const castNames = [...speakers].filter(([, id]) => id !== null).map(([name]) => name)
   const names = castNames.length ? castNames : [cardName]
-  const occupied = new Set(names)
-  return Object.fromEntries(names.map(name => {
-    let field = name
-    // Array-index keys would be reordered by JSON object enumeration.
-    if (field === 'frames' || String(Number(field) >>> 0) === field && Number(field) < 4294967295) {
-      field = '角色 ' + name
-      while (occupied.has(field)) field = '角色 ' + field
-      occupied.add(field)
-    }
-    return [field, { speakerName: name, ...(castNames.length ? { speakerId: speakers.get(name) } : {}) }]
-  }))
+  return Object.fromEntries(names.map(name => [
+    name, { speakerName: name, ...(castNames.length ? { speakerId: speakers.get(name) } : {}) },
+  ]))
 }
 
-function defineRoleplayReply(agent, fields, allowFrames, readOutput) {
-  const speakerNames = Object.values(fields).map(({ speakerName }) => speakerName)
+function defineRoleplayReply(agent, roster, allowFrames, readOutput) {
+  const speakerNames = Object.keys(roster)
+  const pairs = speakerNames.map((_, index) => ({ speaker: `speaker_${index + 1}`, content: `content_${index + 1}` }))
+  const singleSpeakerExample = JSON.stringify({
+    speaker_1: speakerNames.length === 1 ? speakerNames[0] : 'ELIGIBLE_SPEAKER_NAME',
+    content_1: 'Your complete reply text here.',
+  })
+  const pairInstruction = 'Write the top-level JSON fields in order: speaker_1 first, then content_1. For additional replies, use consecutive numbers in speaking order: speaker_2, then content_2, and so on. Always write speaker_N before content_N. Put the exact eligible name in speaker_N and the full reply in content_N.'
+  const eligible = `Eligible speakers for this turn: ${JSON.stringify(speakerNames)}.`
+  const parameters = {
+    ...Object.fromEntries(pairs.flatMap(({ speaker, content }, index) => [
+      [speaker, { type: 'string', description: `Eligible speaker name for reply ${index + 1}. Write this field before ${content}.` }],
+      [content, { type: 'string', description: `Complete reply text for ${speaker}. Write this field immediately after ${speaker}.` }],
+    ])),
+    ...(allowFrames ? { frames: { type: 'array', description: '自动配图分镜，整轮一次提交。无分镜时可省略或传空数组。', items: {
+      type: 'object', additionalProperties: false, properties: {
+        id: { type: 'integer', required: true, description: '从 1 开始连续编号。' },
+        prompt: { type: 'string', required: true },
+        negative_prompt: { type: 'string', required: true },
+        seed: { type: 'integer', description: '可选的图像种子。' },
+        after_paragraph: { type: 'integer', description: '此分镜在正文中的备用段落位置。' },
+      }
+    } } } : {}),
+  }
   return defineTool({
     name: ROLEPLAY_REPLY_TOOL,
     description: [
       'Submit the complete roleplay reply.',
-      `Eligible speakers for this turn: ${JSON.stringify(speakerNames)}.`,
-      'Fill only the fields for speakers in this reply, in speaking order.',
+      pairInstruction,
+      eligible,
+      `One-speaker example: ${singleSpeakerExample}`,
       'The reply body can be in any format. Follow the setting library and the user’s instructions. Include any required status bars, panels, or other custom sections in the reply fields. Preserve the required formatting, markers, and placement.',
       'Do not prepend a redundant "Character Name:" prefix or speaker labels from the chat history.'
     ].join(' '),
-    parameters: {
-      ...Object.fromEntries(Object.entries(fields).map(([field, { speakerName }]) => [
-        field, { type: 'string', ...(field !== speakerName ? { description: speakerName + '的正文' } : {}) }
-      ])),
-      ...(allowFrames ? { frames: { type: 'array', description: '自动配图分镜，整轮一次提交。无分镜时可省略或传空数组。', items: {
-        type: 'object', additionalProperties: false, properties: {
-          id: { type: 'integer', required: true, description: '从 1 开始连续编号。' },
-          prompt: { type: 'string', required: true },
-          negative_prompt: { type: 'string', required: true },
-          seed: { type: 'integer', description: '可选的图像种子。' },
-          after_paragraph: { type: 'integer', description: '此分镜在正文中的备用段落位置。' }
-        }
-      } } } : {})
-    },
+    parameters,
     output: {
       schema: { type: 'object', additionalProperties: true },
       presentationMeta: (args, { speakers, frames }) => ({ source: ROLEPLAY_REPLY_SOURCE, speakers,
-        preview: roleplayReplyPreview(speakers.map(speaker => args[speaker.field ?? speaker.speakerName].trim()).join('\n\n')),
+        preview: roleplayReplyPreview(speakers.map(speaker => args[speaker.field].trim()).join('\n\n')),
         ...(frames ? { frames } : {}) }),
       render: () => [{ type: 'text', text: '角色正文已显示。' }]
     },
@@ -202,10 +223,21 @@ function defineRoleplayReply(agent, fields, allowFrames, readOutput) {
       if (execution.agent !== agent || execution.parent) throw productFailure(ELECKOI_FAILURE_CODES.statePrecondition,
         '角色回复必须从当前对话直接调用。', { what: '直接调用角色回复工具' })
       const frames = allowFrames ? args.frames : undefined
-      const speakers = Object.keys(args).flatMap(field => Object.hasOwn(fields, field) && args[field].trim()
-        ? [{ kind: 'speech', ...fields[field], ...(fields[field].speakerName !== field ? { field } : {}) }] : [])
-      if (!speakers.length) throw productFailure(ELECKOI_FAILURE_CODES.inputInvalid,
-        '请在至少一个角色字段填写正文。', { field: '角色正文' })
+      const invalidReply = detail => productFailure(ELECKOI_FAILURE_CODES.inputInvalid,
+        ['请在至少一个角色字段填写正文。', detail, `Retry ${ROLEPLAY_REPLY_TOOL}. ${pairInstruction}`,
+          eligible, `One-speaker example: ${singleSpeakerExample}`].join('\n'), { field: '角色正文' })
+      const unknown = Object.keys(args).find(field => !Object.hasOwn(parameters, field))
+      if (unknown !== undefined) throw invalidReply(`Unexpected field ${JSON.stringify(unknown)}.`)
+      const speakers = []
+      for (const [index, { speaker, content }] of pairs.entries()) {
+        if (!Object.hasOwn(args, speaker) && !Object.hasOwn(args, content)) continue
+        if (index !== speakers.length || typeof args[speaker] !== 'string' || !Object.hasOwn(roster, args[speaker])
+          || typeof args[content] !== 'string' || !args[content].trim()) {
+          throw invalidReply(`Invalid reply pair ${speaker} and ${content}.`)
+        }
+        speakers.push({ kind: 'speech', ...roster[args[speaker]], field: content })
+      }
+      if (!speakers.length) throw invalidReply('Missing speaker_1 and content_1.')
       if (frames?.length) {
         if (readOutput()?.framesSubmitted || frames.some((frame, index) => frame.id !== index + 1 || !frame.prompt.trim()
           || (frame.seed !== undefined && (frame.seed < 0 || frame.seed > 4294967295))

@@ -63,8 +63,10 @@ describe('large character-card setting libraries', () => {
     const restored = reopened.readSettingLibrary(characterId);
     expect(restored).toEqual(saved);
     const operations = new Map(creatorCapabilities(reopened).map(operation => [operation.id, operation]));
+    const readWholeLibrary = vi.spyOn(reopened, 'readSettingLibrary');
     const listed = operations.get('settings.list').execute(characterId, {});
     expect(listed.entries.map(entry => entry.id)).toEqual(saved.entries.map(entry => entry.id));
+    expect(listed.entries.every(entry => !Object.hasOwn(entry, 'content'))).toBe(true);
     for (const index of probes) {
       const expected = actual[index];
       const value = operations.get('settings.read').execute(characterId, { id: expected.id });
@@ -74,5 +76,10 @@ describe('large character-card setting libraries', () => {
       expect(value.conditionKeywords).toEqual(expected.conditionKeywords);
       expect(value.content.endsWith(`|尾-${index}`)).toBe(true);
     }
+    const requested = [...saved.entries].reverse();
+    const batchRead = operations.get('settings.read_many');
+    expect(batchRead.execute(characterId, { ids: requested.map(entry => entry.id) }).entries).toEqual(requested);
+    expect(() => batchRead.execute(characterId, { ids: [requested[0].id, 'missing-entry'] })).toThrow('missing-entry');
+    expect(readWholeLibrary).not.toHaveBeenCalled();
   }, 120_000);
 });

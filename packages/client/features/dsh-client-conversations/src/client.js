@@ -181,9 +181,26 @@ window.__ModuleLoader__.load({
     const delegatedReplyEvent = 'eleckoi/delegated-roleplay-reply'
     const delegatedReplyNode = 'eleckoi-delegated-roleplay-reply'
 
-    function streamedRoleplayBlocks(root, fields, callId) {
+    function streamedRoleplayBlocks(root, fields, callId, replyFormat) {
       const args = root?.args
       if (!args) return []
+      if (replyFormat === 'numbered') {
+        const blocks = []
+        for (let index = 1; ; index += 1) {
+          const speakerField = 'speaker_' + index
+          if (!args.complete(speakerField)) break
+          const speaker = args.text(speakerField)
+          if (typeof speaker !== 'string' || !Object.hasOwn(fields, speaker)) break
+          const contentField = 'content_' + index
+          const text = args.text(contentField)
+          if (text === undefined || args.complete(contentField) && !text.trim()) break
+          blocks.push({ ...fields[speaker], id: callId + ':' + (index - 1), kind: 'speech', text })
+        }
+        return blocks
+      }
+      // RETIRE WHEN: supported sessions, history replays and imports no longer carry
+      // pre-numbered role-name tool arguments. Remove this live/replay branch and its
+      // main and delegated legacy fixtures together with the old receipt field fallback.
       return args.keys().flatMap(field => {
         if (!Object.hasOwn(fields, field)) return []
         const text = args.text(field)
@@ -288,7 +305,7 @@ window.__ModuleLoader__.load({
     }
 
     function projectRoleplayOutput({ seq, time, data }, nodes) {
-      const { replySeq, toolBacked, directReply, nativeText, toolFields } = data
+      const { replySeq, toolBacked, directReply, nativeText, toolFields, replyFormat } = data
       const output = { markerSeq: seq, time, replySeq, toolBacked, directReply, nativeText, toolFields }
       if (directReply) return output
       const steps = new Map()
@@ -316,7 +333,7 @@ window.__ModuleLoader__.load({
           if (toolFields) {
             const reply = confirmed
               ? submittedRoleplayBlocks(roleplayReplySpeakers(root.meta), root.callId, field => root.args?.text(field))
-              : streamedRoleplayBlocks(root, toolFields, root.callId)
+              : streamedRoleplayBlocks(root, toolFields, root.callId, replyFormat)
             const submissions = part.submissions ??= []
             submissions.push(...reply)
             continue
@@ -1853,7 +1870,7 @@ window.__ModuleLoader__.load({
           })
         }
         return new Map(waiting.map(node => {
-          const { childSessionId, childTurn, childStep, toolCallId, toolFields } = node.data.data
+          const { childSessionId, childTurn, childStep, toolCallId, toolFields, replyFormat } = node.data.data
           const source = this.delegatedReplySources.get(childSessionId)
           const child = source?.target?.getSnapshot()
           const childNodes = child?.locations
@@ -1862,7 +1879,7 @@ window.__ModuleLoader__.load({
           const closed = source?.failed === true || source?.session?.getSnapshot().running === false
           if (toolCallId && toolFields) {
             const call = childNodes.find(candidate => candidate.kind === 'tool-call' && candidate.data?.root?.callId === toolCallId)
-            return [node.key, { blocks: streamedRoleplayBlocks(call?.data.root, toolFields, node.data.data.id), closed }]
+            return [node.key, { blocks: streamedRoleplayBlocks(call?.data.root, toolFields, node.data.data.id, replyFormat), closed }]
           }
           const assistant = childNodes.findLast(candidate =>
             candidate.kind === 'assistant-step' && nodeTurn(candidate) === childTurn && candidate.data?.step === childStep)

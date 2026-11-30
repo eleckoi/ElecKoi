@@ -272,7 +272,7 @@ export class ElecKoiDisplayPreferencesApi extends TypertRemoteService {
     ui: Record<string, DisplayPreferenceValue>,
     expectedRevision?: number
   ): Promise<DisplayPreferencesSnapshot> {
-    const pending = this.productData.prepareDisplayUi(ui)
+    const pending = this.productData.prepareDisplayUi(this.productData.normalizeMessageEntryPreferences(ui))
     try {
       await this.ownerContext.settings.mutate(
         DISPLAY_PREFERENCES_NAMESPACE,
@@ -313,7 +313,7 @@ export class ElecKoiDisplayPreferencesApi extends TypertRemoteService {
     if (!descriptor) throw productFailure(ELECKOI_FAILURE_CODES.lifecycleNotReady, 'DSH 显示偏好配置尚未加载。', { what: 'DSH 显示偏好配置' })
     const value = jsonObject(descriptor.value)
     return {
-      ui: jsonObject(value.ui),
+      ui: jsonObject(this.productData.normalizeMessageEntryPreferences(jsonObject(value.ui))),
       chatDisplay: jsonObject(this.productData.normalizeChatDisplaySettings(value.chatDisplay)),
       writable: this.ownerContext.settings.writable,
       revision: descriptor.revision

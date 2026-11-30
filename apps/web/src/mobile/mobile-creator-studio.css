@@ -27,8 +27,9 @@
 .creator-studio-session-body [data-conversation-scroll]:has(.creator-studio-trajectory) { padding-bottom: var(--dsh-composer-height, 0px); }
 .creator-studio-transcript.creator-studio-trajectory { --dsh-composer-height: 0px; overflow: hidden; padding: 0; }
 .creator-studio-trajectory > [data-slot], .creator-studio-trajectory > [data-slot] > * { flex: 1; min-width: 0; min-height: 0; }
-.creator-studio-session-body .chat-composer-region { flex: none; padding: 0; }
-.creator-studio-session-body[data-phase="hero"] .chat-composer-region { display: flex; flex-direction: column; gap: 8px; width: 100%; margin: 0; padding-bottom: 32px; background: transparent; }
+/* The official queue dock uses this gap in its centering and overlap margins. */
+.creator-studio-session-body .chat-composer-region { --dsh-composer-stack-gap: 6px; row-gap: var(--dsh-composer-stack-gap); flex: none; padding: 0; }
+.creator-studio-session-body[data-phase="hero"] .chat-composer-region { --dsh-composer-stack-gap: 8px; display: flex; flex-direction: column; width: 100%; margin: 0; padding-bottom: 32px; background: transparent; }
 .creator-studio-start { display: grid; place-content: center; }
 .creator-studio-start button { display: flex; gap: 8px; align-items: center; background: var(--field-bg); border: 0; border-radius: 12px; padding: 12px 20px; }
 .creator-studio-spinner { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--muted); animation: studio-spin .8s linear infinite; }

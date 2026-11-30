@@ -6,6 +6,7 @@ import { exportWorkspaceFiles } from '../../web/src/mobile/workspaceFileTransfer
 const facade = readFileSync(new URL('../app/src/main/assets/platform-facade.js', import.meta.url), 'utf8')
 const cookieScript = readFileSync(new URL('../app/src/compat/assets/eleckoi-browser/cookies.js', import.meta.url), 'utf8')
 const compatPage = readFileSync(new URL('../app/src/compat/assets/eleckoi-browser/page.js', import.meta.url), 'utf8')
+const compatTransport = readFileSync(new URL('../app/src/compat/assets/eleckoi-browser/transport.js', import.meta.url), 'utf8')
 
 function pageWithTransport(asyncTransport) {
   const dom = new JSDOM('<html><body></body></html>', { url: 'http://127.0.0.1:31001/', runScripts: 'outside-only', pretendToBeVisual: true })
@@ -142,6 +143,60 @@ it('the bundled browser identifies its build explicitly without classifying the 
     dom.window.eval(compatPage)
     expect(dom.window.document.documentElement.getAttribute('data-eleckoi-browser')).toBe('compat')
   } finally { dom.window.close() }
+})
+
+it('reconnects the bundled page port after disconnect and resends readiness without replaying commands', async () => {
+  const dom = new JSDOM('', { url: 'http://127.0.0.1:31001/', runScripts: 'outside-only' })
+  const { window } = dom
+  const ports = [], forwarded = []
+  window.postMessage = value => forwarded.push(value)
+  window.browser = { runtime: { connectNative: () => {
+    const handlers = {}, messages = []
+    const port = {
+      onDisconnect: { addListener: fn => { handlers.disconnect = fn } },
+      onMessage: { addListener: fn => { handlers.message = fn } },
+      disconnect: () => handlers.disconnect(),
+      postMessage: value => messages.push(value),
+    }
+    ports.push({ handlers, messages })
+    return port
+  } } }
+  try {
+    await new Promise(resolve => window.addEventListener('load', resolve, { once: true }))
+    window.eval(compatTransport)
+    expect(ports[0].messages).toEqual([{ ready: true }])
+    ports[0].handlers.disconnect()
+    ports[0].handlers.message({ id: 'obsolete-back', command: { type: 'back' } })
+    await new Promise(resolve => window.setTimeout(resolve, 300))
+    expect(ports).toHaveLength(2)
+    expect(ports[1].messages).toEqual([{ ready: true }])
+    expect(forwarded).toEqual([])
+    ports[1].handlers.message({ id: 'current-back', command: { type: 'back' } })
+    expect(forwarded.map(value => value.id)).toEqual(['current-back'])
+    window.dispatchEvent(new window.Event('pagehide'))
+    window.dispatchEvent(new window.Event('pageshow'))
+    expect(ports[2].messages).toEqual([{ ready: true }])
+  } finally { window.close() }
+})
+
+it('does not deliver a stale Android Back gesture after the native request expires', () => {
+  const dom = new JSDOM('', { url: 'http://127.0.0.1:31001/', runScripts: 'outside-only' })
+  const { window } = dom
+  const calls = [], replies = []
+  window.postMessage = message => replies.push(message)
+  try {
+    window.eval(compatPage)
+    window.ElecKoiPlatform = { browserCommand: command => { calls.push(command.type); return true } }
+    const send = (id, deadline) => window.dispatchEvent(new window.MessageEvent('message', {
+      origin: window.location.origin, source: window,
+      data: { type: 'eleckoi:gecko-command', id, deadline, command: { type: 'back' } },
+    }))
+    send('stale', Date.now() - 1)
+    send('fresh', Date.now() + 10_000)
+    expect(calls).toEqual(['back'])
+    expect(replies.find(message => message.type === 'eleckoi:gecko-command-result')).toMatchObject({ id: 'fresh', success: true, result: true })
+    expect(replies.some(message => message.id === 'stale' || message.entry?.id === 'stale')).toBe(false)
+  } finally { window.close() }
 })
 
 it('the bundled cookie transport preserves plugin cookies and rejects foreign origins', async () => {

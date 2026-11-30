@@ -393,6 +393,12 @@ export function materializeAgentPreset(root, templatePath, preset, toolPolicy, m
   composition = applyPresetToolPolicy(composition, new Set(toolPolicy.disabledGroupIds))
   let plugins = parseYaml(composition)
   if (!Array.isArray(plugins)) throw productFailure(ELECKOI_FAILURE_CODES.dataShapeInvalid, 'DSH Agent 预设组合必须是插件列表。', { what: 'DSH Agent 预设组合' })
+  if (mountedPresetId === ACTIVE_RUNTIME_PRESET_ID) {
+    const compaction = plugins.find(plugin => plugin.id === 'compaction')
+    if (!Array.isArray(compaction?.config)) throw productFailure(ELECKOI_FAILURE_CODES.dataShapeInvalid,
+      '角色扮演预设缺少 DSH 压缩组。', { what: '角色扮演预设的压缩组' })
+    compaction.config.push({ id: 'roleplay-tool-result-pruner', name: '@eleckoi/dsh-client-roleplay/host/roleplay-tool-result-pruner.mjs' })
+  }
   plugins.push(...(options.plugins ?? []))
   if (options.transformPlugins) plugins = options.transformPlugins(plugins)
   const definition = {

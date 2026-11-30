@@ -158,6 +158,8 @@ describe('DSH Agent preset durability', () => {
     expect(pluginById(definition.plugins, 'tool-subagent')?.config).not.toHaveProperty('agentOptions')
     expect(pluginById(definition.plugins, 'tool-subagent-fork')?.config).not.toHaveProperty('agentOptions')
     expect(pluginById(definition.plugins, 'tool-result-pruner')).toBeUndefined()
+    expect(pluginById(definition.plugins, 'roleplay-tool-result-pruner')?.name)
+      .toBe('@eleckoi/dsh-client-roleplay/host/roleplay-tool-result-pruner.mjs')
     expect(pluginById(definition.plugins, 'compaction-basic')).toBeDefined()
 
     const updated = materializeAgentPreset(

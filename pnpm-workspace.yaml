@@ -63,6 +63,8 @@ patchedDependencies:
   # RETIRE WHEN: official DSH can check final projected input pressure and remeasure after its native compaction.
   # RETIRE WHEN: official DSH recovers an oversized summary by retrying a smaller, tool-balanced prefix in automatic and manual compaction.
   '@deepseek-ai/dsh-compaction-basic@0.2.2-rc.5': patches/@deepseek-ai__dsh-compaction-basic@0.2.2-rc.5.patch
+  # RETIRE WHEN: official DSH supports caller-selected tool result replacement.
+  '@deepseek-ai/dsh-compaction-tool-result-pruner@0.2.2-rc.5': patches/@deepseek-ai__dsh-compaction-tool-result-pruner@0.2.2-rc.5.patch
   # RETIRE WHEN: official DSH prices final request messages and tools with route attachment pricing.
   '@deepseek-ai/dsh-token-meter@0.2.2-rc.5': patches/@deepseek-ai__dsh-token-meter@0.2.2-rc.5.patch
   # RETIRE WHEN: upstream accepts an already-disposed prompt fiber during Agent teardown; remove this patch and lock hash after the profile shutdown regression passes without it.

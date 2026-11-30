@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gecko_leave_title">Leave this page?</string>
+    <string name="gecko_leave_message">Changes you made may be lost.</string>
+    <string name="gecko_stay">Stay</string>
+    <string name="gecko_leave">Leave</string>
+    <string name="gecko_folder_upload">Upload files from this folder?</string>
+    <string name="gecko_upload">Upload</string>
+    <string name="gecko_date_time">Choose a date or time</string>
+    <string name="gecko_pick_date">Open calendar</string>
+    <string name="gecko_pick_time">Open clock</string>
+    <string name="gecko_clear_value">Clear</string>
+    <string name="gecko_date_time_format">Enter a valid value in the format %1$s.</string>
+    <string name="gecko_date_time_range">Choose a value within the allowed range.</string>
+</resources>

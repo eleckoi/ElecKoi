@@ -40,6 +40,8 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
     private BrowserSurface web;
     private boolean imeVisible;
     private boolean bottomButtonNavigation;
+    private boolean webFullscreen, backPending;
+    private int windowBarsBehavior;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private long pageStartedAt;
     private String clientReadyUrl = "";
@@ -65,6 +67,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
     private AlertDialog diagnosticsDialog;
     private TextView backgroundStatusText;
     private Consumer<Uri[]> fileChoice;
+    private final WebPageShare pageShare = new WebPageShare(this);
     private Consumer<Uri> pluginArchiveChoice;
     private PendingSave pendingSave;
     private String platformSource;
@@ -114,7 +117,9 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
                 applyImeVisibility();
             }
             if (Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                int types = WindowInsets.Type.displayCutout() | WindowInsets.Type.ime();
+                if (!webFullscreen) types |= WindowInsets.Type.systemBars();
+                android.graphics.Insets safe = insets.getInsets(types);
                 view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
             } else {
                 view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
@@ -172,6 +177,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
             public void diagnostic(JSONObject event) { diagnostics.record(event); }
             public void external(String url) { MainActivity.this.openExternal(url); }
             public void failure(String message) { showFailure(message); }
+            public void operationFailure(String message) { showOperationFailure(message); }
             public void documentReady() { applyImeVisibility(); applyNavigationLayout(); }
             public void console(String level, String message, String source, int line) { ui.post(() -> {
                 if (("ERROR".equalsIgnoreCase(level) || "WARNING".equalsIgnoreCase(level) || "warn".equals(level))
@@ -179,9 +185,13 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
                     if (!clientStartupFailure.isEmpty()) status.setText(clientStartupDiagnostics.failure(clientStartupFailure));
                 }
             }); }
-            public void chooseFiles(String[] types, boolean multiple, boolean save, String name, Consumer<Uri[]> completion) {
-                chooseBrowserFiles(types, multiple, save, name, completion);
+            public Runnable chooseFiles(String[] types, boolean multiple, boolean save, boolean directory, String name, Consumer<Uri[]> completion) {
+                return chooseBrowserFiles(types, multiple, save, directory, name, completion);
             }
+            public Runnable share(String title, String text, String url, Consumer<BrowserSurface.ShareOutcome> completion) {
+                return pageShare.show(title, text, url, completion);
+            }
+            public void fullscreen(boolean active) { setWebFullscreen(active); }
             public void download(String url, String disposition, String mime, InputStream body) { browserDownload(url, disposition, mime, body); }
             public BrowserSurface.Resource media(Uri url, String method, java.util.Map<String,String> headers) { return localMedia(url, method, headers); }
         });
@@ -246,18 +256,25 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
     private void browserCommand(String type, JSONObject payload, Consumer<String> completion) {
         web.command(type, payload, completion);
     }
-    private void chooseBrowserFiles(String[] accepted, boolean multiple, boolean save, String name, Consumer<Uri[]> completion) {
-        if (fileChoice != null) fileChoice.accept(null);
-        fileChoice = completion;
+    private Runnable chooseBrowserFiles(String[] accepted, boolean multiple, boolean save, boolean directory, String name, Consumer<Uri[]> completion) {
+        if (fileChoice != null) {
+            completion.accept(null);
+            showOperationFailure("请先完成已打开的文件选择。");
+            return () -> {};
+        }
         String[] types = save ? (accepted == null ? new String[0] : accepted)
             : BrowserFileTypes.openDocumentTypes(accepted, MimeTypeMap.getSingleton()::getMimeTypeFromExtension);
-        Intent choose = new Intent(save ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT)
-            .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
-        if (types.length > 0 && !types[0].trim().isEmpty()) choose.putExtra(Intent.EXTRA_MIME_TYPES, types);
-        choose.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
-        if (save) choose.setType(types.length > 0 && !types[0].trim().isEmpty() ? types[0] : "application/octet-stream").putExtra(Intent.EXTRA_TITLE, name);
+        Intent choose = new Intent(directory ? Intent.ACTION_OPEN_DOCUMENT_TREE : save ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT);
+        if (!directory) {
+            choose.addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+            if (types.length > 0 && !types[0].trim().isEmpty()) choose.putExtra(Intent.EXTRA_MIME_TYPES, types);
+            choose.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
+            if (save) choose.setType(types.length > 0 && !types[0].trim().isEmpty() ? types[0] : "application/octet-stream").putExtra(Intent.EXTRA_TITLE, name);
+        }
+        fileChoice = completion;
         try { startActivityForResult(choose, PICK_FILES); }
         catch (Exception error) { fileChoice = null; completion.accept(null); showOperationFailure("文件选择失败：" + error.getMessage()); }
+        return () -> { if (fileChoice == completion) finishActivity(PICK_FILES); };
     }
     private void browserDownload(String url, String disposition, String mime, InputStream body) {
         String name = URLUtil.guessFileName(url, disposition, mime);
@@ -269,7 +286,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
                 try (InputStream input = body) {
                     staged = File.createTempFile("eleckoi-download-", ".bin", getCacheDir());
                     try (OutputStream output = new FileOutputStream(staged)) { copy(input, output); }
-                    PendingSave save = new PendingSave("download-" + System.nanoTime(), name, type, null, null, staged);
+                    PendingSave save = new PendingSave(null, name, type, null, null, staged);
                     ui.post(() -> {
                         if (isDestroyed() || generation != pageLoadGeneration) discardSource(save);
                         else beginSave(save);
@@ -286,7 +303,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
             catch (Exception error) { showOperationFailure("文件下载失败：" + error); }
             return;
         }
-        beginSave(new PendingSave("download-" + System.nanoTime(), name, type, null, url, null));
+        beginSave(new PendingSave(null, name, type, null, url, null));
     }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     private void applyImeVisibility() {
@@ -617,11 +634,15 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
         try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (Exception error) { showOperationFailure("外部链接打开失败：" + error.getMessage()); }
     }
     private void beginSave(PendingSave request) {
-        if (pendingSave != null) { discardSource(request); platformResult(request.requestId, false, "已有文件等待保存"); return; }
+        if (pendingSave != null) { discardSource(request); completeSave(request, false, "已有文件等待保存"); return; }
         pendingSave = request;
         try { startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType(request.mimeType).putExtra(Intent.EXTRA_TITLE, request.name), SAVE_FILE); }
-        catch (Exception error) { pendingSave = null; discardSource(request); platformResult(request.requestId, false, error.toString()); }
+        catch (Exception error) { pendingSave = null; discardSource(request); completeSave(request, false, error.toString()); }
+    }
+    private void completeSave(PendingSave request, boolean success, String result) {
+        if (request.requestId != null) platformResult(request.requestId, success, result);
+        else if (!success) showOperationFailure("文件下载失败：" + result);
     }
     private void pickPluginArchive(String id) {
         runOnUiThread(() -> {
@@ -665,6 +686,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
     }
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent intent) {
         super.onActivityResult(requestCode, resultCode, intent);
+        if (requestCode == WebPageShare.REQUEST_CODE) { pageShare.returned(resultCode); return; }
         if (requestCode == PICK_PLUGIN_ARCHIVE) {
             Consumer<Uri> completion = pluginArchiveChoice;
             pluginArchiveChoice = null;
@@ -699,7 +721,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
         }
         if (requestCode == SAVE_FILE && pendingSave != null) {
             PendingSave request = pendingSave; pendingSave = null;
-            if (resultCode != RESULT_OK || intent == null || intent.getData() == null) { discardSource(request); platformResult(request.requestId, true, "cancelled"); return; }
+            if (resultCode != RESULT_OK || intent == null || intent.getData() == null) { discardSource(request); completeSave(request, true, "cancelled"); return; }
             Uri target = intent.getData();
             files.execute(() -> {
                 try {
@@ -710,8 +732,8 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
                         } else if (request.text != null) output.write(request.text.getBytes(StandardCharsets.UTF_8));
                         else download(request.downloadUrl, output);
                     }
-                    platformResult(request.requestId, true, target.toString());
-                } catch (Exception error) { platformResult(request.requestId, false, error.toString()); }
+                    completeSave(request, true, target.toString());
+                } catch (Exception error) { completeSave(request, false, error.toString()); }
                 finally { discardSource(request); }
             });
         }
@@ -802,6 +824,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
             clientStartupDiagnostics.complete();
             clientStartupFailure = "";
             applyImeVisibility();
+            applyNavigationLayout();
             if (pageTimeout != null) ui.removeCallbacks(pageTimeout);
             runtimePanel.setVisibility(View.GONE);
             completeStartupProgress();
@@ -861,13 +884,41 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
     }
     @Override public boolean onCreateOptionsMenu(Menu menu) { menu.add("运行诊断").setOnMenuItemClickListener(item -> { showDiagnostics(); return true; }); return true; }
     @Override public void onBackPressed() {
-        if (web == null || clientReadyUrl.isEmpty()) { super.onBackPressed(); return; }
+        if (web != null && web.exitFullscreen()) return;
+        if (web == null || clientReadyUrl.isEmpty() || runtimePanel.getVisibility() == View.VISIBLE) { super.onBackPressed(); return; }
+        if (backPending) return;
+        backPending = true;
+        long generation = pageLoadGeneration;
         browserCommand("back", new JSONObject(), consumed -> {
+            backPending = false;
+            if (web == null || isFinishing() || generation != pageLoadGeneration) return;
             if ("true".equals(consumed)) return;
-            if (!"false".equals(consumed)) { showOperationFailure("浏览器未返回有效的导航结果"); return; }
+            if (consumed != null && !"false".equals(consumed)) { showOperationFailure("无法确认网页是否已返回，请再次按返回键。"); return; }
             if (web.canGoBack()) web.goBack();
             else MainActivity.super.onBackPressed();
         });
+    }
+    private void setWebFullscreen(boolean active) {
+        if (webFullscreen == active) return;
+        webFullscreen = active;
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                if (active) {
+                    windowBarsBehavior = controller.getSystemBarsBehavior();
+                    controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    controller.hide(WindowInsets.Type.systemBars());
+                } else {
+                    controller.setSystemBarsBehavior(windowBarsBehavior);
+                    controller.show(WindowInsets.Type.systemBars());
+                }
+            }
+        } else {
+            View view = getWindow().getDecorView();
+            int flags = View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+            view.setSystemUiVisibility(active ? view.getSystemUiVisibility() | flags : view.getSystemUiVisibility() & ~flags);
+        }
+        page.requestApplyInsets();
     }
     private void applyAppearance(boolean dark, String surface) {
         int background = dark ? Color.rgb(13, 15, 18) : Color.rgb(245, 245, 245);
@@ -924,8 +975,9 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
         hideStartupProgress();
         if (pageTimeout != null) ui.removeCallbacks(pageTimeout);
         if (runtime != null) runtime.removeObserver(this); if (bound) unbindService(connection);
-        if (fileChoice != null) fileChoice.accept(null);
-        if (pendingSave != null) { discardSource(pendingSave); platformResult(pendingSave.requestId, false, "Activity closed while saving"); }
+        if (fileChoice != null) { Consumer<Uri[]> abandoned = fileChoice; fileChoice = null; abandoned.accept(null); }
+        pageShare.dismiss();
+        if (pendingSave != null) { discardSource(pendingSave); completeSave(pendingSave, false, "保存页面已关闭"); }
         for (String token : stagedSaves.keySet()) new PlatformBridge().abortFile(token);
         systemSpeech.close();
         page.removeView(web.view()); web.destroy(); web=null;

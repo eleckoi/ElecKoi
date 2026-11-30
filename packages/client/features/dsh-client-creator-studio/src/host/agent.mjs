@@ -2,16 +2,23 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import { isAgentLoopRequest } from '@deepseek-ai/dsh-llm'
 import { scopeChainOf, scopeOf } from '@deepseek-ai/dsh-scope'
 import { creatorCapabilities, creatorToolsets, creatorAuthoringInstructions } from '@eleckoi/dsh-product-data'
-import { applyDisabledPolicy, extendNativeRequestInput, projectCompactionRequest, requestProjectionSnapshot, requestSnapshot, sessionInstructions } from '@eleckoi/dsh-client-roleplay'
-import { CREATOR_STUDIO_EVENT, creatorStudioProjection, resolveCreatorStudioSelection } from './projection.mjs'
+import { applyDisabledPolicy, extendNativeRequestInput, projectCompactionRequest, requestProjectionSnapshot, requestSnapshot, standingSettingInstructions } from '@eleckoi/dsh-client-roleplay'
+import { CREATOR_STUDIO_EVENT, creatorStudioProjection } from './projection.mjs'
 import { readToolResult, resultReadParameter } from '@eleckoi/dsh-client-roleplay/host/tool-result-access.mjs'
 import { productFailure, ELECKOI_FAILURE_CODES } from '@eleckoi/dsh-product-api'
 import { presetPromptCapabilities, presetPromptToolset } from './preset-prompt-capabilities.mjs'
 import { mediaFileCapabilities } from './media-file-capabilities.mjs'
+import { cardTransferCapabilities, cardTransferInstructions, withCardTransferGuide } from './card-transfer-capabilities.mjs'
 import { creatorCallContract, creatorCallErrorContent, describeCreatorOperation } from './tool-contract.mjs'
 
 export const name = 'eleckoi-creator-studio-agent'
 export const inject = ['agents', 'tools', 'llm', 'settings', 'sessionProjections', 'eleckoiProductData', 'eleckoiCharacterConfigurationChanges', 'eleckoiProductRecordChanges']
+const parallelReads = new Set([
+  'settings.list', 'settings.read', 'settings.read_many',
+  'variables.list', 'variables.read', 'variables.read_many',
+  'regex.list', 'regex.read', 'regex.read_many',
+  'scripts.list',
+])
 
 export function apply(ctx, config) {
   if (typeof config?.presetId !== 'string' || typeof config?.creatorTools !== 'boolean') throw productFailure(ELECKOI_FAILURE_CODES.internal, 'AI 创作工作室的预设配置不正确。', { what: 'AI 创作工作室的插件配置' })
@@ -28,11 +35,18 @@ export function apply(ctx, config) {
     }
     const state = ctx.sessionProjections.stateOf(agent.session, creatorStudioProjection.key)
     if (!state || state.presetId !== config.presetId) throw productFailure(ELECKOI_FAILURE_CODES.stateMismatch, 'AI 创作工作室会话缺少正式预设绑定。', { what: 'AI 创作工作室会话的预设绑定' })
-    return resolveCreatorStudioSelection(state, ctx.eleckoiProductData.readCharacters().items)
+    return !state.characterId || ctx.eleckoiProductData.hasCharacter(state.characterId) ? state : { ...state, characterId: '' }
   }
   const dispatchedTargets = new WeakMap()
-  const capabilities = [...(roleplay ? [] : presetPromptCapabilities(() => ctx.eleckoiProductData.creatorPresetRuntime(config.presetId).settingLibrary)), ...creatorCapabilities(ctx.eleckoiProductData), ...mediaFileCapabilities(ctx, readState)]
-  const toolsets = [...(roleplay ? [] : [presetPromptToolset]), ...creatorToolsets]
+  const capabilities = [
+    ...(roleplay ? [] : [
+      ...presetPromptCapabilities(() => ctx.eleckoiProductData.creatorPresetRuntime(config.presetId).settingLibrary),
+      ...cardTransferCapabilities(ctx),
+    ]),
+    ...creatorCapabilities(ctx.eleckoiProductData), ...mediaFileCapabilities(ctx, readState),
+  ]
+  const toolsets = roleplay ? creatorToolsets : [presetPromptToolset, ...creatorToolsets.map(toolset =>
+    toolset.id === 'character' ? withCardTransferGuide(toolset) : toolset)]
   const output = { schema: { type: 'object', additionalProperties: true }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value, null, 2) }] }
   const requireToolset = id => {
     const toolset = toolsets.find(item => item.id === id)
@@ -55,6 +69,7 @@ export function apply(ctx, config) {
       } })))
     disposers.push(ctx.tools.register(defineTool({ name: 'eleckoi_call_capability', description: '两种互斥形式：普通操作传 capability_id、arguments 和可选真实 character_id，业务参数来自 describe_toolset 默认返回的 inputSchema；只读省略 arguments 等同 {}，写操作必须明确提供。无参查询示例 {"capability_id":"character.list","arguments":{}}。续读仅传 result，路径来自已有溢出回执；没有回执先普通查询。两种形式不混用，续读不重复写入。',
       parameters: { capability_id: { type: 'string', description: '普通操作的准确 id，来自 describe_toolset.operations，例如 character.create；续读时省略。' }, character_id: { type: 'string', description: '可选编辑目标。使用 character.list 返回的准确角色编号；省略时使用当前快捷定位角色，不要求预先绑定角色。current-preset／global 等目标种类不是角色编号；预设查询无需本字段。' }, arguments: { type: 'object', additionalProperties: true, description: '只包含所选操作 inputSchema 中的业务字段。只读省略时等同 {}，仍须满足必填字段；写操作必须明确提供。续读时省略。' }, result: resultReadParameter }, output,
+      isConcurrencySafe: args => !Object.hasOwn(args, 'result') && parallelReads.has(args.capability_id),
       finalizeContent: (exec, result) => creatorCallErrorContent(exec, result, capabilities),
       async execute(args, exec) {
         exec.signal.throwIfAborted()
@@ -131,7 +146,7 @@ export function apply(ctx, config) {
   const instructionsFor = (state, context) => {
     const target = state.characterId ? ctx.eleckoiProductData.readCharacters().items.find(item => item.id === state.characterId) : undefined
     const missingTarget = config.creatorTools ? '未选择角色。可调用 character.create 新建空角色并作为当前工作室编辑目标；修改已有角色可用 character.list 发现准确编号，再通过 character_id 指定目标，无需先绑定。也可由用户从菜单选择快捷目标。' : '未选择角色。'
-    return [sessionInstructions({ conversationContext: context }), config.creatorTools ? creatorAuthoringInstructions : '', `当前编辑目标：${target ? JSON.stringify({ id: target.id, name: target.name }) : missingTarget}`].filter(Boolean).join('\n\n')
+    return [standingSettingInstructions(context), config.creatorTools ? `${creatorAuthoringInstructions}\n${cardTransferInstructions}` : '', `当前编辑目标：${target ? JSON.stringify({ id: target.id, name: target.name }) : missingTarget}`].filter(Boolean).join('\n\n')
   }
   disposers.push(ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
     const assembly = await next()

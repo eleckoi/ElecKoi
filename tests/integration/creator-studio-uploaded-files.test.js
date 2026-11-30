@@ -21,10 +21,16 @@ import SessionController from '@deepseek-ai/dsh-api-session-controller'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import SkillRegistry from '@deepseek-ai/dsh-skill'
+import * as FileSystemSkills from '@deepseek-ai/dsh-skill-filesystem'
+import * as ToolSkill from '@deepseek-ai/dsh-tool-skill'
+import * as ToolPresent from '@deepseek-ai/dsh-tool-present'
 import TokenMeter from '@deepseek-ai/dsh-token-meter'
 import * as spillPolicy from '@deepseek-ai/dsh-spill-policy'
 import ToolResultStore from '../../packages/client/features/dsh-client-roleplay/src/host/tool-result-store.mjs'
 import { emptyEntry } from '../../packages/host/product-data/src/domain/settingLibraries/index'
+import { decodeCharacterCard } from '../../packages/host/product-data/src/domain/characterTransfer/characterCardFormats'
+import { writePngText } from '../../packages/host/product-data/src/storage/media/PngTextChunkCodec'
 import LlmRuntime, { LlmAdapter, createUserMessage, createAssistantMessage } from '@deepseek-ai/dsh-llm'
 import productDataPlugin from '@eleckoi/dsh-product-data'
 import { CharacterConfigurationChangeFeed, ProductRecordChangeFeed, ElecKoiConversationModelsApi } from '../../packages/host/product-api/src/index'
@@ -51,7 +57,7 @@ const RESULT_READER = 'eleckoi_call_capability'
 const cleanups = []
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup() })
 
-async function fixture(existing, { productionTemplate = false, stream, legacy = false, roleplay = false } = {}) {
+async function fixture(existing, { productionTemplate = false, stream, legacy = false, roleplay = false, bundledSkills = false } = {}) {
   const root = existing?.root ?? mkdtempSync(join(tmpdir(), 'eleckoi-studio-files-'))
   if (!existing) cleanups.push(async () => {
     const child = relative(tmpdir(), root)
@@ -83,6 +89,13 @@ async function fixture(existing, { productionTemplate = false, stream, legacy = 
   await ctx.plugin(LocalAttachmentStore, { dshHome: root })
   await ctx.plugin(LocalFileSystem, { cwd: root })
   await ctx.plugin(WorkingDirectory, { defaultDirectory: root })
+  if (bundledSkills) {
+    await ctx.plugin(SkillRegistry)
+    await ctx.plugin(FileSystemSkills, { includeDefaultRoots: false, watch: false,
+      bundledSkillDir: resolve('packages/client/features/dsh-client-shell/skills') })
+    await ctx.plugin(ToolSkill)
+    await ctx.plugin(ToolPresent)
+  }
   await ctx.plugin(ToolResultStore, { root: join(root, 'tool-results'), cleanupPeriodDays: 0 })
   await ctx.plugin(spillPolicy, { maxInlineTokens: 12_500, pagedTools: ['eleckoi_read_setting_files', 'eleckoi_read_variables', RESULT_READER] })
   await ctx.plugin(FileUploads)
@@ -171,13 +184,13 @@ async function fixture(existing, { productionTemplate = false, stream, legacy = 
   await ctx.plugin(runtimePlugin)
   const service = ctx.eleckoiCreatorStudioRuntime
   const opened = existing ? await service.open(existing.sessionId) : legacy ? await service.open(legacySessions[0].id) : await service.create()
-  async function sendFile(sessionId, { content = expectedContent, readPath } = {}) {
+  async function sendFile(sessionId, { content = expectedContent, readPath, name = 'synthetic-notes.md', text = '读取上传文件' } = {}) {
     const { agent } = await ctx.sessionController.resolveAgent(sessionId)
     if (readPath === undefined) requestedPaths.delete(sessionId)
     else requestedPaths.set(sessionId, readPath)
-    const receipt = await ctx.fileUploads.upload(agent, { data: Buffer.from(content).toString('base64'), name: 'synthetic-notes.md' }, new AbortController().signal)
+    const receipt = await ctx.fileUploads.upload(agent, { data: Buffer.from(content).toString('base64'), name }, new AbortController().signal)
     await ctx.sessionController.prompt({ sessionId, requestId: `synthetic-upload-${randomUUID()}`, mode: 'queue',
-      content: [{ type: 'text', text: '读取上传文件' }, { type: 'file', receiptId: receipt.receiptId }] }, new AbortController().signal)
+      content: [{ type: 'text', text }, { type: 'file', receiptId: receipt.receiptId }] }, new AbortController().signal)
     await agent.whenIdle()
     return { agent, receipt }
   }
@@ -188,6 +201,123 @@ async function fixture(existing, { productionTemplate = false, stream, legacy = 
 }
 
 describe('Creator studio uploaded-file composition', { timeout: 30_000 }, () => {
+  it.each(['png', 'json'])('discovers and loads card conversion and delivers a reimportable card from an uploaded %s', async format => {
+    const card = {
+      spec: 'chara_card_v2', spec_version: '2.0',
+      data: { name: '合成转卡角色', creator: '合成作者', first_mes: '合成开场', alternate_greetings: ['合成备用开场'],
+        character_book: { entries: [{ id: 7, comment: '合成关闭素材', content: '合成世界书正文', constant: false, enabled: false, keys: ['合成关键词'] }] },
+        extensions: { tavern_helper: { scripts: [{ id: 'synthetic-untrusted', content: 'SYNTHETIC_ORIGINAL_SCRIPT' }] } } },
+    }
+    const json = Buffer.from(JSON.stringify(card))
+    const image = readFileSync('apps/web/src/assets/eleckoi-app-icon.png')
+    const bytes = format === 'png' ? writePngText(image, new Map([['chara', json.toString('base64')]])) : json
+    const skillName = 'eleckoi-convert-tavern-card'
+    const call = (id, args) => [RESULT_READER, { capability_id: id, arguments: args }]
+    const latestResult = request => JSON.parse(request.messages.findLast(message => message.role === 'tool').content[0].text)
+    let exported, imported
+    const f = await fixture(undefined, { productionTemplate: true, bundledSkills: true, stream: async function* (request, step) {
+      const actions = {
+        1: () => {
+          expect(JSON.stringify(request.messages)).toMatch(/用户发来的酒馆角色卡转换为 ElecKoi 角色卡.*原始 PNG.*酒馆 JSON/)
+          return ['eleckoi_list_toolsets', {}]
+        },
+        2: () => {
+          expect(latestResult(request).toolsets.find(item => item.id === 'character').description).toContain('原始 PNG 和酒馆 JSON')
+          return ['skill', { name: skillName }]
+        },
+        3: () => {
+          const result = request.messages.findLast(message => message.role === 'tool').content[0].text
+          expect(result).toContain('getwi("案件/雾港")')
+          return ['eleckoi_describe_toolset', { toolset_id: 'character', operation_ids: [
+            'character.inspect_tavern_card', 'character.import_tavern_card', 'character.export_card',
+          ] }]
+        },
+        4: () => {
+          expect(latestResult(request).operations).toHaveLength(3)
+          return call('character.inspect_tavern_card', {})
+        },
+        5: () => {
+          const inspected = latestResult(request).value
+          expect(inspected.card).toEqual(card)
+          expect(inspected.format).toBe(format)
+          expect(f.ctx.eleckoiProductData.readCharacters().items).toHaveLength(1)
+          return call('character.import_tavern_card', inspected.source)
+        },
+        6: () => {
+          imported = latestResult(request).value
+          expect(imported.name).toBe(card.data.name)
+          return call('character.export_card', { format: format === 'png' ? 'png' : 'zip' })
+        },
+        7: () => {
+          exported = latestResult(request).value
+          return ['present', { files: [{ path: exported.file_path }] }]
+        },
+      }
+      if (actions[step]) {
+        const [name, args] = actions[step]()
+        yield { type: 'block-start', index: 0, blockType: 'tool-call' }
+        yield { type: 'block-end', index: 0, block: { type: 'tool-call', id: `synthetic-card-${step}`, name, arguments: JSON.stringify(args) } }
+        yield { type: 'finish', reason: { kind: 'tool-calls' } }
+        return
+      }
+      yield { type: 'block-start', index: 0, blockType: 'text' }
+      yield { type: 'block-end', index: 0, block: { type: 'text', text: '合成转卡已交付' } }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    } })
+    const data = f.ctx.eleckoiProductData
+    data.createCharacter({ id: 'synthetic-kept-character', name: '合成原有角色' })
+    await f.service.selectCharacter(f.opened.sessionId, 'synthetic-kept-character')
+    const preview = data.prepareCharacterImports([{ displayName: '另一个预览.json', mimeType: 'application/json', base64: json.toString('base64') }], 'sillytavern')
+    const { agent } = await f.sendFile(f.opened.sessionId, { content: bytes, name: `合成角色.${format}`, text: '把附件转换成 ElecKoi 卡' })
+    const events = agent.session.snapshotEvents()
+    expect(f.requests, JSON.stringify(events.filter(event => event.type === 'turn/end' || event.type === 'tool/result').slice(-2))).toHaveLength(8)
+    expect(events.find(event => event.type === 'deliverables/presented')?.data.files).toMatchObject([{ path: exported.file_path }])
+    const decoded = decodeCharacterCard(readFileSync(exported.file_path), 'eleckoi')
+    expect(decoded.packageData.character).toMatchObject({ name: card.data.name, authorName: card.data.creator })
+    expect(decoded.packageData.scriptLibrary?.trees).toEqual([])
+    expect(JSON.parse(decoded.packageData.characterOpeningsJson).openingMessages.map(item => item.content)).toEqual(['合成开场', '合成备用开场'])
+    expect(data.readSettingLibrary(imported.id).entries).toEqual(expect.arrayContaining([
+      expect.objectContaining({ title: '合成关闭素材', enabled: false, content: '合成世界书正文' }),
+    ]))
+    expect(data.readCharacters().items.map(item => item.name).sort()).toEqual(['合成原有角色', card.data.name].sort())
+    expect(data.commitCharacterImports(preview.token).importedCharacterIds).toHaveLength(1)
+  })
+
+  it('introduces card conversion on a greeting and leaves a plain PNG unimported', async () => {
+    const f = await fixture(undefined, { productionTemplate: true, stream: async function* (request, step) {
+      if (step === 1) {
+        const prompt = request.messages.find(message => message.role === 'system')
+        expect(JSON.stringify(prompt)).toMatch(/收到“你好”等简单问候.*明确列出这项转换能力及两种输入/)
+      } else if (step === 2) {
+        yield { type: 'block-start', index: 0, blockType: 'tool-call' }
+        yield { type: 'block-end', index: 0, block: { type: 'tool-call', id: 'plain-image', name: RESULT_READER,
+          arguments: JSON.stringify({ capability_id: 'character.import_tavern_card', arguments: {} }) } }
+        yield { type: 'finish', reason: { kind: 'tool-calls' } }
+        return
+      }
+      yield { type: 'block-start', index: 0, blockType: 'text' }
+      yield { type: 'block-end', index: 0, block: { type: 'text', text: '合成回答' } }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    } })
+    const { sessionId } = f.opened
+    await f.ctx.sessionController.prompt({ sessionId, requestId: 'synthetic-greeting', mode: 'queue',
+      content: [{ type: 'text', text: '你好' }] }, new AbortController().signal)
+    await f.ctx.agents.get(sessionId).whenIdle()
+    const image = readFileSync('apps/web/src/assets/eleckoi-app-icon.png')
+    const receipt = await f.ctx.fileUploads.uploadImageStream({ sessionId, data: (async function* () { yield image })(),
+      mediaType: 'image/png', name: '合成截图.png' })
+    await f.ctx.sessionController.prompt({ sessionId, requestId: 'plain-image', mode: 'queue',
+      content: [{ type: 'text', text: '看看这张是不是角色卡' }, { type: 'file', receiptId: receipt.receiptId }] }, new AbortController().signal)
+    const agent = f.ctx.agents.get(sessionId)
+    await agent.whenIdle()
+    const events = agent.session.snapshotEvents()
+    expect(events.filter(event => event.type === 'turn/end').map(event => event.data.reason.kind)).toEqual(['completed', 'completed'])
+    expect(events.findLast(event => event.type === 'tool/result')?.data.message).toMatchObject({
+      isError: true, content: expect.arrayContaining([expect.objectContaining({ text: expect.stringMatching(/没有酒馆角色卡数据/) })]),
+    })
+    expect(f.ctx.eleckoiProductData.readCharacters().items).toEqual([])
+  })
+
   it.each([true, false])('discovers and edits an explicit character without changing the shortcut binding, roleplay=%s', async roleplay => {
     const calls = [
       ['eleckoi_list_toolsets', {}],

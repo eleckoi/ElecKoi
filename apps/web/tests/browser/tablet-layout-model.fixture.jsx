@@ -109,7 +109,7 @@ export function useChatClient({ navigation }) {
     loadChat: async id => { record('chat.open', id); chatState.update(value => ({ ...value, sessionId: id })); },
     openCharacterChat: async id => { const item = sessions.find(value => value.character_id === id); chatState.update(value => ({ ...value, sessionId: item.id })); }, refreshSessionsOnly: noop,
     togglePinChat: async id => { record('chat.pin', id); chatState.update(value => ({ ...value, pinnedIds: value.pinnedIds.includes(id) ? value.pinnedIds.filter(item => item !== id) : [...value.pinnedIds, id] })); },
-    hideChatEntry: async id => { record('chat.hide', id); chatState.update(value => ({ ...value, sessions: value.sessions.filter(item => item.id !== id) })); },
+    hideCharacterEntry: async id => { record('chat.hide', id); chatState.update(value => ({ ...value, sessions: value.sessions.filter(item => item.character_id !== id) })); }, restoreCharacterEntry: noop,
     scrollRef, runtimeSessionId: 'tablet-runtime', inputImages: [], inputFiles: [], chatModelConfigs: configs, modelOptionsByKey: {},
     setInput: input => chatState.update(value => ({ ...value, input })),
   }; }, [state, navigation.selectedPanelId]);

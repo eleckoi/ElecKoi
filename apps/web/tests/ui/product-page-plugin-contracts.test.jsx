@@ -52,8 +52,9 @@ describe('ElecKoi product page plugin contracts', () => {
     const renderList = vi.fn((owner) => <div data-extension="conversations">{owner.sessionId}</div>)
     const chat = {
       keyword: '', setKeyword: vi.fn(), filteredSessions: [], sessionId: 'conversation-1', pinnedIds: [],
+      sessions: [{ id: 'conversation-1', character_id: 'character-1' }],
       characters: { active_character_id: '', groups: [], items: [] },
-      openCharacterChat: vi.fn(), togglePinChat: vi.fn(), openChatWindow: vi.fn(), hideChatEntry: vi.fn(),
+      openCharacterChat: vi.fn(), togglePinChat: vi.fn(), openChatWindow: vi.fn(), hideCharacterEntry: vi.fn(),
     }
     const html = renderWithView(MessagesPage, {
       chat,
@@ -66,5 +67,7 @@ describe('ElecKoi product page plugin contracts', () => {
     expect(html).toContain('data-extension="conversations"')
     expect(html).toContain('conversation-1')
     expect(renderList.mock.calls[0][0].onTogglePinChat).toBe(chat.togglePinChat)
+    renderList.mock.calls[0][0].onHideChat('conversation-1')
+    expect(chat.hideCharacterEntry).toHaveBeenCalledWith('character-1')
   })
 })

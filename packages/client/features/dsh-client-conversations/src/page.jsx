@@ -19,7 +19,10 @@ export function MessagesPage({ headerLeading, submitOnEnter = true } = {}) {
     onGoCharacterSettings: openCharacterSection,
     onTogglePinChat: chat.togglePinChat,
     onOpenChatWindow: chat.openChatWindow,
-    onHideChat: chat.hideChatEntry,
+    onHideChat: (conversationId) => {
+      const entry = chat.sessions.find(item => item.id === conversationId);
+      if (entry?.character_id) return chat.hideCharacterEntry(entry.character_id);
+    },
   };
   const listFallback = <ConversationList {...listOwner} />;
   return renderLayout({

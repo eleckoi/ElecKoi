@@ -105,7 +105,7 @@ beforeEach(() => {
     renderPanel: id => <Page panel={id} />,
   };
   fixture.chat = { sessionId: 'chat-a', chatCharacter: { character_id: 'character-a' }, isSending: false,
-    notice: null, status: '就绪', notify: vi.fn(), loadChat: vi.fn(async id => {
+    notice: null, status: '就绪', notify: vi.fn(), restoreCharacterEntry: vi.fn(), loadChat: vi.fn(async id => {
       fixture.chat = { ...fixture.chat, sessionId: id, chatCharacter: { character_id: 'character-b' } };
       root.render(<Harness />);
     }), openCharacterChat: vi.fn(async (_id, options) => {
@@ -121,6 +121,17 @@ afterEach(async () => {
   else delete HTMLElement.prototype.animate;
 });
 describe('Android independent conversation navigation', () => {
+  it('restores the role entry when entering an already loaded character conversation', async () => {
+    fixture.chat = { ...fixture.chat, sessionId: 'chat-b', chatCharacter: { character_id: 'character-b' } };
+    await mount();
+    await click('角色');
+    await click('角色资料');
+    await click('进入对话');
+    expect(fixture.chat.restoreCharacterEntry).toHaveBeenCalledWith('character-b');
+    expect(fixture.chat.openCharacterChat).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-chat]').dataset.chat).toBe('chat-b');
+  });
+
   it('swaps bottom tabs immediately and keeps the detail transitions and source scroll', async () => {
     const animations = [];
     vi.stubGlobal('matchMedia', () => ({ matches: false }));

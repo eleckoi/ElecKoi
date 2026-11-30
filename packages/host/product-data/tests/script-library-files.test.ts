@@ -43,6 +43,33 @@ function source(f: ReturnType<typeof setup>, scope = 'global', ownerId = ''): st
 }
 
 describe('script source files', () => {
+  it('reads no files for the authoring catalog and opens only selected source files once per batch', () => {
+    const f = setup()
+    const second = { ...script, id: 'second', content: 'export const value = 10;' }
+    const folder = { type: 'folder' as const, id: 'folder', name: 'Synthetic folder', enabled: true, icon: '', color: '', scripts: [script] }
+    const untouched = { ...script, id: 'untouched', content: 'export const retained = 4;' }
+    const saved = f.scripts.save({ ...f.scripts.get('global', ''), trees: [folder, second, untouched] })
+    const workspace = f.scripts.workspace('global', '')
+    const untouchedFile = join(workspace.path, workspace.entries.find(item => item.id === untouched.id)!.file)
+    const read = vi.spyOn(f.scripts.files, 'read')
+    expect(f.scripts.authoringCatalog('global', '')).toMatchObject({ revision: saved.revision,
+      items: [{ id: folder.id, scripts: [{ id: script.id }] }, { id: second.id }, { id: untouched.id }] })
+    expect(read).not.toHaveBeenCalled()
+    expect(f.scripts.authoringEntries('global', '', [second.id]).items).toEqual([second])
+    expect(read).toHaveBeenCalledTimes(1)
+    read.mockClear()
+    expect(f.scripts.authoringEntries('global', '', [second.id, folder.id, script.id, second.id]).items)
+      .toEqual([second, folder, script, second])
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(() => f.scripts.authoringEntries('global', '', [second.id, 'missing-script'])).toThrow('missing-script')
+    expect(read).toHaveBeenCalledTimes(2)
+    writeFileSync(untouchedFile, 'export const retained = 9;')
+    expect(() => f.scripts.save(saved)).toThrow('重新加载')
+    expect(readFileSync(untouchedFile, 'utf8')).toBe('export const retained = 9;')
+    expect(f.scripts.authoringEntries('global', '', [untouched.id]).revision).toBe(saved.revision + 1)
+    expect(f.scripts.authoringCatalog('global', '').revision).toBe(saved.revision + 1)
+  })
+
   it('persists an empty disabled script without filling in a starter module', () => {
     const f = setup()
     for (const [scope, ownerId] of [['global', ''], ['character', 'synthetic-character'], ['preset', f.presetId]] as const) {

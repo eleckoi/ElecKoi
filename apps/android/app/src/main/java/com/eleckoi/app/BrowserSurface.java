@@ -12,6 +12,7 @@ import java.util.function.Consumer;
 
 /** Browser-specific transport; platform operations and the local Host remain shared. */
 abstract class BrowserSurface {
+    static final String BACK_UNCONFIRMED = "unconfirmed";
     private volatile boolean rendererExited;
     final boolean needsRecreation() { return rendererExited; }
     final void markRendererExited() { rendererExited = true; }
@@ -20,13 +21,17 @@ abstract class BrowserSurface {
         boolean sameHost(String url);
         void external(String url);
         void failure(String message);
+        void operationFailure(String message);
         void console(String level, String message, String source, int line);
         default void diagnostic(JSONObject event) { }
         void documentReady();
-        void chooseFiles(String[] types, boolean multiple, boolean save, String name, Consumer<Uri[]> completion);
+        Runnable chooseFiles(String[] types, boolean multiple, boolean save, boolean directory, String name, Consumer<Uri[]> completion);
+        Runnable share(String title, String text, String url, Consumer<ShareOutcome> completion);
+        void fullscreen(boolean active);
         void download(String url, String disposition, String mime, InputStream body);
         Resource media(Uri url, String method, Map<String, String> headers);
     }
+    enum ShareOutcome { SHARED, CANCELLED, FAILED }
     static final class Resource {
         final String mime, reason; final int status; final Map<String,String> headers; final InputStream body;
         Resource(String mime, int status, String reason, Map<String,String> headers, InputStream body) {
@@ -43,6 +48,7 @@ abstract class BrowserSurface {
     abstract void stopLoading();
     abstract boolean canGoBack();
     abstract void goBack();
+    boolean exitFullscreen() { return false; }
     abstract void onResume();
     abstract void onPause();
     abstract void destroy();

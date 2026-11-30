@@ -48,12 +48,12 @@ export function MobileMessagesPage() {
     </MobileDialog>}
     {menu && <MobileDialog title={menu.character_name || tUi("会话操作")} busy={busy} onClose={() => setMenu(null)}>
       <Button type="button" disabled={busy} onClick={() => run(() => chat.togglePinChat(menu.id))}><PushPin size={22} />{chat.pinnedIds.includes(menu.id) ? tUi("取消置顶") : tUi("置顶会话")}</Button>
-      <Button type="button" disabled={busy} onClick={() => { setHideEntry(menu); setMenu(null); }}><Trash size={22} />{tUi("隐藏会话入口")}</Button>
+      {menu.character_id && <Button type="button" disabled={busy} onClick={() => { setHideEntry(menu); setMenu(null); }}><Trash size={22} />{tUi("隐藏会话入口")}</Button>}
       <FailureAlert failure={error} />
     </MobileDialog>}
     {hideEntry && <MobileDialog title={tUi("删除消息入口？")} busy={busy} onClose={() => setHideEntry(null)}
       footer={<div className="product-dialog-actions"><Button variant="outline" disabled={busy} onClick={() => setHideEntry(null)}>{tUi("取消")}</Button>
-        <Button variant="primary" disabled={busy} onClick={() => run(async () => { await chat.hideChatEntry(hideEntry.id); setHideEntry(null); })}>{tUi("删除入口")}</Button></div>}>
+        <Button variant="primary" disabled={busy} onClick={() => run(async () => { await chat.hideCharacterEntry(hideEntry.character_id); setHideEntry(null); })}>{tUi("删除入口")}</Button></div>}>
       <p>{tUi("只会从消息列表隐藏这个入口；角色和聊天记录都会保留。")}</p>
       <FailureAlert failure={error} />
     </MobileDialog>}
@@ -72,7 +72,7 @@ export function MobileMessageList({ sessions, characters, pinnedIds, artworkMode
       const name = item.character_name || characterName(character, tUi);
       return <MobileSwipeRow key={item.id} rowKey={item.id} openKey={openKey} onOpenKeyChange={setOpenKey} disabled={loading} actions={[
         { label: pinnedIds.includes(item.id) ? tUi("取消置顶") : tUi("置顶"), icon: <PushPin size={19} />, onClick: () => onPin(item) },
-        { label: tUi("删除"), icon: <Trash size={19} />, destructive: true, onClick: () => onHide(item) },
+        ...(item.character_id ? [{ label: tUi("删除"), icon: <Trash size={19} />, destructive: true, onClick: () => onHide(item) }] : []),
       ]}>{safeClick => <div className={`mobile-message-row${pinnedIds.includes(item.id) ? ' is-pinned' : ''}`}>
         <button type="button" className="mobile-message-open" disabled={loading} aria-busy={openingSessionId === item.id || undefined}
           onClick={() => safeClick(() => onOpen(item.id))} onContextMenu={event => { event.preventDefault(); onMenu(item); }}>

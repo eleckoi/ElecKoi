@@ -18,47 +18,49 @@ export function useConversationListPreferences() {
     preferences?.getSnapshot || GET_EMPTY_SNAPSHOT,
   );
   const pinnedIds = normalizeConversationEntryIds(snapshot.ui?.pinned_chat_ids);
-  const hiddenIds = normalizeConversationEntryIds(snapshot.ui?.hidden_chat_ids);
+  const hiddenCharacterIds = normalizeConversationEntryIds(snapshot.ui?.hidden_message_character_ids);
 
   function updateIds(key, update) {
-    void preferences?.updateUi((current) => ({
+    return preferences?.updateUi((current) => ({
       ...current,
       [key]: update(normalizeConversationEntryIds(current?.[key])),
-    })).catch(failureAlreadyPublished);
+    }));
   }
 
   function togglePinChat(chatId) {
     const id = String(chatId || "").trim();
     if (!id) return;
-    updateIds("pinned_chat_ids", (items) => (
+    void updateIds("pinned_chat_ids", (items) => (
       items.includes(id) ? items.filter((item) => item !== id) : [id, ...items]
-    ));
+    ))?.catch(failureAlreadyPublished);
   }
 
   function unpinChat(chatId) {
     const id = String(chatId || "").trim();
     if (!id) return;
-    updateIds("pinned_chat_ids", (items) => items.filter((item) => item !== id));
+    void updateIds("pinned_chat_ids", (items) => items.filter((item) => item !== id))?.catch(failureAlreadyPublished);
   }
 
-  function hideChatEntry(chatId) {
-    const id = String(chatId || "").trim();
-    if (!id) return;
-    updateIds("hidden_chat_ids", (items) => hideConversationEntry(items, id));
+  function hideCharacterEntry(characterId) {
+    if (!characterId) return;
+    return updateIds("hidden_message_character_ids", (items) => hideConversationEntry(items, characterId));
   }
 
-  function restoreChatEntry(chatId) {
-    const id = String(chatId || "").trim();
-    if (!id) return;
-    updateIds("hidden_chat_ids", (items) => restoreConversationEntry(items, id));
+  function restoreCharacterEntry(characterId) {
+    if (!characterId) return;
+    void preferences?.updateUi((current) => {
+      const hidden = normalizeConversationEntryIds(current.hidden_message_character_ids);
+      if (!hidden.includes(characterId)) return current;
+      return { ...current, hidden_message_character_ids: restoreConversationEntry(hidden, characterId) };
+    }).catch(failureAlreadyPublished);
   }
 
   return {
     pinnedIds,
-    hiddenIds,
+    hiddenCharacterIds,
     togglePinChat,
     unpinChat,
-    hideChatEntry,
-    restoreChatEntry,
+    hideCharacterEntry,
+    restoreCharacterEntry,
   };
 }

@@ -1,9 +1,6 @@
 package com.eleckoi.app;
 
 import android.app.Activity;
-import android.database.Cursor;
-import android.net.Uri;
-import android.provider.OpenableColumns;
 import android.os.Handler;
 import android.os.Looper;
 import org.json.JSONArray;
@@ -31,18 +28,21 @@ final class PlatformBrowser extends BrowserSurface {
         PendingCommand(String type,Consumer<String> completion) { this.type=type; this.completion=completion; }
     }
     private final Bridge bridge;
-    private final BrowserUploads uploads;
+    private final GeckoFilePrompts filePrompts;
     private final GeckoChoicePrompts choicePrompts;
+    private final GeckoColorPrompts colorPrompts;
+    private final GeckoWebPrompts webPrompts;
     private boolean appearanceDark;
     private WebExtension.Port pagePort;
     private String url="";
-    private boolean back;
+    private boolean back, fullscreen;
     private volatile boolean closed;
     PlatformBrowser(Activity activity,String source,Bridge bridge,Listener listener) {
         this.bridge=bridge; this.listener=listener; environment=GeckoEnvironment.get(activity); view=new GeckoView(activity);
         choicePrompts=new GeckoChoicePrompts(activity,()->appearanceDark);
-        try { uploads=new BrowserUploads(activity.getCacheDir().toPath()); }
-        catch(java.io.IOException error) { throw new IllegalStateException("Upload cache could not be created",error); }
+        colorPrompts=new GeckoColorPrompts(activity,()->appearanceDark);
+        filePrompts=new GeckoFilePrompts(activity,listener);
+        webPrompts=new GeckoWebPrompts(activity,()->appearanceDark,listener);
         session.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
             @Override public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession current,LoadRequest request) {
                 if(listener.sameHost(request.uri)) return GeckoResult.fromValue(AllowOrDeny.ALLOW);
@@ -56,50 +56,43 @@ final class PlatformBrowser extends BrowserSurface {
             @Override public GeckoResult<GeckoSession> onNewSession(GeckoSession current,String uri) { listener.external(uri); return null; }
         });
         session.setProgressDelegate(new GeckoSession.ProgressDelegate() {
+            @Override public void onPageStart(GeckoSession current,String uri) { dismissPrompts(); setFullscreen(false); }
             @Override public void onPageStop(GeckoSession current,boolean success) {
                 if(success) listener.documentReady(); else listener.failure("Gecko 页面加载未完成");
             }
         });
         session.setContentDelegate(new GeckoSession.ContentDelegate() {
-            @Override public void onCrash(GeckoSession current) { markRendererExited(); trace("gecko-process","crash"); listener.failure("内置 Gecko 渲染进程崩溃，请点击重试重新打开页面"); }
-            @Override public void onKill(GeckoSession current) { markRendererExited(); trace("gecko-process","killed"); listener.failure("内置 Gecko 渲染进程被系统终止，请点击重试重新打开页面"); }
+            @Override public void onCrash(GeckoSession current) { rendererExited("crash","内置 Gecko 渲染进程崩溃，请点击重试重新打开页面"); }
+            @Override public void onKill(GeckoSession current) { rendererExited("killed","内置 Gecko 渲染进程被系统终止，请点击重试重新打开页面"); }
+            @Override public void onFullScreen(GeckoSession current,boolean active) { setFullscreen(active); }
             @Override public void onExternalResponse(GeckoSession current,WebResponse response) {
                 listener.download(response.uri,response.headers.get("Content-Disposition"),response.headers.get("Content-Type"),response.body);
+            }
+        });
+        session.setPermissionDelegate(new GeckoSession.PermissionDelegate() {
+            @Override public GeckoResult<Integer> onContentPermissionRequest(GeckoSession current,ContentPermission permission) {
+                if(listener.sameHost(permission.uri) && (permission.permission==PERMISSION_AUTOPLAY_AUDIBLE
+                    || permission.permission==PERMISSION_AUTOPLAY_INAUDIBLE)) return GeckoResult.fromValue(ContentPermission.VALUE_ALLOW);
+                return GeckoSession.PermissionDelegate.super.onContentPermissionRequest(current,permission);
             }
         });
         session.setPromptDelegate(new GeckoSession.PromptDelegate() {
             @Override public GeckoResult<PromptResponse> onChoicePrompt(GeckoSession current,ChoicePrompt prompt) {
                 return choicePrompts.show(prompt);
             }
-            @Override public GeckoResult<PromptResponse> onFilePrompt(GeckoSession current,FilePrompt prompt) {
-                if(prompt.type==FilePrompt.Type.FOLDER) {
-                    listener.failure("内置浏览器暂不支持文件夹上传，请选择文件"); return GeckoResult.fromValue(prompt.dismiss());
-                }
-                GeckoResult<PromptResponse> result=new GeckoResult<>();
-                listener.chooseFiles(prompt.mimeTypes,prompt.type==FilePrompt.Type.MULTIPLE,false,"",selection->{
-                    if(prompt.isComplete()) return;
-                    if(selection==null) { result.complete(prompt.dismiss()); return; }
-                    operations.execute(()->{
-                        try {
-                            java.util.List<BrowserUploads.Input> inputs=new java.util.ArrayList<>();
-                            for(Uri uri:selection) {
-                                String name=null;
-                                try(Cursor cursor=activity.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)) {
-                                    if(cursor!=null && cursor.moveToFirst()) name=cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME));
-                                }
-                                inputs.add(new BrowserUploads.Input(name,()->activity.getContentResolver().openInputStream(uri)));
-                            }
-                            Uri[] files=uploads.stage(inputs).stream().map(Uri::fromFile).toArray(Uri[]::new);
-                            main.post(()->{ if(!closed && !prompt.isComplete()) result.complete(prompt.confirm(activity,files)); });
-                        } catch(Exception failure) {
-                            main.post(()->{
-                                if(closed || prompt.isComplete()) return;
-                                listener.failure("所选文件读取失败："+failure.getMessage()); result.complete(prompt.dismiss());
-                            });
-                        }
-                    });
-                }); return result;
+            @Override public GeckoResult<PromptResponse> onColorPrompt(GeckoSession current,ColorPrompt prompt) {
+                return colorPrompts.show(prompt);
             }
+            @Override public GeckoResult<PromptResponse> onFilePrompt(GeckoSession current,FilePrompt prompt) {
+                return filePrompts.show(prompt);
+            }
+            @Override public GeckoResult<PromptResponse> onFolderUploadPrompt(GeckoSession current,FolderUploadPrompt prompt) { return webPrompts.folder(prompt); }
+            @Override public GeckoResult<PromptResponse> onAlertPrompt(GeckoSession current,AlertPrompt prompt) { return webPrompts.alert(prompt); }
+            @Override public GeckoResult<PromptResponse> onButtonPrompt(GeckoSession current,ButtonPrompt prompt) { return webPrompts.confirm(prompt); }
+            @Override public GeckoResult<PromptResponse> onTextPrompt(GeckoSession current,TextPrompt prompt) { return webPrompts.text(prompt); }
+            @Override public GeckoResult<PromptResponse> onBeforeUnloadPrompt(GeckoSession current,BeforeUnloadPrompt prompt) { return webPrompts.leave(prompt); }
+            @Override public GeckoResult<PromptResponse> onDateTimePrompt(GeckoSession current,DateTimePrompt prompt) { return webPrompts.dateTime(prompt); }
+            @Override public GeckoResult<PromptResponse> onSharePrompt(GeckoSession current,SharePrompt prompt) { return webPrompts.share(prompt); }
         });
         session.open(environment.runtime); view.setSession(session);
         environment.ready.whenComplete((extension,error)->main.post(()->{
@@ -126,13 +119,14 @@ final class PlatformBrowser extends BrowserSurface {
             session.getWebExtensionController().setMessageDelegate(extension,new WebExtension.MessageDelegate() {
                 @Override public void onConnect(WebExtension.Port port) {
                     if(!trusted(port.sender)) { port.disconnect(); return; }
+                    if(pagePort!=null) disconnectPage();
                     trace("browser-port","connected");
-                    if(pagePort!=null) pagePort.disconnect();
                     pagePort=port;
                     port.setDelegate(new WebExtension.PortDelegate() {
                         @Override public void onPortMessage(Object value,WebExtension.Port sender) {
                             if(sender!=pagePort || !trusted(sender.sender) || !(value instanceof JSONObject)) return;
                             JSONObject response=(JSONObject)value;
+                            if(response.optBoolean("ready")) { listener.documentReady(); return; }
                             if(response.opt("diagnostic") instanceof JSONObject) {
                                 JSONObject entry=RuntimeDiagnostics.filter(response.optJSONObject("diagnostic")); listener.diagnostic(entry);
                                 if("page-error".equals(entry.optString("kind"))) listener.console(entry.optString("level","ERROR"),entry.optString("message")+"\n"+entry.optString("stack"),entry.optString("source"),entry.optInt("line"));
@@ -145,21 +139,41 @@ final class PlatformBrowser extends BrowserSurface {
                                     .with("success",response.optBoolean("success")).with("elapsedMs",android.os.SystemClock.elapsedRealtime()-pending.started));
                             }
                             if(response.optBoolean("success")) { if(pending!=null) pending.completion.accept(String.valueOf(response.opt("result"))); }
-                            else listener.failure("浏览器平台操作失败："+response.optString("error"));
+                            else if(pending!=null) pending.completion.accept(BACK_UNCONFIRMED);
+                            else if(!"back".equals(response.optString("command"))) listener.operationFailure("浏览器平台操作失败："+response.optString("error"));
                         }
                         @Override public void onDisconnect(WebExtension.Port port) { if(pagePort==port) {
-                            trace("browser-port","disconnected");
-                            for(Map.Entry<String,PendingCommand> entry:commands.entrySet()) {
-                                main.removeCallbacks(entry.getValue().timeout);
-                                listener.diagnostic(RuntimeDiagnostics.event("browser-command","disconnected").with("id",entry.getKey()).with("command",entry.getValue().type));
-                            }
-                            pagePort=null; commands.clear();
+                            pagePort=null; failPendingCommands(); trace("browser-port","disconnected");
                         } }
                     });
                 }
             },"eleckoi_page");
         }));
     }
+    private void failPendingCommands() {
+        var interrupted=new HashMap<>(commands);
+        commands.clear();
+        for(Map.Entry<String,PendingCommand> entry:interrupted.entrySet()) {
+            PendingCommand pending=entry.getValue();
+            main.removeCallbacks(pending.timeout);
+            listener.diagnostic(RuntimeDiagnostics.event("browser-command","disconnected").with("id",entry.getKey()).with("command",pending.type));
+            pending.completion.accept(BACK_UNCONFIRMED);
+        }
+    }
+    private void disconnectPage() {
+        WebExtension.Port port=pagePort;
+        pagePort=null;
+        if(port!=null) port.disconnect();
+        failPendingCommands();
+    }
+    private void dismissPrompts() {
+        choicePrompts.dismiss(); colorPrompts.dismiss(); filePrompts.dismiss(); webPrompts.dismiss();
+    }
+    private void rendererExited(String kind,String message) {
+        markRendererExited(); dismissPrompts(); setFullscreen(false);
+        listener.failure(message); disconnectPage(); trace("gecko-process",kind);
+    }
+    private void setFullscreen(boolean active) { fullscreen=active; listener.fullscreen(active); }
     private boolean trusted(WebExtension.MessageSender sender) {
         return !closed && !needsRecreation() && sender.session==session && sender.isTopLevel() && GeckoEnvironment.EXTENSION.equals(sender.webExtension.id)
             && listener.sameHost(sender.url);
@@ -195,23 +209,34 @@ final class PlatformBrowser extends BrowserSurface {
         }));
     }
     @Override void command(String type,JSONObject payload,Consumer<String> completion) {
-        if(closed || pagePort==null || !trusted(pagePort.sender)) { trace("browser-command","unavailable"); return; }
+        if(closed || pagePort==null || !trusted(pagePort.sender)) {
+            trace("browser-command","unavailable");
+            if(completion!=null) completion.accept(null);
+            else if("download".equals(type)) listener.operationFailure("网页连接已断开，无法下载。请重新点击下载。");
+            return;
+        }
         String id=UUID.randomUUID().toString();
         try {
+            JSONObject message=new JSONObject().put("id",id).put("command",new JSONObject().put("type",type).put("payload",payload));
             if(completion!=null) {
+                // A timed-out Back command must not run after the user has moved on.
+                long timeoutMs=2_000;
+                message.put("deadline",System.currentTimeMillis()+timeoutMs);
                 PendingCommand pending=new PendingCommand(type,completion);
                 pending.timeout=()->{ if(commands.remove(id)!=null) {
                     listener.diagnostic(RuntimeDiagnostics.event("browser-command","timeout").with("id",id).with("command",type)
                         .with("elapsedMs",android.os.SystemClock.elapsedRealtime()-pending.started).with("pending",commands.size()).with("connected",pagePort!=null));
-                    listener.failure("内置浏览器平台响应超时："+type);
+                    pending.completion.accept(BACK_UNCONFIRMED);
                 } };
-                commands.put(id,pending); main.postDelayed(pending.timeout,30_000);
+                commands.put(id,pending); main.postDelayed(pending.timeout,timeoutMs);
                 listener.diagnostic(RuntimeDiagnostics.event("browser-command","native-send").with("id",id).with("command",type).with("pending",commands.size()).with("connected",true));
             }
-            pagePort.postMessage(new JSONObject().put("id",id).put("command",new JSONObject().put("type",type).put("payload",payload)));
+            pagePort.postMessage(message);
         } catch(Exception error) {
             PendingCommand pending=commands.remove(id); if(pending!=null) main.removeCallbacks(pending.timeout);
-            listener.diagnostic(RuntimeDiagnostics.failure("browser-send-error",error)); listener.failure(error.toString());
+            listener.diagnostic(RuntimeDiagnostics.failure("browser-send-error",error));
+            if(completion!=null) completion.accept(pending==null ? null : BACK_UNCONFIRMED);
+            else if("download".equals(type)) listener.operationFailure("浏览器下载请求发送失败："+error);
         }
     }
     @Override String cookies(String value) throws Exception {
@@ -221,6 +246,11 @@ final class PlatformBrowser extends BrowserSurface {
     @Override void stopLoading() { if(!needsRecreation()) session.stop(); }
     @Override boolean canGoBack() { return !needsRecreation() && back; }
     @Override void goBack() { if(!needsRecreation()) session.goBack(); }
+    @Override boolean exitFullscreen() {
+        if(!fullscreen || needsRecreation()) return false;
+        session.exitFullScreen();
+        return true;
+    }
     @Override void onResume() {
         if(needsRecreation()) return;
         session.setPriorityHint(GeckoSession.PRIORITY_HIGH);
@@ -229,11 +259,8 @@ final class PlatformBrowser extends BrowserSurface {
     // Keep the single page active in the background; only foreground owns input focus.
     @Override void onPause() { if(!needsRecreation()) session.setFocused(false); }
     @Override void destroy() {
-        choicePrompts.dismiss();
-        closed=true; if(pagePort!=null) pagePort.disconnect();
-        for(PendingCommand pending:commands.values()) main.removeCallbacks(pending.timeout);
-        commands.clear(); view.releaseSession(); session.close();
-        operations.execute(()->{ try { uploads.close(); } catch(java.io.IOException error) { android.util.Log.e("ElecKoiUploads","Upload cache cleanup failed",error); } });
+        closed=true; dismissPrompts(); setFullscreen(false); disconnectPage();
+        view.releaseSession(); session.close(); filePrompts.close();
         operations.shutdown();
     }
 }

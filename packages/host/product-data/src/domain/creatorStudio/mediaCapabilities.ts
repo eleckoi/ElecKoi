@@ -92,8 +92,8 @@ export function creatorMediaCapabilities(data: Context['eleckoiProductData']): C
   const checkProjects = (characterId: string, value: number) => { if (projects.workspace(owner(characterId)).revision !== value) mismatch('角色前端工作区') }
   operation('frontends', 'list', '读取当前角色的独立前端项目、文件目录与启用选择', 'read', z.object({}).strict(), characterId => projects.workspace(owner(characterId)))
   operation('frontends', 'read_file', '读取指定角色前端项目的完整文件', 'read', z.object({ projectId: id, path: id.optional(), encoding: z.enum(['utf8', 'base64']).optional() }).strict(), (characterId, input) => {
-    const workspace = projects.workspace(owner(characterId))
-    return { characterId, projectId: input.projectId, revision: workspace.revision, ...projects.readFile(owner(characterId), input.projectId, input.path, input.encoding) }
+    const scope = owner(characterId), revision = projects.workspaceRevision(scope)
+    return { characterId, projectId: input.projectId, revision, ...projects.readFile(scope, input.projectId, input.path, input.encoding) }
   })
   const importFields = { ...expected, name: id, entryFile: id.optional(), manifest: manifest.optional(), select: z.boolean().default(false) }
   operation('frontends', 'import', '从 HTML、文件列表或 ZIP 创建角色独立前端项目，默认不启用', 'write', z.discriminatedUnion('format', [

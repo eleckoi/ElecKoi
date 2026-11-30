@@ -359,7 +359,9 @@ describe('DSH ElecKoi conversation client model', () => {
     } finally { mounted.dispose() }
   })
 
-  it.each(['tool fields', 'legacy tagged text'])('streams a delegated speaker using %s into the main chat', async format => {
+  it.each(['numbered fields', 'tool fields', 'legacy tagged text'])('streams a delegated speaker using %s into the main chat', async format => {
+    const numbered = format === 'numbered fields'
+    const toolFields = format !== 'legacy tagged text'
     const publishable = () => {
       const fixture = officialChatFixture()
       let snapshot = fixture.replace([])
@@ -396,7 +398,8 @@ describe('DSH ElecKoi conversation client model', () => {
     const catalog = mounted.catalog as any
     const speaker = { speakerName: '合成角色乙', speakerId: 'actor-b' }
     const source = { id: 'selection', mainSessionId: 'root', childSessionId: 'child', childTurn: 2, childStep: 3,
-      ...(format === 'tool fields' ? { toolCallId: 'child-call', toolFields: { 合成角色乙: speaker } } : speaker) }
+      ...(toolFields ? { toolCallId: 'child-call', toolFields: { 合成角色乙: speaker } } : speaker),
+      ...(numbered ? { replyFormat: 'numbered' } : {}) }
     const read = () => catalog.getDetailsSnapshot().details.messages
     try {
       await settle()
@@ -410,32 +413,33 @@ describe('DSH ElecKoi conversation client model', () => {
       expect(catalog.sessions.retain).toHaveBeenCalledWith('child', { source: 'eleckoiDelegatedRoleplayReply' })
       child.append('turn/start', 1, { turn: 2 })
       child.append('step/start', 2, { turn: 2, step: 3 })
-      if (format === 'tool fields') {
+      if (toolFields) {
         expect(read()).toEqual([])
         child.append('assistant/live-chunk', 2.1, { turn: 2, step: 3, attemptId: 'child-attempt',
-          chunk: { type: 'tool-call-delta', index: 0, id: 'child-call', name: 'eleckoi_roleplay_reply', argumentsDelta: '{"合成角色乙":"' } })
+          chunk: { type: 'tool-call-delta', index: 0, id: 'child-call', name: 'eleckoi_roleplay_reply',
+            argumentsDelta: numbered ? '{"speaker_1":"合成角色乙","content_1":"' : '{"合成角色乙":"' } })
       }
       const waiting = read()[0]
       expect(waiting).toMatchObject({ status: 'streaming', roleplayBlocks: [{ speakerId: 'actor-b', text: '' }] })
       const node = main.target.getSnapshot().nodes.get(waiting.dshNodeKey)
       expect(selectRoleplayChatSeat(read(), 'root', node)?.item.id).toBe(waiting.id)
       const chunk = (seq: number, text: string) => child.append('assistant/live-chunk', seq, { turn: 2, step: 3, attemptId: 'child-attempt',
-        chunk: format === 'tool fields' ? { type: 'tool-call-delta', index: 0, id: 'child-call', argumentsDelta: text }
+        chunk: toolFields ? { type: 'tool-call-delta', index: 0, id: 'child-call', argumentsDelta: text }
           : { type: 'text-delta', index: 0, text } })
       if (format === 'legacy tagged text') {
         chunk(2.1, '<合成')
         expect(read()[0].roleplayBlocks[0].text).toBe('')
       }
       const parentProjection = vi.spyOn(catalog, 'projectOfficialMessages')
-      chunk(2.2, format === 'tool fields' ? '先显示' : '角色乙>先显示')
+      chunk(2.2, toolFields ? '先显示' : '角色乙>先显示')
       expect(read()[0].roleplayBlocks[0].text).toBe('先显示')
-      chunk(2.3, format === 'tool fields' ? '这一段。"}' : '这一段。</合成')
+      chunk(2.3, toolFields ? '这一段。"}' : '这一段。</合成')
       expect(read()[0].roleplayBlocks[0].text).toBe('先显示这一段。')
       expect(parentProjection).not.toHaveBeenCalled()
       parentProjection.mockRestore()
       const blocks = [{ id: 'selection:0', kind: 'speech', ...speaker, text: '先显示这一段。' }]
       main.append('eleckoi/delegated-roleplay-reply', 3, { ...source, status: 'complete', anchorSeq: 1, text: '先显示这一段。',
-        ...(format === 'tool fields' ? { blocks } : {}) })
+        ...(toolFields ? { blocks } : {}) })
       expect(read()).toHaveLength(1)
       expect(read()[0]).toMatchObject({ id: waiting.id, status: 'complete', sessionEventSeq: 3,
         roleplayBlocks: [{ speakerId: 'actor-b', text: '先显示这一段。' }] })
@@ -751,6 +755,140 @@ describe('DSH ElecKoi conversation client model', () => {
       expect(messages()).toHaveLength(2)
       expect(messages()[1]).toMatchObject({ id: first.id, displayContent: 'Synthetic edited reply', status: 'complete', messageIndex: 1 })
     } finally { mounted.dispose() }
+  })
+
+  it('streams numbered replies locally through a long mixed history and prepends older pages', async () => {
+    const fixture = officialChatFixture()
+    const mounted = mountCatalog(async () => ({ ok: true, data: [] }), {
+      uiConversation: { events: fixture.events, binding: () => officialBinding },
+    })
+    const catalog = mounted.catalog as any
+    const event = (type: string, seq: number, data: any, surfaceOp?: string) => ({
+      type, seq, time: seq * 10, data, ...(surfaceOp ? { surfaceOp } : {}),
+    })
+    const toolName = 'eleckoi_roleplay_reply'
+    const first = { speakerName: '合成角色乙', speakerId: 'speaker-b' }
+    const second = { speakerName: '合成角色丙', speakerId: 'speaker-c' }
+    const toolFields = { 合成角色乙: first, 合成角色丙: second }
+    const user = (turn: number, seq: number) => event('user/message', seq, {
+      id: `input-${turn}`, role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: `第 ${turn} 轮` }],
+    }, 'append')
+    const reply = (turn: number, seq: number, raw: string, speakers: any[], marker: any) => {
+      const callId = `reply-${turn}`, step = 1
+      return [
+        event('assistant/message', seq, { turn, step, stream: [], message: {
+          id: `assistant-${turn}`, role: 'assistant', source: { kind: 'model', provider: 'synthetic', model: 'synthetic' },
+          content: [{ type: 'tool-call', id: callId, name: toolName, arguments: raw }],
+        } }, 'append'),
+        event('tool/call', seq + 1, { turn, step, callId, name: toolName, arguments: raw }),
+        event('tool/result', seq + 2, { turn, step, meta: { source: 'eleckoi-roleplay-reply', speakers }, message: {
+          id: `result-${turn}`, role: 'tool', toolCallId: callId, source: { kind: 'tool', callId }, isError: false,
+          content: [{ type: 'text', text: '角色正文已显示。' }],
+        } }, 'append'),
+        event('step/end', seq + 3, { turn, step }),
+        event('eleckoi/roleplay-output', seq + 4, { turn, replySeq: seq, toolBacked: true, ...marker }),
+        event('turn/end', seq + 5, { turn, reason: { kind: 'completed' } }),
+      ]
+    }
+    const start = (turn: number, marker: any) => {
+      const seq = turn * 16
+      return [
+        event('turn/start', seq, { turn }), user(turn, seq + 1),
+        event('eleckoi/roleplay-output', seq + 2, { turn, ...marker }),
+        event('step/start', seq + 3, { turn, step: 1 }),
+      ]
+    }
+    const oldTurn = (turn: number) => [...start(turn, { toolFields }),
+      ...reply(turn, turn * 16 + 4, JSON.stringify({ 合成角色乙: `旧的正文 ${turn}。` }), [first], { toolFields })]
+    const history = Array.from({ length: 120 }, (_, index) => oldTurn(index + 3)).flat()
+    const childBody = { id: 'child:0', kind: 'speech', ...second, text: '旧子代理正文。' }
+    history.push(event('eleckoi/delegated-roleplay-reply', 122 * 16 + 10, {
+      id: 'child', mainSessionId: 'synthetic-session', childSessionId: 'synthetic-child', childTurn: 1, childStep: 1,
+      status: 'complete', anchorMessageId: 'input-122', text: childBody.text, blocks: [childBody],
+    }))
+    const asEntry = (event: any) => ({ type: event.type === 'assistant/live-chunk' ? 'transient' : 'event', event })
+    let running = false
+    let window = { revision: 0, hasMore: true, entries: history.map(asEntry), change: { kind: 'replace', entries: [] as any[] } }
+    const listeners = new Set<() => void>()
+    const state = { getSnapshot: () => ({ running }), subscribe: () => () => {} }
+    const eventSource = { getSnapshot: () => window, subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    } }
+    const binding = { session: state, eventSource }
+    const officialBinding = fixture.bind(eventSource)
+    const publish = (kind: 'append' | 'prepend', events: any[]) => {
+      const delta = events.map(asEntry)
+      window = { revision: window.revision + 1, hasMore: kind === 'prepend' ? false : window.hasMore,
+        entries: kind === 'prepend' ? [...delta, ...window.entries] : [...window.entries, ...delta],
+        change: { kind, entries: delta } }
+      for (const listener of listeners) listener()
+    }
+    const messages = () => catalog.getDetailsSnapshot().details.messages
+    try {
+      await settle()
+      catalog.detailsSnapshot = { id: 'synthetic-chat', status: 'ready', runtimeSessionId: 'synthetic-session', error: '',
+        details: { conversation: { id: 'synthetic-chat' }, metadata: {}, messages: [], hasMore: true } }
+      catalog.sessionReference = { sessionId: 'synthetic-session', release: vi.fn(), binding, ready: Promise.resolve(binding) }
+      catalog.uiConversation = { binding: () => officialBinding }
+      await catalog.bindOfficialSession('synthetic-chat', 'synthetic-session')
+      expect(messages()).toHaveLength(241)
+      expect(messages().find((row: any) => row.roleplayBlocks?.[0]?.id === 'child:0')).toMatchObject({
+        inputEventSeq: 122 * 16 + 1, roleplayBlocks: [childBody],
+      })
+      running = true
+      const turn = 123, seq = turn * 16, marker = { toolFields, replyFormat: 'numbered' }
+      publish('append', start(turn, marker))
+      const callId = `reply-${turn}`
+      const delta = (offset: number, argumentsDelta: string) => publish('append', [
+        event('assistant/live-chunk', seq + 3 + offset / 100, { turn, step: 1, attemptId: 'numbered-live',
+          chunk: { type: 'tool-call-delta', index: 0, id: callId, ...(offset === 1 ? { name: toolName } : {}), argumentsDelta },
+        }),
+      ])
+      const prefix = '{"content_2":"等一下。","speaker_2":"合成角色乙","speaker_1":"合成'
+      delta(1, prefix)
+      expect(messages().at(-1).roleplayBlocks ?? []).toEqual([])
+      const opening = '角色丙","content_1":"先说'
+      delta(2, opening)
+      expect(messages().at(-1).roleplayBlocks).toEqual([
+        { ...second, id: callId + ':0', kind: 'speech', text: '先说' },
+        { ...first, id: callId + ':1', kind: 'speech', text: '等一下。' },
+      ])
+      const oldRows = messages().slice(0, -1), liveId = messages().at(-1).id
+      const oldTool = [...officialBinding.target('chat').getSnapshot().nodes.values()].find((node: any) =>
+        node.kind === 'tool-call' && node.data.root.callId === 'reply-122') as any
+      const readOldBody = vi.spyOn(oldTool.data.root.args, 'text')
+      const wholeChat = vi.spyOn(catalog, 'projectOfficialMessages')
+      const allRegexInputs = vi.spyOn(catalog, 'displayProjectionInput')
+      const rowDisplay = vi.spyOn(catalog, 'applyMessageDisplay')
+      const process = vi.spyOn(catalog, 'officialProcess')
+      const fragments = ['点', '什', '么', '。', '\\', '"', '之', '后', '\\', 'n', '再', '补', '一', '句', '。']
+      fragments.forEach((text, index) => {
+        delta(index + 3, text)
+        expect(messages().slice(0, -1).every((row: any, index: number) => row === oldRows[index])).toBe(true)
+      })
+      expect(messages().at(-1).roleplayBlocks[0].text).toBe('先说点什么。"之后\n再补一句。')
+      expect(wholeChat).not.toHaveBeenCalled()
+      expect(allRegexInputs).not.toHaveBeenCalled()
+      expect(readOldBody).not.toHaveBeenCalled()
+      expect(rowDisplay).toHaveBeenCalledTimes(fragments.length)
+      expect(rowDisplay.mock.calls.every(([row]: any[]) => row.id === liveId)).toBe(true)
+      expect(process.mock.calls.every(([, nodes]: any[]) => nodes.every((node: any) => node.location.turn.turn === turn))).toBe(true)
+
+      delta(20, '"}')
+      running = false
+      publish('append', reply(turn, seq + 4, prefix + opening + fragments.join('') + '"}',
+        [{ ...second, field: 'content_1' }, { ...first, field: 'content_2' }], marker))
+      const settled = messages().at(-1)
+      expect(settled).toMatchObject({ sessionEventSeq: seq + 8, status: 'complete', roleplayBlocks: [
+        { ...second, text: '先说点什么。"之后\n再补一句。' }, { ...first, text: '等一下。' },
+      ] })
+      publish('prepend', [...oldTurn(1), ...oldTurn(2)])
+      expect(messages().slice(0, 4).filter((row: any) => row.role === 'assistant').map((row: any) => row.roleplayBlocks[0].text))
+        .toEqual(['旧的正文 1。', '旧的正文 2。'])
+      expect(messages().at(-1)).toMatchObject({ id: settled.id, messageIndex: settled.messageIndex + 4, roleplayBlocks: settled.roleplayBlocks })
+      expect(messages().find((row: any) => row.roleplayBlocks?.[0]?.id === 'child:0')?.inputEventSeq).toBe(122 * 16 + 1)
+    } finally { mounted.dispose(); officialBinding.dispose() }
   })
 
   it.each(['tool fields', 'legacy tagged text'])('shows each speaker as their %s starts and keeps the speakers in one reply', async format => {

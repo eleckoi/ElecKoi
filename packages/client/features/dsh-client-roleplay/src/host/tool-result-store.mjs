@@ -1,12 +1,15 @@
-import LocalSpillStore, { sessionDir } from '@deepseek-ai/dsh-spill-local'
+import LocalSpillStore, { saveTextFile, sessionDir } from '@deepseek-ai/dsh-spill-local'
 import { productFailure, ELECKOI_FAILURE_CODES } from '@eleckoi/dsh-product-api'
 import { canReadResult, resultDomain, RESULT_READERS } from './tool-result-access.mjs'
 import { createReadStream } from 'node:fs'
-import { lstat, open, readFile, realpath, rm, writeFile } from 'node:fs/promises'
-import { dirname, isAbsolute, relative, resolve } from 'node:path'
+import { lstat, open, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
 const ownershipSuffix = '.owner.json'
 const defaultPageBytes = 32_768
+const retainedDirectory = 'retained'
+// Persisted footer emitted by DSH spill-policy's public notice formatter.
+const spillLocation = ' Full formatted result stored at: '
 
 /** Session-owned access to the official spill backend's complete text results. */
 export default class ToolResultStore extends LocalSpillStore {
@@ -14,10 +17,46 @@ export default class ToolResultStore extends LocalSpillStore {
 
   async saveText(input) {
     const ref = await super.saveText(input)
-    // One small ownership record per artifact; no request or result copies.
-    await writeFile(`${ref.locator}${ownershipSuffix}`, JSON.stringify({ version: 1, sessionId: input.owner.sessionId, source: input.source, locator: ref.locator }), { flag: 'wx', mode: 0o600 })
+    await this.recordOwnership(input, ref.locator)
     const domain = resultDomain(input.source?.toolName)
     return domain ? { ...ref, retrievalHint: `Use ${RESULT_READERS[domain]} with ${JSON.stringify({ result: { file_path: ref.locator, offset: 0 } })}. Continue result.offset with next_offset until null; add result.query for literal search. Pass only result; do not repeat the original operation.` } : ref
+  }
+
+  async saveRetainedText(input) {
+    // Session history can refer to this file for its whole lifetime. The
+    // native spill sweep visits only the root's immediate session folders.
+    const root = join(this.root, retainedDirectory)
+    const content = await this.readOwnedSpill(input) ?? input.content
+    const { path: locator, bytes } = await saveTextFile({ root, sessionId: input.owner.sessionId,
+      suggestedName: input.suggestedName, content })
+    await this.recordOwnership(input, locator)
+    return { locator, bytes }
+  }
+
+  async readOwnedSpill({ owner, source, content }) {
+    const marker = content.lastIndexOf(spillLocation)
+    if (marker === -1) return undefined
+    const footer = content.slice(marker + spillLocation.length)
+    const directory = sessionDir(this.root, owner.sessionId)
+    try {
+      const root = await realpath(this.root)
+      if (await realpath(directory) !== sessionDir(root, owner.sessionId)) return undefined
+      const files = await readdir(directory, { withFileTypes: true })
+      const artifact = files.find(file => file.isFile() && footer.startsWith(`${join(directory, file.name)}. `))
+      if (!artifact || !files.some(file => file.name === `${artifact.name}${ownershipSuffix}` && file.isFile())) return undefined
+      const path = join(directory, artifact.name)
+      const ownership = JSON.parse(await readFile(`${path}${ownershipSuffix}`, 'utf8'))
+      if (ownership.version === 1 && ownership.sessionId === owner.sessionId && ownership.locator === path
+        && ownership.source?.kind === 'tool' && ownership.source.callId === source.callId
+        && ownership.source.toolName === source.toolName && ownership.source.label === 'result') return await readFile(path, 'utf8')
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error
+    }
+    return undefined
+  }
+
+  async recordOwnership(input, locator) {
+    await writeFile(`${locator}${ownershipSuffix}`, JSON.stringify({ version: 1, sessionId: input.owner.sessionId, source: input.source, locator }), { flag: 'wx', mode: 0o600 })
   }
 
   /** Remove complete artifacts and ownership records for deleted Sessions. */
@@ -26,20 +65,31 @@ export default class ToolResultStore extends LocalSpillStore {
     try { root = await realpath(this.root) }
     catch (error) { if (error?.code === 'ENOENT') return; throw error }
     const failures = []
+    const retainedRoot = join(root, retainedDirectory)
+    const roots = [root]
+    try {
+      if (await realpath(retainedRoot) !== retainedRoot) throw productFailure(ELECKOI_FAILURE_CODES.securityDenied,
+        '归档工具结果目录超出存储范围，未删除文件。', { what: '归档工具结果目录', guard: '存储范围' })
+      roots.push(retainedRoot)
+    } catch (error) {
+      if (error?.code !== 'ENOENT') failures.push(new Error(failureMessage(error), { cause: error }))
+    }
     for (const id of new Set(sessionIds)) {
-      try {
-        if (typeof id !== 'string' || !id) throw productFailure(ELECKOI_FAILURE_CODES.internal, '清理工具结果缺少有效会话标识。', { what: '会话标识' })
-        const directory = resolve(sessionDir(root, id))
-        if (dirname(directory) !== root) throw productFailure(ELECKOI_FAILURE_CODES.securityDenied, '工具结果目录超出存储范围，未删除文件。', { what: '工具结果目录', guard: '存储范围' })
-        const info = await lstat(directory)
-        if (!info.isDirectory() || info.isSymbolicLink() || await realpath(directory) !== directory) {
-          throw productFailure(ELECKOI_FAILURE_CODES.securityDenied, `工具结果目录不是存储内的真实目录，未删除：${directory}`, { what: '工具结果目录', guard: '存储内的真实目录' })
+      for (const directoryRoot of roots) {
+        try {
+          if (typeof id !== 'string' || !id) throw productFailure(ELECKOI_FAILURE_CODES.internal, '清理工具结果缺少有效会话标识。', { what: '会话标识' })
+          const directory = resolve(sessionDir(directoryRoot, id))
+          if (dirname(directory) !== directoryRoot) throw productFailure(ELECKOI_FAILURE_CODES.securityDenied, '工具结果目录超出存储范围，未删除文件。', { what: '工具结果目录', guard: '存储范围' })
+          const info = await lstat(directory)
+          if (!info.isDirectory() || info.isSymbolicLink() || await realpath(directory) !== directory) {
+            throw productFailure(ELECKOI_FAILURE_CODES.securityDenied, `工具结果目录不是存储内的真实目录，未删除：${directory}`, { what: '工具结果目录', guard: '存储内的真实目录' })
+          }
+          await rm(directory, { recursive: true, force: true })
+        } catch (error) {
+          // 失败对象可能是 productFailure 普通对象：`String(error)` 会变成 "[object Object]"，诊断就丢了。
+          // 取值统一走本文件末尾的 failureMessage（Error / 普通对象 / 字符串三种都取 .message）。
+          if (error?.code !== 'ENOENT') failures.push(new Error(`会话 ${id}：${failureMessage(error)}`, { cause: error }))
         }
-        await rm(directory, { recursive: true, force: true })
-      } catch (error) {
-        // 失败对象可能是 productFailure 普通对象：`String(error)` 会变成 "[object Object]"，诊断就丢了。
-        // 取值统一走本文件末尾的 failureMessage（Error / 普通对象 / 字符串三种都取 .message）。
-        if (error?.code !== 'ENOENT') failures.push(new Error(`会话 ${id}：${failureMessage(error)}`, { cause: error }))
       }
     }
     if (failures.length) throw new AggregateError(failures, failures.map(error => error.message).join('\n'))

@@ -14,7 +14,7 @@ export async function runChatMessageSend(options) {
     requestRef, setIsSending, sessionId, chatCharacter, setSessionId, replaceChatMessages,
     setChatCharacter, normalizeLatestChatCharacter, refreshSessionsOnly, setInput, clearInputImages, clearInputFiles,
     setMessages, requestScrollToEnd, reconcileChatMessages,
-    notify, restoreChatEntry, conversationModel,
+    notify, restoreCharacterEntry, conversationModel,
     isCurrentConversation = () => true,
   } = options;
   event?.preventDefault?.();
@@ -70,7 +70,7 @@ export async function runChatMessageSend(options) {
       throwIfAborted(controller.signal);
     }
 
-    restoreChatEntry?.(targetSessionId);
+    restoreCharacterEntry?.(chatCharacter.character_id);
     activeRequest.conversationId = targetSessionId;
 
     setInput("");

@@ -122,11 +122,11 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
 
   const {
     pinnedIds,
-    hiddenIds,
+    hiddenCharacterIds,
     togglePinChat: togglePinnedChat,
     unpinChat,
-    hideChatEntry,
-    restoreChatEntry,
+    hideCharacterEntry,
+    restoreCharacterEntry,
   } = useConversationListPreferences();
   const { modelConfig, modelSelection, selectChatModel } = useActiveChatModel({
     conversations, conversationId: sessionId, modelConfigs, setStatus,
@@ -171,8 +171,8 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
     conversations?.preferredSessions || preferredSessionByCharacterRef.current,
   ), [conversations, sessionId, sortedSessions]);
   const visibleConversationSessions = useMemo(
-    () => filterHiddenConversationEntries(conversationSessions, hiddenIds),
-    [conversationSessions, hiddenIds],
+    () => filterHiddenConversationEntries(conversationSessions, hiddenCharacterIds),
+    [conversationSessions, hiddenCharacterIds],
   );
   const filteredSessions = useMemo(
     () => filterConversationSessions(visibleConversationSessions, keyword),
@@ -275,7 +275,7 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
       const targetId = [preferredId, savedSelection?.active_conversation_id, sessionId,
         conversations?.getDetailsSnapshot()?.id, items[0]?.id]
         .find((id) => id && availableIds.has(id)) || "";
-      if (targetId) await loadChat(targetId);
+      if (targetId) await loadChat(targetId, { restoreEntry: false });
       else {
         setSessionId("");
         setMessagesWithScroll([], "auto");
@@ -315,6 +315,7 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
       if (!data || loadGeneration !== loadGenerationRef.current) return;
       if (data.chat.character_id) {
         rememberPreferredSession(data.chat.character_id, data.chat.id);
+        if (options.restoreEntry !== false) restoreCharacterEntry(data.chat.character_id);
       }
       setSessionId(data.chat.id);
       replaceChatMessages(data.chat, "auto");
@@ -350,13 +351,13 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
         || (chatCharacter.character_id === characterId ? sessionId : "");
       const existing = selectSessionForCharacter(items, characterId, preferredId);
       if (existing?.id) {
-        restoreChatEntry(existing.id);
         await loadChat(existing.id, { bumpToTop: true, transition: true, keepSection: options.keepSection });
         return;
       }
       const created = await createChatSession(characterName, characterData, { model: conversations });
       if (selectionGeneration !== loadGenerationRef.current) return;
       rememberPreferredSession(characterId, created.chat.id);
+      restoreCharacterEntry(created.chat.character_id);
       setSessionId(created.chat.id);
       replaceChatMessages(created.chat, "auto");
       setChatCharacter(normalizeLatestChatCharacter(created.chat));
@@ -400,6 +401,7 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
       if (creationGeneration !== loadGenerationRef.current) return;
       const chat = created.chat;
       rememberPreferredSession(chatCharacter.character_id, chat.id);
+      restoreCharacterEntry(chat.character_id);
       setSessionId(chat.id);
       replaceChatMessages(chat, "auto");
       setInput("");
@@ -525,7 +527,7 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
     if (chatId === sessionId) {
       const nextSession = remainingSameCharacterSessions[0];
       if (nextSession?.id) {
-        await loadChat(nextSession.id);
+        await loadChat(nextSession.id, { restoreEntry: false });
         await refreshSessionsOnly({ keepSection: true });
         return;
       }
@@ -577,7 +579,7 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
       setChatCharacter: current(setChatCharacter), normalizeLatestChatCharacter, refreshSessionsOnly, setInput: current(setInput),
       clearInputImages: current(clearInputImages), clearInputFiles: current(clearInputFiles),
       setMessages: current(setMessages), requestScrollToEnd: current(requestScrollToEnd), reconcileChatMessages: current(reconcileChatMessages),
-      notify, restoreChatEntry, conversationModel: conversations, isCurrentConversation,
+      notify, restoreCharacterEntry, conversationModel: conversations, isCurrentConversation,
     });
   }
 
@@ -655,7 +657,7 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
       return;
     }
     const targetMessageId = String(branchUser?.turnId || branchUser?.id || requestedTargetMessageId).trim();
-    restoreChatEntry(sessionId);
+    restoreCharacterEntry(chatCharacter.character_id);
 
     const controller = new AbortController();
     const generation = loadGenerationRef.current;
@@ -796,7 +798,8 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
     editMessage,
     deleteMessagesFrom,
     togglePinChat,
-    hideChatEntry,
+    hideCharacterEntry,
+    restoreCharacterEntry,
     removeHistoryChat,
     openChatWindow,
     abortActiveRequest,

@@ -218,6 +218,11 @@ export class FrontendProjectRepository {
       activeBindings: selected ? object(object(selected).manifest).bindings || [] : [], revision: settings.revision ?? 0 }
   }
   workspace(owner: FrontendOwner): FrontendWorkspace { return this.workspaceOf(this.owner(json(owner) as Document)) as unknown as FrontendWorkspace }
+  workspaceRevision(owner: FrontendOwner): number {
+    const { settingsScope, key } = this.owner(json(owner) as Document)
+    const settings = object(this.index.get(settingsScope, key))
+    return (settings.revision ?? 0) as number
+  }
   importProject(owner: FrontendOwner, input: FrontendImport): FrontendWorkspace {
     return this.execute('importProject', { ...input, ...owner } as unknown as Document) as unknown as FrontendWorkspace
   }
@@ -252,9 +257,11 @@ export class FrontendProjectRepository {
   }
   resourceCharacterId(id: string): string | undefined { const project = this.project(id); return project.scope === 'application' ? undefined : project.characterId }
   readAsset(id: string, name: string) {
-    const project = this.project(id)
-    if (!project.files.includes(name)) throw new DesktopError(ELECKOI_FAILURE_CODES.lookupNotFound, `Frontend resource does not exist: ${id}/${name}`, { what: '前端资源' })
-    const body = readFileSync(this.path(id, name))
+    return this.readProjectAsset(this.project(id), name)
+  }
+  private readProjectAsset(project: FrontendProject, name: string) {
+    if (!project.files.includes(name)) throw new DesktopError(ELECKOI_FAILURE_CODES.lookupNotFound, `Frontend resource does not exist: ${project.id}/${name}`, { what: '前端资源' })
+    const body = readFileSync(this.path(project.id, name))
     return { body, mimeType: mimeTypes[extname(name).toLowerCase()] || 'application/octet-stream' }
   }
   hasAsset(id: string, name: string): boolean {
@@ -420,7 +427,7 @@ export class FrontendProjectRepository {
       const project = this.owned(String(p.projectId || ''), owner)
       if (method === 'readFile') {
         if (p.encoding !== undefined && !['utf8', 'base64'].includes(String(p.encoding))) throw new DesktopError(ELECKOI_FAILURE_CODES.inputUnsupported, `Unknown file encoding: ${p.encoding}`, { what: '文件编码', expected: 'utf8、base64' })
-        const name = this.name(p.path ?? project.entryFile), asset = this.readAsset(project.id, name)
+        const name = this.name(p.path ?? project.entryFile), asset = this.readProjectAsset(project, name)
         return { path: name, content: asset.body.toString(p.encoding === 'base64' ? 'base64' : 'utf8'), mimeType: asset.mimeType }
       }
       if (method === 'exportProject') {

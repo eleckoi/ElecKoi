@@ -8,6 +8,7 @@ import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import { defineTool, ToolRuntime } from '@deepseek-ai/dsh-tools'
 import { roleplayReplyMessages } from '@eleckoi/dsh-product-api'
+import { captureSerializedRequest } from '../../../../../../tests/helpers/captureModelRequest.js'
 import { officialChatFixture } from '../../../../../../tests/helpers/officialTrajectory.js'
 import { afterEach, expect, it } from 'vitest'
 import { installRoleplayReply, ROLEPLAY_OUTPUT_EVENT, ROLEPLAY_REPLY_GROUP_ID, ROLEPLAY_REPLY_TOOL } from '../../src/host/roleplay-reply-tool.mjs'
@@ -28,7 +29,8 @@ async function runTurn(responses, enabled = true, readCast = () => cast, collabo
       modelInputs.push(options.messages)
       advertisedTools.push(options.tools.map(tool => tool.name))
       replySchemas.push(options.tools.find(tool => tool.name === ROLEPLAY_REPLY_TOOL))
-      const response = responses[requests++]
+      const next = responses[requests++]
+      const response = typeof next === 'function' ? next(options) : next
       if (response === undefined) throw new Error('Unexpected extra request')
       const blocks = typeof response === 'string' ? [{ type: 'text', text: response }] : [
         ...(response.body ? [{ type: 'text', text: response.body }] : []),
@@ -81,15 +83,16 @@ async function runTurn(responses, enabled = true, readCast = () => cast, collabo
 it('commits one call containing outer strings and ends the turn without another model request', async () => {
   const text = '他说 "开始。"\n\n路径 C:\\新目录。'
   const { requests, frames, reply, events, outcome, replySchemas, catalogPreview } = await runTurn(
-    [{ fields: { 合成角色甲: text } }], true, () => cast.slice(0, 1))
+    [{ fields: { speaker_1: '合成角色甲', content_1: text } }], true, () => cast.slice(0, 1))
   expect(requests).toBe(1)
   expect(outcome).toEqual({ kind: 'completed' })
-  expect(replySchemas[0].parameters.properties).toEqual({ 合成角色甲: { type: 'string' } })
+  expect(replySchemas[0].parameters.properties).toMatchObject({ speaker_1: { type: 'string' }, content_1: { type: 'string' } })
+  expect(Object.keys(replySchemas[0].parameters.properties)).toEqual(['speaker_1', 'content_1'])
   expect(replySchemas[0].description).toContain('Eligible speakers for this turn: ["合成角色甲"].')
   expect(frames.some(frame => frame.chunk?.type === 'tool-call-delta')).toBe(true)
   const results = events.filter(event => event.type === 'tool/result')
   expect(results).toHaveLength(1)
-  expect(results[0].data.meta.speakers).toEqual([{ kind: 'speech', speakerId: 'speaker-a', speakerName: '合成角色甲' }])
+  expect(results[0].data.meta.speakers).toEqual([{ kind: 'speech', speakerId: 'speaker-a', speakerName: '合成角色甲', field: 'content_1' }])
   expect(roleplayReplyMessages(events)).toMatchObject([{ content: '合成角色甲：' + text, event: { data: { toolBacked: true, replySeq: reply.seq } } }])
   expect(catalogPreview).toBe(text)
   expect(reply.data.step).toBe(results[0].data.step)
@@ -98,21 +101,52 @@ it('commits one call containing outer strings and ends the turn without another 
   expect(tail.data.turn).toBe(reply.data.turn)
 })
 
-it('uses the submitted field order and exact string contents in preview and history', async () => {
+it.each(['合成来客 · "夜间模式"', 'frames'])('retries unnumbered speaker/content arguments from the example for %s', async name => {
+  const text = '她向里看了一眼。\n\n<status>门口</status>'
+  const { events, outcome, requests, replySchemas } = await runTurn([
+    { fields: { speaker: name, content: text } },
+    ({ messages }) => {
+      const result = messages.findLast(message => message.role === 'tool')
+      expect(result).toMatchObject({ isError: true })
+      const errorText = result.content.find(block => block.type === 'text').text
+      expect(errorText).toContain('请在至少一个角色字段填写正文。')
+      expect(errorText).toContain('speaker_1 first, then content_1')
+      expect(errorText).toContain(`Eligible speakers for this turn: ${JSON.stringify([name])}.`)
+      const example = JSON.parse(errorText.split('One-speaker example: ')[1])
+      expect(Object.keys(example)).toEqual(['speaker_1', 'content_1'])
+      expect(example.speaker_1).toBe(name)
+      return { fields: { ...example, content_1: text } }
+    },
+  ], true, () => [{ id: 'visitor', name }])
+  expect(requests).toBe(2)
+  expect(outcome).toEqual({ kind: 'completed' })
+  expect(replySchemas[0].description).toContain(`One-speaker example: ${JSON.stringify({ speaker_1: name, content_1: 'Your complete reply text here.' })}`)
+  expect(events.filter(event => event.type === 'tool/result').map(event => event.data.message.isError)).toEqual([true, false])
+  expect(roleplayReplyMessages(events)).toMatchObject([{ blocks: [{ speakerId: 'visitor', speakerName: name, text }] }])
+})
+
+it('advertises the field order but accepts reversed JSON keys and keeps the numbered speaking order', async () => {
   const first = '```js\nconst path = "fixture\\\\test";\n```'
   const second = '<panel-data>{"status":"准备好了"}</panel-data>\n\n<div class="speech">我来按回放。</div>'
-  const { replySchemas, events, advertisedTools, requests, messages, catalogPreview } = await runTurn([
-    { fields: { ScenePartner: first, 合成角色甲: second } }
+  const { replySchemas, events, advertisedTools, requests, messages, modelInputs, catalogPreview } = await runTurn([
+    { fields: { content_2: second, speaker_2: '合成角色甲', content_1: first, speaker_1: 'ScenePartner' } }
   ], true, () => [...cast, { name: '未出场角色', id: 'absent' }])
   expect(requests).toBe(1)
   expect(advertisedTools[0].filter(name => name === ROLEPLAY_REPLY_TOOL)).toEqual([ROLEPLAY_REPLY_TOOL])
   expect(replySchemas[0].description).toMatch(/^Submit the complete roleplay reply\./)
   expect(replySchemas[0].description).toContain('Eligible speakers for this turn: ["合成角色甲","ScenePartner","未出场角色"].')
+  expect(replySchemas[0].description).toContain('One-speaker example: {"speaker_1":"ELIGIBLE_SPEAKER_NAME","content_1":"Your complete reply text here."}')
   expect(replySchemas[0].description).toContain('The reply body can be in any format.')
   expect(replySchemas[0].description).toContain('Follow the setting library and the user’s instructions.')
   expect(replySchemas[0].description).toContain('Include any required status bars, panels, or other custom sections in the reply fields.')
   expect(replySchemas[0].description).toContain('Preserve the required formatting, markers, and placement.')
-  expect(Object.keys(replySchemas[0].parameters.properties)).toEqual(['合成角色甲', 'ScenePartner', '未出场角色'])
+  expect(Object.keys(replySchemas[0].parameters.properties)).toEqual(['speaker_1', 'content_1', 'speaker_2', 'content_2', 'speaker_3', 'content_3'])
+  const wire = await captureSerializedRequest('deepseek_messages', { messages: modelInputs[0], tools: replySchemas })
+  const wireTool = wire.tools.find(tool => tool.name === ROLEPLAY_REPLY_TOOL)
+  expect(wireTool.description).toContain('speaker_1 first, then content_1')
+  expect(wireTool.description).toContain('speaker_2, then content_2')
+  expect(wireTool.input_schema.properties.speaker_1.description).toContain('before content_1')
+  expect(wireTool.input_schema.properties.content_2.description).toContain('after speaker_2')
   const replies = roleplayReplyMessages(events)
   const text = 'ScenePartner：' + first + '\n\n合成角色甲：' + second
   expect(replies).toMatchObject([{ content: text, blocks: [{ speakerId: 'searcher', text: first }, { speakerId: 'speaker-a', text: second }] }])
@@ -124,16 +158,29 @@ it('uses the submitted field order and exact string contents in preview and hist
 
 it.each(['合成角色123', '合成角色"小队长"', '合成角色"小队长""', '合成角色""'])('refreshes the roster and preserves role name %s in a well-formed call', async name => {
   let roster = cast.slice(0, 1)
-  const { replySchemas, events } = await runTurn([{ lookup: true }, { fields: { [name]: '角色发言。' } }], true,
+  const { replySchemas, events } = await runTurn([{ lookup: true }, { fields: { speaker_1: name, content_1: '角色发言。' } }], true,
     () => {
       const current = roster
       roster = [{ id: 'new', name }]
       return current
     })
-  expect(replySchemas[0].parameters.properties).toEqual({ [name]: { type: 'string' } })
+  expect(Object.keys(replySchemas[0].parameters.properties)).toEqual(['speaker_1', 'content_1'])
   expect(replySchemas[0].description).toContain(`Eligible speakers for this turn: ${JSON.stringify([name])}.`)
   expect(roleplayReplyMessages(events)).toMatchObject([{ content: name + '：角色发言。',
-    blocks: [{ speakerId: 'new', speakerName: name, text: '角色发言。' }] }])
+    blocks: [{ speakerId: 'new', speakerName: name, text: '角色发言。' }],
+    processMessageIds: events.filter(event => ['assistant/message', 'tool/result'].includes(event.type)).map(event => event.data.message.id),
+  }])
+})
+
+it.each([
+  { speaker_2: '合成角色甲', content_2: '跳了编号。' },
+  { speaker_1: '合成角色甲', content_1: '有效正文。', speaker_2: 'ScenePartner' },
+  { speaker_1: '阵容外角色', content_1: '正文。' },
+  { speaker_1: '合成角色甲', content_1: '有效正文。', extra: '未声明的正文。' },
+])('rejects the entire submission with invalid numbered arguments (%j)', async fields => {
+  const { events } = await runTurn([{ fields }, ''])
+  expect(events.find(event => event.type === 'tool/result')?.data.message.isError).toBe(true)
+  expect(roleplayReplyMessages(events)).toEqual([])
 })
 
 it.each([false, true])('uses only the final assistant text after a lookup (collaboration enabled=%s)', async collaboration => {

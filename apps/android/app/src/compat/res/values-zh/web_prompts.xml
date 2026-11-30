@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gecko_leave_title">离开此页面？</string>
+    <string name="gecko_leave_message">未保存的修改可能会丢失。</string>
+    <string name="gecko_stay">留下</string>
+    <string name="gecko_leave">离开</string>
+    <string name="gecko_folder_upload">上传此文件夹中的文件？</string>
+    <string name="gecko_upload">上传</string>
+    <string name="gecko_date_time">选择日期或时间</string>
+    <string name="gecko_pick_date">打开日历</string>
+    <string name="gecko_pick_time">打开时钟</string>
+    <string name="gecko_clear_value">清除</string>
+    <string name="gecko_date_time_format">请输入有效值，格式为 %1$s。</string>
+    <string name="gecko_date_time_range">请选择允许范围内的值。</string>
+</resources>

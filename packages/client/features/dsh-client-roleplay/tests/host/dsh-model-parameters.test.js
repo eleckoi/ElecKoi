@@ -169,7 +169,8 @@ describe('model request parameters', () => {
     const maxOutputTokens = 256_000
     const oldResult = 'Old scene result. ' + 'o'.repeat(400_000)
     const currentResult = 'Current scene result. ' + 'c'.repeat(2_500_000)
-    const speeches = { Raven: 'The silver key is under the bridge.', Finch: 'I will meet you there at dawn.' }
+    const speeches = { speaker_1: 'Raven', content_1: 'The silver key is under the bridge.',
+      speaker_2: 'Finch', content_2: 'I will meet you there at dawn.' }
     const delegatedText = 'Owl: I will guard the trail.'
     const checkpoint = 'Synthetic checkpoint. ' + Object.values(speeches).join(' ')
     const customInstructions = 'Summarize all characters and scene facts.'
@@ -210,7 +211,7 @@ describe('model request parameters', () => {
             }
             const index = lookup && lookupResult === oldResult ? 1 : 0
             const block = { type: 'tool-call', id: 'tool-' + requests.length, name: lookup ? 'lookup_scene' : ROLEPLAY_REPLY_TOOL,
-              arguments: JSON.stringify(lookup ? {} : lookupResult === oldResult ? speeches : { Finch: 'We continue the scene.' }) }
+              arguments: JSON.stringify(lookup ? {} : lookupResult === oldResult ? speeches : { speaker_1: 'Finch', content_1: 'We continue the scene.' }) }
             yield { type: 'block-start', index, blockType: 'tool-call' }
             yield { type: 'tool-call-delta', index, id: block.id, name: block.name, argumentsDelta: block.arguments }
             yield { type: 'block-end', index, block }

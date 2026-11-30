@@ -210,6 +210,13 @@ export class CharacterTransferService {
     this.prepared.delete(token)
   }
 
+  /** Import a single explicitly chosen source without using the UI's pending preview. */
+  importCard(bytes: Uint8Array, source: CharacterImportSource): { id: string; name: string; warnings: string[] } {
+    const decoded = decodeCharacterCard(bytes, source)
+    const id = this.importOne(decoded)
+    return { id, name: decoded.packageData.character.name, warnings: decoded.warnings ?? [] }
+  }
+
   private importOne(decoded: DecodedCharacterCard): string {
     const characterId = `character-${randomUUID()}`
     const scripts = decoded.packageData.scriptLibrary

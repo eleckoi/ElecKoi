@@ -26,8 +26,8 @@ export function sortSessionsByPinned(displaySessions, pinnedIds) {
 export function collapseSessionsByCharacter(sortedSessions, sessionId, preferredSessions = new Map()) {
   const byCharacter = new Map();
   for (const item of sortedSessions) {
-    const key = item.character_id || item.character_name || item.id;
-    if (!byCharacter.has(key) || item.id === sessionId || item.id === preferredSessions.get(key)) {
+    const key = item.character_id ? `character:${item.character_id}` : `conversation:${item.id}`;
+    if (!byCharacter.has(key) || item.id === sessionId || item.id === preferredSessions.get(item.character_id)) {
       byCharacter.set(key, item);
     }
   }
@@ -43,30 +43,30 @@ export function selectSessionForCharacter(sessions, characterId, preferredId = "
 
 export function normalizeConversationEntryIds(ids) {
   const next = [];
-  for (const id of ids || []) {
-    const value = String(id || "").trim();
+  for (const id of Array.isArray(ids) ? ids : []) {
+    const value = typeof id === "string" ? id.trim() : "";
     if (value && !next.includes(value)) next.push(value);
   }
   return next;
 }
 
-export function hideConversationEntry(hiddenIds, sessionId) {
-  const id = String(sessionId || "").trim();
+export function hideConversationEntry(hiddenIds, characterId) {
+  const id = String(characterId || "").trim();
   const normalized = normalizeConversationEntryIds(hiddenIds);
   if (!id || normalized.includes(id)) return normalized;
   return [id, ...normalized];
 }
 
-export function restoreConversationEntry(hiddenIds, sessionId) {
-  const id = String(sessionId || "").trim();
+export function restoreConversationEntry(hiddenIds, characterId) {
+  const id = String(characterId || "").trim();
   const normalized = normalizeConversationEntryIds(hiddenIds);
   if (!id) return normalized;
   return normalized.filter((hiddenId) => hiddenId !== id);
 }
 
-export function filterHiddenConversationEntries(conversationSessions, hiddenIds) {
-  const hidden = new Set(normalizeConversationEntryIds(hiddenIds));
-  return (conversationSessions || []).filter((item) => !hidden.has(item.id));
+export function filterHiddenConversationEntries(conversationSessions, hiddenCharacterIds) {
+  const hidden = new Set(normalizeConversationEntryIds(hiddenCharacterIds));
+  return (conversationSessions || []).filter((item) => !hidden.has(item.character_id));
 }
 
 export function filterConversationSessions(conversationSessions, keyword) {

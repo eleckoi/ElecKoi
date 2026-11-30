@@ -159,12 +159,15 @@ describe('Creator authoring matches the native setting, schema, script and regex
     expect(read('settings.list', { target }).libraries[0].entries[0]).not.toHaveProperty('content')
     expect(read('settings.read', { target, id: entry.id })).toEqual({ ...globals.libraries[1]!.entries[0], revision: globals.revision,
       source: { scope: 'global', libraryId: 'second', libraryName: 'Synthetic second library', libraryEnabled: false } })
+    expect(read('settings.read_many', { target, ids: [entry.id] })).toEqual({ entries: globals.libraries[1]!.entries, revision: globals.revision,
+      source: { scope: 'global', libraryId: 'second', libraryName: 'Synthetic second library', libraryEnabled: false } })
     expect(f.call('settings.read', { id: entry.id }).content).toBe(entry.content)
     for (const [operation, input] of [
       ['settings.list', {}], ['settings.read', { id: entry.id }],
       ['settings.read', { target: { scope: 'global' }, id: entry.id }],
       ['settings.read', { target: { scope: 'global', libraryId: 'missing' }, id: entry.id }],
       ['settings.read', { target, id: 'missing' }],
+      ['settings.read_many', { target, ids: [entry.id, 'missing'] }],
       ['settings.read', { target: { scope: 'character', libraryId: 'first' }, id: entry.id }],
       ['settings.update', { target, id: entry.id, changes: { content: 'Unexpected write' } }],
     ] as const) expect(() => read(operation, input)).toThrow()
@@ -358,13 +361,23 @@ describe('Creator authoring matches the native setting, schema, script and regex
 
   it('changes and clears opening variable-version bindings without activating an unbound configuration', async () => {
     const f = await fixture()
-    f.call('variables.create', { title: 'synthetic', objectId: '', enabled: true, type: 'number', defaultValue: '11', description: '', updateRule: '', readMode: 'required', order: 1, treeViewOrder: 1 })
+    const definition = { title: 'synthetic', objectId: '', enabled: true, type: 'number', defaultValue: '11', description: '', updateRule: '', readMode: 'required', order: 1, treeViewOrder: 1 }
+    const first = f.call('variables.create', definition)
+    const disabled = f.call('variables.create', { ...definition, title: '合成停用变量', enabled: false, order: 2 })
     const config = f.data.readVariableConfig(f.characterId)
     const secondVersionId = 'synthetic-opening-variable-version'
     f.data.saveVariableConfig(f.characterId, { ...config, versions: [...config.versions,
       { ...config.versions[0]!, id: secondVersionId, name: '合成备用变量版本', variables: config.variables.map(variable => ({ ...variable, defaultValue: '22' })) },
     ] })
+    const fullRead = vi.spyOn(f.data, 'readVariableConfig')
     expect(f.call('variables.list')).toMatchObject({ activeVersionId: config.activeVersionId, versions: [...config.versions.map(({ id, name }) => ({ id, name })), { id: secondVersionId, name: '合成备用变量版本' }] })
+    expect(f.call('variables.read', { id: first.id })).toMatchObject({ id: first.id, defaultValue: '11' })
+    expect(f.call('variables.read_many', { ids: [disabled.id, first.id] }).variables).toMatchObject([
+      { id: disabled.id, enabled: false }, { id: first.id, defaultValue: '11' },
+    ])
+    expect(() => f.call('variables.read_many', { ids: [first.id, 'missing-variable'] })).toThrow('missing-variable')
+    expect(fullRead).not.toHaveBeenCalled()
+    fullRead.mockRestore()
     const opening = f.call('character.read_openings')
     const message = { ...opening.openingMessages[0], content: '合成绑定开场', variableVersionId: config.activeVersionId }
     f.saveOpenings({ enabled: true, openingMessages: [message] })

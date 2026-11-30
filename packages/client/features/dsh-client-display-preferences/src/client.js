@@ -86,10 +86,15 @@ window.__ModuleLoader__.load({
       enqueue(method, resolveValue) {
         const operation = this.writeQueue.then(async () => {
           if (this.disposed) throw productFailure(ELECKOI_FAILURE_CODES.lifecycleDisposed, '显示偏好服务已关闭。', { what: '显示偏好服务' })
+          if (this.connectionState.revision === undefined) await this.refresh()
           const connectionState = this.connectionState
+          if (connectionState.revision === undefined) {
+            throw productFailure(ELECKOI_FAILURE_CODES.lifecycleNotReady, '显示偏好尚未读取。', { what: '显示偏好' })
+          }
           const value = resolveValue()
+          if (value === undefined) return this.snapshot
           const snapshot = this.unwrap(
-            await this.remote.eleckoiDisplayPreferences[method](value, this.snapshot.revision),
+            await this.remote.eleckoiDisplayPreferences[method](value, connectionState.revision),
             '保存显示偏好失败。'
           )
           return this.adopt(snapshot, connectionState)
@@ -103,7 +108,7 @@ window.__ModuleLoader__.load({
         return this.enqueue('updateUi', () => {
           const current = this.snapshot.ui
           const next = typeof update === 'function' ? update(current) : { ...current, ...(update || {}) }
-          return this.normalizedObject(next)
+          return next === current ? undefined : this.normalizedObject(next)
         })
       }
 

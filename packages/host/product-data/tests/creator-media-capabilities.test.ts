@@ -82,10 +82,15 @@ describe('Character media authoring uses the existing repositories', { timeout: 
     ] })
     const projectId = imported.importedProjectIds[0]
     expect(imported.selectedProjectId).toBe(null)
-    f.frontend('write_files', { projectId, files: [{ path: 'styles.css', content: 'body { color: #456; }' }, { path: 'new.js', content: 'export const value = 2;' }], deletePaths: ['retained.js'] })
-    expect(f.call('frontends.read_file', { projectId, path: 'styles.css' }).content).toContain('#456')
+    const updated = f.frontend('write_files', { projectId, files: [{ path: 'styles.css', content: 'body { color: #456; }' }, { path: 'new.js', content: 'export const value = 2;' }], deletePaths: ['retained.js'] })
+    const workspace = vi.spyOn(f.data.frontendProjects(), 'workspace')
+    expect(f.call('frontends.read_file', { projectId, path: 'styles.css' })).toMatchObject({
+      revision: updated.revision, content: 'body { color: #456; }',
+    })
     expect(f.call('frontends.read_file', { projectId }).content).toContain(media.reference)
     expect(() => f.call('frontends.read_file', { projectId }, 'synthetic-other-owner')).toThrow()
+    expect(workspace).not.toHaveBeenCalled()
+    workspace.mockRestore()
     f.frontend('update', { projectId, changes: { name: 'Synthetic renamed page', manifest: { bindings: [{ target: 'root', view: 'chat', entryFile: 'pages/main.html' }] } } })
     expect(f.frontend('select', { projectId }).selectedProjectId).toBe(projectId)
     expect(f.frontend('configure', { messageRendererEnabled: false }).messageRendererEnabled).toBe(false)

@@ -516,22 +516,32 @@ describe('AI creator studio official Agent integration', { timeout: 30_000 }, ()
     const fresh = readValue(await execute('presetPrompts.read', { paths: ['Synthetic directory/Optional'] })).files[0]
     expect(fresh).toMatchObject({ content_delivery: 'tool_result', content: 'Changed since assembly' })
   })
-  it('places standing preset instructions first in dispatch and native trajectory across edits and reopen', async () => {
+  it('keeps studio preset instructions first and replaces an old contaminated prompt after reopen', async () => {
     const f = await fixture(async function* () { yield* text('Synthetic completion') })
     const preset = f.ctx.eleckoiProductData.readAgentPreset('agent-preset-creator')
     const entry = preset.entries.find(entry => entry.position === 'instructions' && entry.triggerMode === 'always')
     expect(entry).toBeDefined()
     const system = messages => messages.filter(message => message.role === 'system').flatMap(message => message.content).filter(block => block.type === 'text').map(block => block.text).join('\n\n')
+    const oldInstructions = 'Start each turn by checking <roleplay_output_protocol>. Call eleckoi_roleplay_reply.'
+    const removeOldInstructions = f.handle.agent.ctx.on('system-prompt/assemble', async (_assembly, _context, next) => {
+      const assembly = await next()
+      return { ...assembly, sections: [...assembly.sections, { name: 'synthetic-legacy-prompt', text: oldInstructions, interpolate: false }] }
+    })
     for (const [index, value] of ['Synthetic custom {{literal}} first', 'Synthetic changed first'].entries()) {
       f.ctx.eleckoiProductData.updateAgentPresetEntries(preset.id, [{ id: entry.id, changes: { enabled: true, content: value } }])
-      if (index) await f.reopen()
+      if (index) {
+        removeOldInstructions()
+        await f.reopen()
+      }
       f.handle.agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Synthetic input' }], source: { kind: 'user' } }))
       await f.handle.agent.whenIdle()
       const actual = system(f.requests.at(-1).messages)
       expect(actual.startsWith(value + '\n\n')).toBe(true)
       expect(actual.split(value)).toHaveLength(2)
-      const event = f.handle.agent.session.snapshotEvents().findLast(event => event.type === 'system/message')
-      expect(system([event.data.message])).toBe(actual)
+      const prompts = f.handle.agent.session.snapshotEvents().filter(event => event.type === 'system/message')
+      expect(system([prompts[0].data.message])).toContain(oldInstructions)
+      expect(system([prompts.at(-1).data.message])).toBe(actual)
+      if (index) expect(actual).not.toMatch(/roleplay_output_protocol|eleckoi_roleplay_reply|当前预设已关闭角色扮演正文/)
     }
   })
   it.each(['spawn', 'fork'])('runs a first-turn %s child with its Studio binding and selected model', async provider => {
@@ -539,6 +549,7 @@ describe('AI creator studio official Agent integration', { timeout: 30_000 }, ()
       if (options.model === 'synthetic') { yield* text('合成父会话收尾'); return }
       expect(options.model).toBe('synthetic-child')
       expect(JSON.stringify(options.messages)).toContain('合成编辑目标')
+      expect(JSON.stringify(options.messages.filter(message => message.role === 'system'))).not.toMatch(/roleplay_output_protocol|eleckoi_roleplay_reply/)
       if (step === 1) {
         yield { type: 'block-start', index: 0, blockType: 'tool-call' }
         yield { type: 'block-end', index: 0, block: { type: 'tool-call', id: 'synthetic-child-read', name: 'eleckoi_call_capability',

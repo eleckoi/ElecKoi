@@ -6,10 +6,10 @@ const own = (value, key) => record(value) && Object.hasOwn(value, key);
 export const creatorToolNames = ['eleckoi_list_toolsets', 'eleckoi_describe_toolset', 'eleckoi_call_capability'];
 const domains = {
   character: ['角色资料', ['list', 'create', 'read', 'update', 'create_cast_member', 'update_cast_member', 'remove_cast_member', 'read_openings', 'save_openings']],
-  settings: ['设定', ['list', 'read', 'create', 'update', 'update_many', 'edit', 'remove', 'create_group', 'update_group', 'remove_group']],
-  variables: ['变量配置', ['list', 'read', 'create', 'update', 'remove', 'create_object', 'update_object', 'remove_object', 'update_schema', 'validate_schema']],
-  scripts: ['原生脚本', ['list', 'read', 'create', 'update', 'remove', 'create_folder', 'update_folder', 'remove_folder', 'move', 'configure']],
-  regex: ['正则规则', ['list', 'read', 'create', 'update', 'remove', 'test']],
+  settings: ['设定', ['list', 'read', 'read_many', 'create', 'update', 'update_many', 'edit', 'remove', 'create_group', 'update_group', 'remove_group']],
+  variables: ['变量配置', ['list', 'read', 'read_many', 'create', 'update', 'remove', 'create_object', 'update_object', 'remove_object', 'update_schema', 'validate_schema']],
+  scripts: ['原生脚本', ['list', 'read', 'read_many', 'create', 'update', 'remove', 'create_folder', 'update_folder', 'remove_folder', 'move', 'configure']],
+  regex: ['正则规则', ['list', 'read', 'read_many', 'create', 'update', 'remove', 'test']],
   editorVersions: ['配置版本', ['read', 'save']],
   presetScripts: ['预设原生脚本', ['read', 'save']],
   presetPrompts: ['预设提示词', ['glob', 'grep', 'read']],
@@ -205,9 +205,12 @@ export function creatorToolPresentation(name, block, phase, t = sourceText) {
 function readRecords(def, value) {
   if (!record(value)) return undefined;
   if (def.operation === 'read_openings') return value.openingMessages;
+  if (def.operation === 'read_many') return def.domain === 'scripts' ? scriptRecords({ trees: value.items })
+    : value[{ settings: 'entries', variables: 'variables', regex: 'rules' }[def.domain]];
   if (def.domain === 'character' && def.operation === 'list') return value.items;
   if (def.domain === 'editorVersions') return value.versions;
-  if (def.domain === 'presetScripts' || def.domain === 'scripts' && def.operation === 'list') return scriptRecords(value);
+  if (def.domain === 'presetScripts') return scriptRecords(value);
+  if (def.domain === 'scripts' && def.operation === 'list') return scriptRecords({ trees: value.items });
   if (def.domain === 'scripts' && def.operation === 'read') return value.item?.type === 'folder'
     ? scriptRecords({ trees: [value.item] }) : [value.item];
   if (def.domain === 'regex' && def.operation === 'read') return [value.rule];

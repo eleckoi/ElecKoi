@@ -1,0 +1,59 @@
+diff --git a/lib/index.js b/lib/index.js
+index 56dd457db1638f1b52146bbf82fb3de0962b2ed4..a5f52af2e60f38317da792d455edcd8518b3cc25 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -134,7 +134,8 @@ var ToolResultPruner = class extends Service {
+ 	* @throws when the session rejects a replacement; replacements committed
+ 	* earlier in the pass remain durable.
+ 	*/
+-	pruneSession(session) {
++	// RETIRE WHEN: DSH exposes native result replacement for caller-selected history.
++	pruneSession(session, replacements) {
+ 		const candidates = [];
+ 		for (const seq of [...session.surface.nodes]) {
+ 			const event = session.eventAt(seq);
+@@ -148,7 +149,7 @@ var ToolResultPruner = class extends Service {
+ 		let charsRemoved = 0;
+ 		for (const { seq, event } of candidates) {
+ 			const original = session.deriveEventMessage(event);
+-			const content = this.pruneContent(original.content);
++			const content = replacements === void 0 ? this.pruneContent(original.content) : replacements.get(seq) ?? null;
+ 			if (content === null) continue;
+ 			const charsBefore = this.measureContent(original.content);
+ 			const charsAfter = this.measureContent(content);
+diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+index a150acfdded4da40f6bb0daf366cd71c7407e932..d3eb7222d9cce26c6216d4dfe1184c438e484eb0 100644
+--- a/lib/types/index.d.ts
++++ b/lib/types/index.d.ts
+@@ -48,7 +48,7 @@ export declare class ToolResultPruner extends Service {
+      * @throws when the session rejects a replacement; replacements committed
+      * earlier in the pass remain durable.
+      */
+-    pruneSession(session: Session): PruneResult;
++    pruneSession(session: Session, replacements?: ReadonlyMap<SessionSeq, ContentBlock[]>): PruneResult;
+ }
+ export default ToolResultPruner;
+ //# sourceMappingURL=index.d.ts.map
+diff --git a/src/index.ts b/src/index.ts
+index 5f536bfc9b9848d2de0c807c9c8d255cd45914b8..618fd4282019e7f95d956cf5e91a2ea2d71620cb 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -133,7 +133,8 @@ export class ToolResultPruner extends Service {
+    * @throws when the session rejects a replacement; replacements committed
+    * earlier in the pass remain durable.
+    */
+-  pruneSession(session: Session): PruneResult {
++  // RETIRE WHEN: DSH exposes native result replacement for caller-selected history.
++  pruneSession(session: Session, replacements?: ReadonlyMap<SessionSeq, ContentBlock[]>): PruneResult {
+     const candidates: SnapshotCandidate[] = []
+     for (const seq of [...session.surface.nodes]) {
+       // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
+@@ -146,7 +147,7 @@ export class ToolResultPruner extends Service {
+     let charsRemoved = 0
+     for (const { seq, event } of candidates) {
+       const original = session.deriveEventMessage(event) as ToolResultMessage
+-      const content = this.pruneContent(original.content)
++      const content = replacements === undefined ? this.pruneContent(original.content) : replacements.get(seq) ?? null
+       if (content === null) continue
+       const charsBefore = this.measureContent(original.content)
+       const charsAfter = this.measureContent(content)

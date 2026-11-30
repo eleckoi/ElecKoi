@@ -24,9 +24,9 @@ it('matches the roleplay header height and gives the official Studio trajectory 
           import * as Cordis from '@deepseek-ai/cordis'; import * as zod from 'zod';
           import * as store from '@deepseek-ai/dsh-client-store'; import * as slots from '@deepseek-ai/dsh-client-ui-slots'; import * as primitives from '@deepseek-ai/dsh-client-ui-primitives';
           let registration; const captureModule=value=>{registration=value;};
-          ${composerSource.replace('window.__ModuleLoader__.load(', 'captureModule(').replace('return module.exports', 'return {InputBar,DraftEditorRuntime,registerPlainText: O$1,conversationZh: zh};')}
+          ${composerSource.replace('window.__ModuleLoader__.load(', 'captureModule(').replace('return module.exports', 'return {InputBar,QueueDock,DraftEditorRuntime,registerPlainText: O$1,conversationZh: zh};')}
           const modules={react:React,'react/jsx-runtime':jsxRuntime,'react-dom':ReactDOM,zod,'@deepseek-ai/cordis':Cordis,'@deepseek-ai/dsh-client-store':store,'@deepseek-ai/dsh-client-ui-slots':slots,'@deepseek-ai/dsh-client-ui-primitives':primitives};
-          export const {InputBar,DraftEditorRuntime,registerPlainText,conversationZh}=registration.factory(name=>{if(!(name in modules))throw new Error(name);return modules[name];});
+          export const {InputBar,QueueDock,DraftEditorRuntime,registerPlainText,conversationZh}=registration.factory(name=>{if(!(name in modules))throw new Error(name);return modules[name];});
         ` }));
       } }, { name: 'official-trajectory-fixture', setup(build) {
         build.onResolve({ filter: /^official-trajectory-fixture$/ }, () => ({ path: 'official-trajectory-fixture', namespace: 'trajectory-fixture' }));
@@ -45,7 +45,19 @@ it('matches the roleplay header height and gives the official Studio trajectory 
     await writeFile(htmlPath, '<!doctype html><html data-eleckoi-mobile="true"><head><meta charset="utf-8"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="fixture.css"><style>html,body,#root{height:100%;margin:0}*{box-sizing:border-box}</style></head><body><div id="root"></div><script src="fixture.js"></script></body></html>');
     const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
     await promisify(execFile)(require('electron'), [resolve('apps/web/tests/browser/mobile-studio-layout.probe.cjs'), htmlPath, reportPath], { env, timeout: 90000, windowsHide: true });
-    const { active: reports, hero } = JSON.parse(await readFile(reportPath, 'utf8')); expect(reports).toHaveLength(24); expect(hero).toHaveLength(12);
+    const { active: reports, hero, queues } = JSON.parse(await readFile(reportPath, 'utf8')); expect(reports).toHaveLength(24); expect(hero).toHaveLength(12);
+    expect(queues).toHaveLength(24);
+    for (const row of queues) {
+      const evidence = JSON.stringify(row);
+      const leftInset = row.panel.x - row.card.x, rightInset = row.card.right - row.panel.right;
+      expect(leftInset, evidence).toBeGreaterThanOrEqual(0);
+      expect(leftInset, evidence).toBeCloseTo(rightInset, 0);
+      expect(row.panel.bottom - row.card.y, evidence).toBeCloseTo(3, 0);
+      expect(row.card.x, evidence).toBeCloseTo(row.baseline.x, 0);
+      expect(row.card.width, evidence).toBeCloseTo(row.baseline.width, 0);
+      expect(row.draft, evidence).toBe('合成草稿');
+      expect(row.actions, evidence).toBe(3);
+    }
     for (const report of hero) {
       const evidence = JSON.stringify(report);
       expect(report.headline, evidence).toBe('人，你会想念我吗？'); expect(report.mascotLoaded, evidence).toBe(true);

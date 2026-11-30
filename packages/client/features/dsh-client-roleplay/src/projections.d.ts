@@ -29,7 +29,7 @@ export interface RoleplayInputContinuationsState extends RoleplayInputContinuati
 
 declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {
-    'eleckoi/roleplay-output': { turn: number; replySeq?: number; toolBacked?: true; directReply?: true; nativeText?: true; toolFields?: Record<string, { speakerName: string; speakerId?: string }> }
+    'eleckoi/roleplay-output': { turn: number; replySeq?: number; toolBacked?: true; directReply?: true; nativeText?: true; replyFormat?: 'numbered'; toolFields?: Record<string, { speakerName: string; speakerId?: string }> }
     'eleckoi/delegated-roleplay-reply': {
       id: string
       mainSessionId: string
@@ -37,6 +37,7 @@ declare module '@deepseek-ai/dsh-session/types' {
       childTurn: number
       childStep: number
       toolCallId?: string
+      replyFormat?: 'numbered'
       toolFields?: Record<string, { speakerName: string; speakerId?: string }>
       speakerName?: string
       speakerId?: string

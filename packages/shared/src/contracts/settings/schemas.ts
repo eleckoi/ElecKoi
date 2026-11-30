@@ -27,7 +27,7 @@ export const appearanceUiPreferencesSchema = z.object({
   conversation_content_width: z.number().finite().positive().optional(),
   pinned_chat_ids: conversationEntryIdsSchema.optional(),
   favorite_character_ids: z.array(z.string().min(1)).optional(),
-  hidden_chat_ids: conversationEntryIdsSchema.optional(),
+  hidden_message_character_ids: conversationEntryIdsSchema.optional(),
   list_collapse_state: listCollapseStateSchema.optional()
 }).catchall(z.unknown())
 

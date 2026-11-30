@@ -1,7 +1,7 @@
 import { recordCharacterEdit } from '@product-data/domain/characterCatalog'
 import { createHash, randomUUID } from 'node:crypto'
 import { isGlobalSettingRuntimeId } from '@shared/contracts/settingLibrary/global'
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import type { SettingLibrary, SettingLibraryEntry, SettingLibraryEntryUpdate, SettingLibraryGroup } from '@shared/contracts/settingLibrary/schemas'
 import { applySettingLibraryEntryUpdates } from '@shared/contracts/settingLibrary/entryUpdates'
 import { settingLibraryEntrySchema, settingLibraryGroupSchema, settingLibrarySchema, settingLibraryStoredEntrySchema } from '@shared/contracts/settingLibrary/schemas'
@@ -96,6 +96,60 @@ export class SettingLibraryRepository {
     const library = this.get(characterId)
     const stored = this.store.db.select({ characterId: settingLibraries.characterId }).from(settingLibraries).where(eq(settingLibraries.characterId, characterId)).get()
     return { library, revision: createHash('sha256').update(JSON.stringify(stored ? library : { characterId, state: 'uninitialized' })).digest('hex') }
+  }
+
+  /** Read only the current revisions of the requested entries. */
+  authoringEntries(characterId: string, ids: readonly string[]): SettingLibraryEntry[] {
+    const db = this.store.db
+    requireCharacter(db, characterId)
+    const rows = db.select({ id: settingLibraryEntryLinks.entryId, payload: settingEntryContents.payloadJson })
+      .from(settingLibraryEntryLinks)
+      .leftJoin(settingEntryContents, and(
+        eq(settingEntryContents.characterId, settingLibraryEntryLinks.characterId),
+        eq(settingEntryContents.entryId, settingLibraryEntryLinks.entryId),
+        eq(settingEntryContents.revisionId, settingLibraryEntryLinks.revisionId)
+      ))
+      .where(and(eq(settingLibraryEntryLinks.characterId, characterId), inArray(settingLibraryEntryLinks.entryId,
+        sql`(select value from json_each(${JSON.stringify(ids)}))`)))
+      .all()
+    return rows.map(({ id, payload }) => {
+      if (payload === null) throw new DesktopError(ELECKOI_FAILURE_CODES.internal, `设定“${id}”缺少内容版本。`, { what: '设定内容版本' })
+      return readEntry(payload)
+    })
+  }
+
+  authoringCatalog(characterId: string) {
+    const db = this.store.db
+    requireCharacter(db, characterId)
+    const metadata = db.select({ activeVersionId: settingLibraries.activeVersionId, promptPositions: settingLibraries.promptPositionsJson })
+      .from(settingLibraries).where(eq(settingLibraries.characterId, characterId)).get()
+    if (!metadata) {
+      const empty = normalizeSettingLibrary(characterId)
+      return { entries: empty.entries, groups: empty.groups, promptPositions: empty.promptPositions,
+        activeVersionId: empty.activeVersionId, versions: empty.versions.map(({ id, name }) => ({ id, name })), characterId }
+    }
+    const entries = db.select({ id: settingLibraryEntryLinks.entryId,
+      payload: sql<string | null>`json_object('id', ${settingLibraryEntryLinks.entryId}, 'title', ${settingEntryContents.payloadJson} -> '$.title',
+        'group_id', ${settingEntryContents.payloadJson} -> '$.group_id', 'kind', ${settingEntryContents.payloadJson} -> '$.kind',
+        'agent_read_strategy', ${settingEntryContents.payloadJson} -> '$.agent_read_strategy', 'content_mode', ${settingEntryContents.payloadJson} -> '$.content_mode',
+        'enabled', ${settingEntryContents.payloadJson} -> '$.enabled', 'trigger_mode', ${settingEntryContents.payloadJson} -> '$.trigger_mode')`,
+      exists: settingEntryContents.revisionId })
+      .from(settingLibraryEntryLinks)
+      .leftJoin(settingEntryContents, and(
+        eq(settingEntryContents.characterId, settingLibraryEntryLinks.characterId),
+        eq(settingEntryContents.entryId, settingLibraryEntryLinks.entryId),
+        eq(settingEntryContents.revisionId, settingLibraryEntryLinks.revisionId)
+      ))
+      .where(eq(settingLibraryEntryLinks.characterId, characterId)).orderBy(asc(settingLibraryEntryLinks.sortIndex)).all()
+      .map(({ id, payload, exists }) => {
+        if (exists === null || payload === null) throw new DesktopError(ELECKOI_FAILURE_CODES.internal, `设定“${id}”缺少内容版本。`, { what: '设定内容版本' })
+        return readEntry(payload)
+      })
+    const groups = db.select({ payload: settingLibraryGroups.payloadJson }).from(settingLibraryGroups)
+      .where(eq(settingLibraryGroups.characterId, characterId)).orderBy(asc(settingLibraryGroups.sortIndex)).all().map(({ payload }) => readGroup(payload))
+    const versions = db.select({ id: settingLibraryVersions.versionId, name: settingLibraryVersions.name }).from(settingLibraryVersions)
+      .where(eq(settingLibraryVersions.characterId, characterId)).orderBy(asc(settingLibraryVersions.sortIndex)).all()
+    return { entries, groups, versions, characterId, activeVersionId: metadata.activeVersionId, promptPositions: readPromptPositions(metadata.promptPositions) }
   }
 
   get(characterId: string, db: ElecKoiDatabase = this.store.db): SettingLibrary {

@@ -39,6 +39,8 @@ describe('Creator composition', () => {
     expect(plugins.find(row => row.id === 'tool-pwsh').disabled).toEqual(official.find(row => row.id === 'tool-pwsh').disabled)
     expect(plugins.find(row => row.id === 'compaction')).toEqual(product[0])
     expect(plugins.filter(row => row.id === 'creator-studio-agent')).toHaveLength(1)
+    expect(plugins.filter(row => row.name.includes('tool-executor')))
+      .toEqual(official.filter(row => row.name.includes('tool-executor')))
   })
   it('honors independently disabled groups without removing plugin development or creator instructions', () => {
     const plugins = creatorComposition(document, product, ['builtin:workspace', 'builtin:collaboration', 'builtin:workflow', 'builtin:web'])

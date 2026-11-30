@@ -24,6 +24,9 @@ export function submittedRoleplayBlocks(speakers: readonly Speaker[], callId: st
   onBody?: (block: RoleplayReplyBlock, field: string) => void): RoleplayReplyBlock[] {
   const blocks: RoleplayReplyBlock[] = []
   for (const { field, ...speaker } of speakers) {
+    // RETIRE WHEN: supported sessions and imports no longer carry tool replies
+    // stored under a role-name key. Remove this implicit key and its history/edit
+    // fixtures once every supported receipt supplies the exact content field.
     const key = field ?? speaker.speakerName
     const text = readText(key)
     if (typeof text === 'string' && text.trim()) {

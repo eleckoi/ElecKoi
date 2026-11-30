@@ -1,12 +1,17 @@
-import { asc, eq } from 'drizzle-orm'
+import { asc, eq, sql } from 'drizzle-orm'
 import type { AgentSettingLibraryRuntimeContext } from '@shared/contracts/agent/runtime'
 import { globalSettingLibraryCollectionSchema, globalSettingLibrarySchema, globalSettingRuntimeId,
   type GlobalSettingLibraryCollection } from '@shared/contracts/settingLibrary/global'
+import { settingLibraryEntrySchema } from '@shared/contracts/settingLibrary/schemas'
 import { DesktopError } from '@shared/foundation/DesktopError'
 import { ELECKOI_FAILURE_CODES } from '@shared/contracts/errors/codes'
 import { validateSettingLibraryTree } from '../settingLibraries'
 import type { ElecKoiSqliteStore } from '@product-data/storage/sqlite/SqliteDatabase'
 import { globalSettingLibraries, globalSettingLibraryState } from '@product-data/storage/sqlite/schema/common'
+
+const catalogEntries = settingLibraryEntrySchema.pick({
+  id: true, title: true, groupId: true, kind: true, agentReadStrategy: true, contentMode: true, enabled: true, triggerMode: true,
+}).array()
 
 export class GlobalSettingLibraryRepository {
   constructor(private readonly store: ElecKoiSqliteStore) {}
@@ -17,6 +22,44 @@ export class GlobalSettingLibraryRepository {
       libraries: this.store.db.select().from(globalSettingLibraries).orderBy(asc(globalSettingLibraries.sortIndex)).all()
         .map(row => globalSettingLibrarySchema.parse(JSON.parse(row.configurationJson)))
     }
+  }
+
+  authoringCatalog(libraryId?: string) {
+    const configuration = globalSettingLibraries.configurationJson
+    const revision = this.store.db.select({ value: globalSettingLibraryState.revision }).from(globalSettingLibraryState).get()?.value ?? 0
+    const libraries = this.store.db.select({
+      id: globalSettingLibraries.id,
+      name: sql<string>`${configuration} ->> '$.name'`,
+      enabled: sql<number>`${configuration} ->> '$.enabled'`,
+      groups: sql<string>`${configuration} -> '$.groups'`,
+      promptPositions: sql<string>`${configuration} -> '$.promptPositions'`,
+      entries: sql<string>`(select json_group_array(json_object(
+        'id', entry.value -> '$.id', 'title', entry.value -> '$.title', 'groupId', entry.value -> '$.groupId',
+        'kind', entry.value -> '$.kind', 'agentReadStrategy', entry.value -> '$.agentReadStrategy',
+        'contentMode', entry.value -> '$.contentMode', 'enabled', entry.value -> '$.enabled', 'triggerMode', entry.value -> '$.triggerMode'))
+        from json_each(${configuration}, '$.entries') as entry)`,
+    }).from(globalSettingLibraries).where(libraryId === undefined ? undefined : eq(globalSettingLibraries.id, libraryId))
+      .orderBy(asc(globalSettingLibraries.sortIndex)).all().map(row => ({
+        id: row.id, name: globalSettingLibrarySchema.shape.name.parse(row.name), enabled: row.enabled === 1,
+        groups: globalSettingLibrarySchema.shape.groups.parse(JSON.parse(row.groups)),
+        promptPositions: globalSettingLibrarySchema.shape.promptPositions.parse(JSON.parse(row.promptPositions)),
+        entries: catalogEntries.parse(JSON.parse(row.entries)),
+      }))
+    return { revision, libraries }
+  }
+
+  authoringEntries(libraryId: string, ids: readonly string[]) {
+    const row = this.store.db.select({
+      name: sql<string>`${globalSettingLibraries.configurationJson} ->> '$.name'`,
+      enabled: sql<number>`${globalSettingLibraries.configurationJson} ->> '$.enabled'`,
+      revision: sql<number>`coalesce((select ${globalSettingLibraryState.revision} from ${globalSettingLibraryState} where ${globalSettingLibraryState.id} = 1), 0)`,
+      entries: sql<string>`(select json_group_array(json(entry.value))
+        from json_each(${globalSettingLibraries.configurationJson}, '$.entries') as entry
+        where entry.value ->> '$.id' in (select value from json_each(${JSON.stringify(ids)})))`,
+    }).from(globalSettingLibraries).where(eq(globalSettingLibraries.id, libraryId)).get()
+    if (!row) throw new DesktopError(ELECKOI_FAILURE_CODES.lookupNotFound, `找不到唯一的条目：${libraryId}`, { what: '唯一匹配的条目' })
+    return { entries: globalSettingLibrarySchema.shape.entries.parse(JSON.parse(row.entries)), revision: row.revision,
+      source: { scope: 'global' as const, libraryId, libraryName: row.name, libraryEnabled: row.enabled === 1 } }
   }
 
   save(input: GlobalSettingLibraryCollection): GlobalSettingLibraryCollection {

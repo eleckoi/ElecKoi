@@ -2,7 +2,7 @@ import { recordCharacterEdit } from '@product-data/domain/characterCatalog'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { dirname, isAbsolute, join } from 'node:path'
-import { scriptLibrarySchema, type ScriptLibrary, type ScriptLibraryScope, type ScriptTree } from '@shared/contracts/scripts/schemas'
+import { scriptLibrarySchema, scriptTreeSchema, type ScriptLibrary, type ScriptLibraryScope, type ScriptTree } from '@shared/contracts/scripts/schemas'
 import { scriptLibraries } from '@product-data/storage/sqlite/schema/common'
 import type { ElecKoiDatabase, ElecKoiSqliteStore } from '@product-data/storage/sqlite/SqliteDatabase'
 import { ELECKOI_FAILURE_CODES } from '@shared/contracts/errors/codes'
@@ -70,25 +70,73 @@ export class ScriptLibraryRepository {
   }
 
   get(scope: ScriptLibraryScope, ownerId: string, db = this.store.db): ScriptLibrary {
+    return this.readLibrary(scope, ownerId, db)
+  }
+
+  authoringCatalog(scope: ScriptLibraryScope, ownerId: string) {
+    const { trees, ...library } = this.readLibrary(scope, ownerId, this.store.db, { kind: 'catalog' })
+    const items = trees.map(tree => tree.type === 'folder'
+      ? { id: tree.id, type: tree.type, name: tree.name, enabled: tree.enabled,
+        scripts: tree.scripts.map(({ id, name, enabled, runtime }) => ({ id, name, enabled, runtime })) }
+      : { id: tree.id, type: tree.type, name: tree.name, enabled: tree.enabled, runtime: tree.runtime })
+    return { ...library, items }
+  }
+
+  authoringEntries(scope: ScriptLibraryScope, ownerId: string, ids: readonly string[]) {
+    const { trees, variables: _variables, ...library } = this.readLibrary(scope, ownerId, this.store.db, { kind: 'entries', ids })
+    const byId = new Map(trees.map(tree => [tree.id, tree]))
+    return { ...library, items: ids.map(id => byId.get(id)!) }
+  }
+
+  private readLibrary(scope: ScriptLibraryScope, ownerId: string, db: ElecKoiDatabase,
+    selection?: { kind: 'catalog' } | { kind: 'entries'; ids: readonly string[] }): ScriptLibrary {
     const empty = scriptLibrarySchema.parse({ scope, ownerId, enabled: false, revision: 0, trees: [], variables: {} })
     this.requireOwner(empty, db)
     const row = db.select().from(scriptLibraries).where(and(
       eq(scriptLibraries.scope, scope), eq(scriptLibraries.ownerId, ownerId),
     )).get()
-    if (!row) return empty
+    const missing = (id: string) => new DesktopError(ELECKOI_FAILURE_CODES.lookupNotFound, `找不到唯一的条目：${id}`, { what: '唯一匹配的条目' })
+    if (!row) {
+      if (selection?.kind === 'entries' && selection.ids.length) throw missing(selection.ids[0]!)
+      return empty
+    }
     const index = sourceIndex.parse(parseStoredJson(row.treesJson, '脚本库树'))
+    let selected = index.items
+    if (selection?.kind === 'entries') {
+      const byId = new Map<string, SourceIndex['items'][number] | null>()
+      for (const entry of index.items.flatMap(item => item.type === 'folder' ? [item, ...item.scripts] : [item])) {
+        const id = z.string().min(1).parse(entry.metadata.id)
+        byId.set(id, byId.has(id) ? null : entry)
+      }
+      selected = [...new Set(selection.ids)].map(id => {
+        const entry = byId.get(id)
+        if (!entry) throw missing(id)
+        return entry
+      })
+    }
     let changed = false
+    const sources = new Map<string, { content: string; hash: string }>()
     const read = (script: z.infer<typeof storedScript>) => {
-      const content = this.files.read(script.sourceFile), hash = sourceHash(content)
+      if (selection?.kind === 'catalog') return { ...script.metadata, content: '' }
+      let source = sources.get(script.sourceFile)
+      if (!source) {
+        const content = this.files.read(script.sourceFile)
+        source = { content, hash: sourceHash(content) }
+        sources.set(script.sourceFile, source)
+      }
+      const { content, hash } = source
       if (script.sourceHash !== hash) { script.sourceHash = hash; changed = true }
       return { ...script.metadata, content }
     }
-    const trees = index.items.map(item => item.type === 'folder'
+    const trees = selected.map(item => item.type === 'folder'
       ? { ...item.metadata, scripts: item.scripts.map(read) } : read(item))
+    // Selecting a folder and a contained script can put it in the result twice.
+    const libraryTrees = selection?.kind === 'entries' ? [] : trees
     const library = scriptLibrarySchema.parse({
       scope: row.scope, ownerId: row.ownerId, enabled: Boolean(row.enabled), revision: row.revision,
-      trees, variables: parseStoredJson(row.variablesJson, '变量配置'),
+      trees: libraryTrees, variables: parseStoredJson(row.variablesJson, '变量配置'),
     })
+    if (selection?.kind === 'entries') library.trees = trees.map(tree => scriptTreeSchema.parse(tree))
     // External editors change the authoritative source, invalidating older UI drafts.
     if (changed) {
       library.revision++

@@ -180,6 +180,7 @@ export function MobileWindow(props) {
       ? chat.sessionId === target.sessionId
       : chat.chatCharacter.character_id === target.characterId);
     if (alreadyOpen) {
+      if (target.characterId) chat.restoreCharacterEntry(target.characterId);
       enterConversation(source);
       return;
     }

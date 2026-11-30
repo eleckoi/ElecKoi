@@ -1,6 +1,6 @@
 import { recordCharacterEdit } from '@product-data/domain/characterCatalog'
 import { createHash, randomUUID } from 'node:crypto'
-import { and, asc, eq, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import type {
   RegexRule,
   RegexRuleCollection,
@@ -163,6 +163,9 @@ export function saveRegexScopeEnabled(db: ElecKoiDatabase, scope: 'global' | 'ch
 }
 
 export class RegexRuleRepository {
+  private authoringRevisionStamp: string | undefined
+  private readonly authoringRevisions = new Map<string, string>()
+
   constructor(
     private readonly store: ElecKoiSqliteStore,
     private readonly agentPresetRegexes: AgentPresetRegexPort
@@ -189,16 +192,66 @@ export class RegexRuleRepository {
       if (ownerId) throw new DesktopError(ELECKOI_FAILURE_CODES.internal, '全局正则使用空归属编号。', { what: '全局正则的归属编号' })
       return this.store.db.select().from(globalRegexRules).orderBy(asc(globalRegexRules.sortIndex)).all().map(rowToRule)
     }
-    const collection = this.readEditor({ scope, ownerId })
-    return scope === 'preset' ? collection.agentPresetRules : collection.characterRules
+    const target = regexEditorTargetSchema.parse({ scope, ownerId })
+    const db = this.store.db
+    if (target.scope === 'preset') return this.agentPresetRegexes.readRegexRules(ownerId, db).rules
+    requireCharacter(db, ownerId)
+    return db.select().from(characterRegexRules).where(eq(characterRegexRules.characterId, ownerId))
+      .orderBy(asc(characterRegexRules.sortIndex)).all().map(rowToRule)
   }
 
   readLibrary(scope: 'global' | 'character' | 'preset', ownerId: string) {
     const rules = this.readScope(scope, ownerId)
     const enabled = this.scopeEnabled(scope, ownerId)
     return regexLibrarySchema.parse({ scope, ownerId, enabled, rules,
-      ownerRevision: createHash('sha256').update(JSON.stringify({ enabled, rules })).digest('hex'),
-      revision: this.store.db.select().from(regexState).where(eq(regexState.singletonId, 1)).get()?.revision ?? 0 })
+      ownerRevision: this.ownerRevision(enabled, rules), revision: this.currentRevision() })
+  }
+
+  authoringCatalog(scope: 'global' | 'character', ownerId: string) {
+    const revisions = this.authoringRevisionCache()
+    const library = this.readLibrary(scope, ownerId)
+    revisions?.set(JSON.stringify([scope, ownerId]), library.ownerRevision)
+    return library
+  }
+
+  authoringEntries(scope: 'global' | 'character', ownerId: string, ids: readonly string[]) {
+    const revisions = this.authoringRevisionCache()
+    const key = JSON.stringify([scope, ownerId])
+    const ownerRevision = revisions?.get(key)
+    if (ownerRevision === undefined) {
+      const { rules, ...library } = this.readLibrary(scope, ownerId)
+      revisions?.set(key, library.ownerRevision)
+      const selected = new Set(ids)
+      return { ...library, rules: rules.filter(rule => selected.has(rule.id)) }
+    }
+    const db = this.store.db, requested = sql`(select value from json_each(${JSON.stringify(ids)}))`
+    if (scope === 'character') requireCharacter(db, ownerId)
+    const rows = scope === 'global'
+      ? db.select().from(globalRegexRules).where(inArray(globalRegexRules.id, requested)).all()
+      : db.select().from(characterRegexRules).where(and(eq(characterRegexRules.characterId, ownerId), inArray(characterRegexRules.id, requested))).all()
+    return { scope, ownerId, enabled: this.scopeEnabled(scope, ownerId), ownerRevision,
+      revision: this.currentRevision(), rules: rows.map(rowToRule) }
+  }
+
+  private ownerRevision(enabled: boolean, rules: RegexRule[]) {
+    return createHash('sha256').update(JSON.stringify({ enabled, rules })).digest('hex')
+  }
+
+  private currentRevision() {
+    return this.store.db.select({ revision: regexState.revision }).from(regexState).where(eq(regexState.singletonId, 1)).get()?.revision ?? 0
+  }
+
+  private authoringRevisionCache() {
+    if (this.store.native.inTransaction) return undefined
+    // Owner hashes must also expire when imports/deletions change rules outside the regex editor.
+    const { changes, data_version } = this.store.db.get<{ changes: number; data_version: number }>(
+      sql`select total_changes() as changes, data_version from pragma_data_version`)
+    const stamp = `${changes}:${data_version}`
+    if (stamp !== this.authoringRevisionStamp) {
+      this.authoringRevisionStamp = stamp
+      this.authoringRevisions.clear()
+    }
+    return this.authoringRevisions
   }
 
   saveLibrary(input: RegexLibrary, enabledRuleIds: string[]): RegexLibrary {

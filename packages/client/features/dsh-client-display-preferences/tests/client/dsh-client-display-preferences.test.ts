@@ -50,6 +50,19 @@ function clientHarness() {
 }
 
 describe('DSH display preferences', () => {
+  it('loads saved preferences before applying a queued update and skips unchanged values', async () => {
+    const { remote, model, cleanup } = clientHarness()
+    try {
+      await model.updateUi((current: Record<string, unknown>) => current)
+      expect(model.getSnapshot().ui).toEqual({ pinned_chat_ids: ['chat-a'] })
+      expect(remote.eleckoiDisplayPreferences.updateUi).not.toHaveBeenCalled()
+      await model.updateUi({ hidden_message_character_ids: ['role-a'] })
+      expect(remote.eleckoiDisplayPreferences.updateUi).toHaveBeenCalledWith({
+        pinned_chat_ids: ['chat-a'], hidden_message_character_ids: ['role-a']
+      }, 2)
+    } finally { cleanup() }
+  })
+
   it('saves and reloads independent roleplay surface settings through the existing Remote', async () => {
     const { model, remote, cleanup } = clientHarness()
     const roleplay_style = { backdrop_enabled: true, backdrop_blur: 32, backdrop_tint: null,

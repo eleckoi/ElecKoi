@@ -1,10 +1,11 @@
 import { recordCharacterEdit } from '@product-data/domain/characterCatalog'
-import { and, asc, eq, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import type { VariableConfig, VariableConfigVersion } from '@shared/contracts/variables/schemas'
 import { variableConfigSchema } from '@shared/contracts/variables/schemas'
 import { ELECKOI_FAILURE_CODES } from '@shared/contracts/errors/codes'
 import { DesktopError } from '@shared/foundation/DesktopError'
 import { errorMessage } from '@shared/foundation/errorMessage'
+import { generatedInitialStateJson } from '@shared/foundation/variables/initialState'
 import { requireCharacter } from '@product-data/domain/personas'
 import type { ElecKoiDatabase, ElecKoiSqliteStore } from '@product-data/storage/sqlite/SqliteDatabase'
 import {
@@ -61,6 +62,58 @@ function parseStringList(raw: string): string[] {
 
 export class VariableConfigRepository {
   constructor(private readonly store: ElecKoiSqliteStore) {}
+
+  private authoringVersionId(characterId: string) {
+    const db = this.store.db
+    requireCharacter(db, characterId)
+    const config = db.select({ id: variableConfigs.activeVersionId }).from(variableConfigs)
+      .where(eq(variableConfigs.characterId, characterId)).get()
+    if (config && !db.select({ id: variableConfigVersions.versionId }).from(variableConfigVersions)
+      .where(and(eq(variableConfigVersions.characterId, characterId), eq(variableConfigVersions.versionId, config.id))).get()) {
+      throw new DesktopError(ELECKOI_FAILURE_CODES.lookupNotFound, '当前变量配置版本不存在。', { what: '当前变量配置版本' })
+    }
+    return config?.id
+  }
+
+  authoringCatalog(characterId: string) {
+    const activeVersionId = this.authoringVersionId(characterId)
+    if (activeVersionId === undefined) {
+      const { id, name, objects, variables, schemaCode, initialStateJson } = emptyVariableConfigVersion()
+      return { activeVersionId: id, versions: [{ id, name }], objects, variables, schemaCode, initialStateJson }
+    }
+    const db = this.store.db
+    const versions = db.select({ id: variableConfigVersions.versionId, name: variableConfigVersions.name })
+      .from(variableConfigVersions).where(eq(variableConfigVersions.characterId, characterId))
+      .orderBy(asc(variableConfigVersions.sortIndex)).all()
+    const objects = db.select({ payload: variableConfigObjects.payloadJson }).from(variableConfigObjects)
+      .where(and(eq(variableConfigObjects.characterId, characterId), eq(variableConfigObjects.versionId, activeVersionId)))
+      .orderBy(asc(variableConfigObjects.sortIndex)).all().map(row => readVariableObject(row.payload))
+    const variables = db.select({ payload: variableConfigVariables.payloadJson }).from(variableConfigVariables)
+      .where(and(eq(variableConfigVariables.characterId, characterId), eq(variableConfigVariables.versionId, activeVersionId)))
+      .orderBy(asc(variableConfigVariables.sortIndex)).all().map(row => readVariable(row.payload))
+    const { initialStateJson, schemaCode } = this.authoringRuntime(characterId, activeVersionId)
+    return { activeVersionId, versions, objects, variables, schemaCode,
+      initialStateJson: initialStateJson || generatedInitialStateJson(objects, variables) }
+  }
+
+  authoringEntries(characterId: string, ids: readonly string[]) {
+    const versionId = this.authoringVersionId(characterId)
+    if (versionId === undefined) return []
+    return this.store.db.select({ payload: variableConfigVariables.payloadJson }).from(variableConfigVariables)
+      .where(and(eq(variableConfigVariables.characterId, characterId), eq(variableConfigVariables.versionId, versionId),
+        inArray(variableConfigVariables.variableId, sql`(select value from json_each(${JSON.stringify(ids)}))`)))
+      .all().map(row => readVariable(row.payload))
+  }
+
+  private authoringRuntime(characterId: string, versionId: string) {
+    const contents = this.store.db.select({ kind: variableConfigVersionContents.kind, content: variableConfigVersionContents.content })
+      .from(variableConfigVersionContents)
+      .where(and(eq(variableConfigVersionContents.characterId, characterId), eq(variableConfigVersionContents.versionId, versionId))).all()
+    return {
+      initialStateJson: contents.find(row => row.kind === VARIABLE_INITIAL_STATE_CONTENT_KIND)?.content ?? '{}',
+      schemaCode: contents.find(row => row.kind === VARIABLE_SCHEMA_CODE_CONTENT_KIND)?.content ?? '',
+    }
+  }
 
   get(characterId: string, db: ElecKoiDatabase = this.store.db): VariableConfig {
     requireCharacter(db, characterId)

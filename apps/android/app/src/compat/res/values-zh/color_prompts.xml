@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gecko_choose_color">选择颜色</string>
+    <string name="gecko_invalid_color">请输入六位颜色代码，例如 #336699。</string>
+</resources>

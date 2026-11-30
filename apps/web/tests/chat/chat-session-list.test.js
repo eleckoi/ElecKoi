@@ -76,19 +76,28 @@ describe("conversation list entries", () => {
       session("older-session", "same-character", "2026-09-19T01:00:00Z"),
     ];
 
-    const collapsed = collapseSessionsByCharacter(sortSessionsByPinned(allSessions, []), "");
-    const visible = filterHiddenConversationEntries(collapsed, ["latest-session"]);
-
-    expect(visible).toEqual([]);
+    for (const active of ["latest-session", "older-session"]) {
+      const collapsed = collapseSessionsByCharacter(sortSessionsByPinned(allSessions, []), active);
+      expect(collapsed.map((item) => item.id)).toEqual([active]);
+      expect(filterHiddenConversationEntries(collapsed, ["same-character"])).toEqual([]);
+      expect(filterHiddenConversationEntries(collapsed, ["latest-session"])).toEqual(collapsed);
+    }
     expect(allSessions.map((item) => item.id)).toEqual(["latest-session", "older-session"]);
   });
 
-  it("restores only the matching hidden entry when that conversation becomes active again", () => {
-    const hidden = ["other-session", "active-session", "older-session"];
+  it("keeps unbound records separate from same-named characters and each other", () => {
+    const unbound = ["role-a", "chat-b"].map((id) => ({ id, character_id: "", character_name: "同名" }));
+    const bound = { id: "chat-a", character_id: "role-a", character_name: "同名" };
+    const collapsed = collapseSessionsByCharacter([bound, ...unbound], "");
+    expect(filterHiddenConversationEntries(collapsed, ["role-a"])).toEqual(unbound);
+  });
 
-    expect(restoreConversationEntry(hidden, "active-session")).toEqual([
-      "other-session",
-      "older-session",
+  it("restores only the matching character entry", () => {
+    const hidden = ["other-role", "active-role", "third-role"];
+
+    expect(restoreConversationEntry(hidden, "active-role")).toEqual([
+      "other-role",
+      "third-role",
     ]);
     expect(restoreConversationEntry(hidden, "missing")).toEqual(hidden);
   });

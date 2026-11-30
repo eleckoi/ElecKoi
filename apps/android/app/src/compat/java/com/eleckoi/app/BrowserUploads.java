@@ -4,6 +4,7 @@ import java.io.*;
 import java.nio.channels.*;
 import java.nio.file.*;
 import java.util.*;
+import java.util.function.BooleanSupplier;
 
 /** Owns readable upload files for the lifetime of one browser session. */
 final class BrowserUploads implements AutoCloseable {
@@ -47,19 +48,28 @@ final class BrowserUploads implements AutoCloseable {
         }
     }
     synchronized List<File> stage(List<Input> inputs) throws IOException {
+        return stage(inputs, () -> false);
+    }
+    synchronized List<File> stage(List<Input> inputs, BooleanSupplier cancelled) throws IOException {
         if(!Files.isDirectory(root)) throw new IOException("Upload session is closed");
         List<File> staged=new ArrayList<>();
         List<Path> owned=new ArrayList<>();
+        byte[] buffer=new byte[64 * 1024];
         try {
             for(Input input:inputs) {
+                if(cancelled.getAsBoolean()) throw new IOException("Upload was cancelled");
                 if(input.name==null || input.name.isEmpty() || input.name.equals(".") || input.name.equals("..")
                     || input.name.indexOf('/')>=0 || input.name.indexOf('\\')>=0 || input.name.indexOf('\0')>=0)
                     throw new IOException("Selected file has no valid display name");
                 Path directory=Files.createTempDirectory(root,"selection-"); owned.add(directory);
                 Path file=directory.resolve(input.name); owned.add(file);
-                try(InputStream source=input.source.open()) {
+                try(InputStream source=input.source.open(); OutputStream output=Files.newOutputStream(file)) {
                     if(source==null) throw new IOException("Selected file could not be opened");
-                    Files.copy(source,file);
+                    int count;
+                    while((count=source.read(buffer))!=-1) {
+                        if(cancelled.getAsBoolean()) throw new IOException("Upload was cancelled");
+                        output.write(buffer,0,count);
+                    }
                 }
                 staged.add(file.toFile());
             }
@@ -69,6 +79,13 @@ final class BrowserUploads implements AutoCloseable {
             Collections.reverse(owned);
             for(Path file:owned) try { Files.deleteIfExists(file); } catch(IOException cleanup) { error.addSuppressed(cleanup); }
             throw error;
+        }
+    }
+    synchronized void discard(List<File> files) throws IOException {
+        for(File file:files) {
+            Path path=file.toPath();
+            Files.deleteIfExists(path);
+            Files.deleteIfExists(path.getParent());
         }
     }
     @Override public synchronized void close() throws IOException {

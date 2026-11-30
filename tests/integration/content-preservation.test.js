@@ -17,7 +17,7 @@ import { apply as applyTavily } from "../../packages/host/web-search-tavily/src/
 import { apply as applySettingTools } from "../../apps/desktop/resources/dsh/setting-library-tools.mjs";
 import { importVariableConfig } from "../../apps/web/src/modules/variables/model/variableConfigTransfer.js";
 import { parseSettingLibraryFile } from "../../apps/web/src/modules/settingLibraries/model/settingLibraryTransfer.js";
-import { requestProjectionPlan, projectRequestMessages, sessionInstructions } from "../../packages/client/features/dsh-client-roleplay/src/host/conversation-context.mjs";
+import { requestProjectionPlan, projectRequestMessages, standingSettingInstructions } from "../../packages/client/features/dsh-client-roleplay/src/host/conversation-context.mjs";
 import { normalizeReleaseNotes } from "../../apps/desktop/src/main/modules/updates/UpdateService";
 
 vi.mock('electron-updater', () => ({ default: { autoUpdater: {} } }));
@@ -90,7 +90,7 @@ describe("complete authored content across requests, imports, and persistence", 
     }] } };
     expect(requestProjectionPlan(context)[0].content).toBe(content);
     context.settingLibrary.entries[0].position = "instructions";
-    expect(sessionInstructions({ conversationContext: context })).toBe(content);
+    expect(standingSettingInstructions(context)).toBe(content);
   });
   it("keeps distinct long setting IDs in actual request messages", () => {
     const prefix = "i".repeat(128);

@@ -15,7 +15,7 @@
 ## 四层加载
 
 1. **常驻入口**：简短说明当前角色、能力发现方式和技能路由；默认不放完整 SDK、教程或所有领域参数。
-2. **任务技能**：正式 DSH `skill` 工具按名称加载 `SKILL.md`。角色配置及脚本、资产、常规楼层界面、独立前端项目分别有技能。
+2. **任务技能**：正式 DSH `skill` 工具按名称加载 `SKILL.md`。角色配置及脚本、资产、常规楼层界面、独立前端项目和酒馆角色卡转换分别有技能。
 3. **专题参考**：技能正文按任务指向 `references/*.md`；文件读取工具读取实际随包文件。SDK 方法、EJS 阶段、资产打包各自按需展开。
 4. **实时操作合同**：`eleckoi_list_toolsets` 查能力组；`eleckoi_describe_toolset` 默认返回该组准确参数，operation_ids 可缩小范围，include_schema=false 明确选择摘要；`eleckoi_call_capability` 执行普通操作，或单独传 result 续读已有回执。
 
@@ -25,11 +25,11 @@
 
 ## 随包与更新
 
-四个角色创作技能放在 `packages/client/features/dsh-client-shell/skills/`。现有 `@eleckoi/dsh-runtime` 已通过正式 `dsh-skill-filesystem` provider 注册此根目录，因此不新增技能协议或第二个文档读取工具。
+角色创作技能放在 `packages/client/features/dsh-client-shell/skills/`。现有 `@eleckoi/dsh-runtime` 通过正式 `dsh-skill-filesystem` provider 注册此根目录。
 
 `pnpm generate:plugin-docs` 将维护文档同步到对应技能的 references；`pnpm check:plugin-docs` 校验来源与副本。技能主体保持短小，参考文件必须一并分发。安装版通过 Host 文件读取工具访问随包路径，不能要求用户工作区含有 ElecKoi 源码，也不能用 shell 假定 app.asar 是普通目录。
 
-已有创作预设不因知识更新被重写；当前运行指引及技能目录直接提供新入口。模型是否主动读取取决于任务匹配和实际调用，不能把“已登记技能”描述为“AI 已读完参考”。
+已有创作预设直接使用当前运行指引及技能目录。酒馆卡转换流程维护在 [eleckoi-convert-tavern-card/SKILL.md](../packages/client/features/dsh-client-shell/skills/eleckoi-convert-tavern-card/SKILL.md)，调整转换方法编辑该文件即可。
 
 ## 写入与范围
 

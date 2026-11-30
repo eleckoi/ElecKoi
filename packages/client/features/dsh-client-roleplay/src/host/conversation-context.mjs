@@ -45,7 +45,7 @@ export function installConversationContext(agent, snapshotRoot, previews, runtim
     const snapshot = preview ?? read()
     const conversationContext = preview ? snapshot.conversationContext : await placedSettings(snapshot.conversationContext)
     const illustration = agentCtx.get('eleckoiAutoIllustration')?.instructions(snapshot) ?? ''
-    const instructions = sessionInstructions({ ...snapshot, conversationContext }, illustration)
+    const instructions = roleplaySessionInstructions({ ...snapshot, conversationContext }, illustration)
     return {
       ...assembly,
       sections: instructions ? [{ name: 'eleckoi:session-instructions', text: instructions, interpolate: false }, ...assembly.sections] : assembly.sections
@@ -279,14 +279,18 @@ function prependRequestInstructions(messages, instructions) {
   return messages
 }
 
-export function sessionInstructions(snapshot, imageInstructions = '') {
-  const additions = settingInjections(snapshot.conversationContext)
+export function standingSettingInstructions(context) {
+  return settingInjections(context)
     .filter((entry) => entry.anchor === 'instructions')
     .map((entry) => entry.content)
+    .join('\n\n')
+}
+
+function roleplaySessionInstructions(snapshot, imageInstructions) {
   const output = roleplayReplyEnabled(snapshot)
     ? [roleplayReplyInstructions, imageInstructions]
     : ['当前预设已关闭角色扮演正文。完成本轮所需的其他工具操作即可。']
-  return [snapshot.model?.systemPrompt, ...additions, ...output]
+  return [snapshot.model?.systemPrompt, standingSettingInstructions(snapshot.conversationContext), ...output]
     .filter((value) => typeof value === 'string' && value.trim())
     .join('\n\n')
 }

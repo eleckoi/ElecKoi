@@ -154,6 +154,8 @@ v16→v17 在单个原子步骤中为两张原有表增加来源列，保留初�
 
 ### 统一待退役清单
 
+- [消息页旧会话隐藏标记](../packages/host/product-data/src/domain/conversations/hiddenMessageEntries.ts) 在 Host 读取或保存 `eleckoi-display-preferences.ui` 时，把旧 `hidden_chat_ids` 按聊天目录里的角色 ID 转为 `hidden_message_character_ids`。找不到角色归属的标记直接丢弃，已有的新字段优先。下次界面偏好保存成功后，旧字段从 DSH settings 消失。只更新消息页角色入口的显示偏好。停止支持可能带该旧字段的安装直接升级与备份恢复后，删除转换函数、Product Data 方法、Display Preferences Remote 的读写调用和旧字段专项回归，保留按角色显隐的业务回归。
+
 - [Linux `.deb` 安装结果适配](../apps/desktop/src/main/modules/updates/LinuxDebUpdater.ts) 在 Linux 用户确认安装后，用系统 APT 的事务结果判断成功，避免锁定的 `DebUpdater` 在安装失败后把依赖修复当成安装成功。适配只影响已校验安装包的系统交接，不转换应用数据。锁定上游可正确报告安装失败、授权取消和成功重启，并通过 Mint 覆盖更新及失败重试后，移除适配、更新插件中的选择、专项回归及本条登记。
 
 - [Windows 完整安装包续传适配](../apps/desktop/src/main/modules/updates/full-installer-resume.ts) 在完整包下载中，把尚未下完的安装包和校验信息存到更新缓存根目录的 `resume/`，与 `pending/` 并列。完整包校验通过后交回更新器。确认目标已替换、切换渠道或已有可安装的更新时，清理续传缓存。锁定的上游 Windows 完整包下载能在中断和重启后续传，并通过替换目标、完整校验和清理回归后，先清理仍支持升级的安装中残留的旧 `resume/`，再移除此适配、下载和协调器接入、适配专用回归及本条登记。保留更新全流程回归。
@@ -161,6 +163,7 @@ v16→v17 在单个原子步骤中为两张原有表增加来源列，保留初�
 - [角色聊天压缩计量适配](../packages/client/features/dsh-client-roleplay/src/host/conversation-context.mjs) 在角色会话发包前，按包含角色设定和提示词规则的最终请求估算自动压缩压力。范围和工具配对由 DSH 原生引擎决定。这段适配不转换持久历史。锁定的上游可以计量最终请求并在原生压缩后重建请求，且自动、手动、阈值和工具配对回归均通过时，将请求投影和预览移到官方入口，删除 Agent Loop、Compaction Basic、Token Meter 三个补丁中的对应段和登记，更新锁文件。
 
 - [DSH 摘要请求超限恢复](../patches/@deepseek-ai__dsh-compaction-basic@0.2.2-rc.5.patch) 在自动压缩、模型拒绝聊天后的恢复或会话级手动压缩中，收到摘要请求的 `CONTEXT_WINDOW_EXCEEDED` 后改用原范围内更短、工具配对完整的前缀。仅成功摘要覆盖对应的请求历史，旧会话文件原始事件保持可读。上游在这些入口通过同样的超限、工具配对和冷读回归后，移除重试代码、启用参数及本项，刷新补丁锁定值；保留正常压缩和精确选区合同。
+- [DSH 裁剪器的指定结果替换](../patches/@deepseek-ai__dsh-compaction-tool-result-pruner@0.2.2-rc.5.patch) 在角色聊天开始新回合时，为已有会话的旧工具结果生成可读回的占位，沿用官方结果配对与计量事件。上游提供按指定结果写入替换且保留配对、计量和原日志的公开接口，并通过同回合与跨回合回归后，移除补丁、依赖锁定补丁值和本项，切换同一调用点到上游接口，保留角色预设的回合规则与业务回归。
 
 - [酒馆 V1 角色卡导入](../packages/host/product-data/src/domain/characterTransfer/characterCardFormats.ts) 在解析独立 JSON 或 PNG 内嵌角色卡时识别根层角色字段，以共用转换流程生成当前角色、设定和开场白。停止支持 SillyTavern V1 JSON 和 PNG 导入后，删除根层识别、V1 作者备注映射及专项回归。
 
@@ -190,6 +193,7 @@ v16→v17 在单个原子步骤中为两张原有表增加来源列，保留初�
 | [正式角色预设升级](../packages/host/product-data/src/storage/sqlite/migrations/0020CharacterCast.ts)与[预设导入转换](../packages/host/product-data/src/domain/agentPresets/upgradeFinalRoleplayPreset.ts) | 正式停止支持 v19 及更早库直升后，移除数据库转换函数、调用和专项回归。受支持的预设导入也不再接受旧默认计划和位置后，移除共用转换器、导入调用和专项回归 | v19→v20 事务和旧预设导入更新默认标题、位置名称和默认计划。数据库升级补齐缺失的回复工具组，保留已关闭的选择。提示词正文从文件读取。 |
 | [旧自动配图来源](../packages/client/features/dsh-client-roleplay/src/host/generated-image-result.mjs) | 支持的 Session 与导入中没有从 `ACTION_CALL` 文本指令生成的图片 | 旧图重新生成时从原助手事件读取分镜。退役时删除旧文本解析、无 `replyCallId` 的重生图分支和历史回归。保留通过原回复工具调用查找分镜。 |
 | [单发言者回执](../packages/host/product-api/src/roleplayReplyText.ts)与[旧子代理发言](../packages/host/product-api/src/roleplayReplyMessages.ts) | 核对仍支持的 Session 历史与导入来源，确认回执统一使用 `speakers` 且已完成的子代理回复统一保存 `blocks` | 打开聊天、读取历史或编辑原有回复时，读取旧 `speaker` 及子代理单发言者正文，保留角色身份和原正文。届时同步移除 Host、[Client 投影](../packages/client/features/dsh-client-conversations/src/client.js)的旧字段读取及其专项覆盖，保留实时子代理正文与新分段编辑。 |
+| [旧角色名参数读取](../packages/client/features/dsh-client-conversations/src/client.js)与[旧回执正文键](../packages/host/product-api/src/roleplayReplyText.ts) | 核对受支持的 Session、历史回放、恢复和导入来源，确认已无以角色名为外层键的回复，而且成功回执都有明确的正文键 | 读取旧主对话和子代理工具投影及编辑旧回复时，按原工具参数关联角色与正文。退役时一并移除旧流式分支、回执的角色名键回退、旧格式识别和相应的回放、编辑与混合历史覆盖。 |
 | [开发 v2、v6 同版本整理](../packages/host/product-data/src/storage/sqlite/installSchema.ts) | 分别停止支持对应开发基线直接升级 | 对应整理函数、专用入口和 fixture；v2 共享整理函数仍被 `0002` 使用时继续保留 |
 | [模型设置 schema v0/v1 → v2](../packages/client/features/dsh-client-models/src/index.js) | 支持的升级和 profile 恢复入口均已保存至少 schema v2 的设置 | 旧 schema 转换、专用常量与用例；函数和启动调用须等两段整理均退役，保留当前设置合同和插件装配 |
 | [旧子 Agent 占位路由](../packages/client/features/dsh-client-models/src/index.js) | 停止支持 v0.2.3 之前版本直升，且支持的 profile 恢复入口不再携带该路由 | 占位路由过滤、专用常量与用例；与模型设置 schema 转换分别核对 |

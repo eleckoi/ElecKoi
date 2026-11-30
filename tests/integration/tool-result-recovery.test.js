@@ -1,4 +1,5 @@
 import { executeToolCall } from '../helpers/tool-call.js'
+import { officialTrajectoryFixture } from '../helpers/officialTrajectory.js'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import { runtimeContextsFor } from '../helpers/runtime-contexts.js'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
@@ -116,7 +117,234 @@ async function profileFixture(platform, existingRoot) {
   return { ctx: running.ctx, root, setStream(value) { stream = value } }
 }
 
+it.each(['desktop', 'android'])('%s calls Studio tools directly for single and batch reads, with scoped receipts and trajectory', async platform => {
+  const f = await profileFixture(platform), { ctx } = f, data = ctx.eleckoiProductData
+  const characterId = 'synthetic-native-author'
+  data.createCharacter({ id: characterId, name: '合成创作角色' })
+  const entry = { ...emptyEntry(), title: '合成设定', content: '合成长正文😀'.repeat(35_000) + '|合成末尾' }
+  const second = { ...emptyEntry(), title: '另一条合成设定', content: '另一条正文' }
+  data.saveSettingLibrary(characterId, { ...data.readSettingLibrary(characterId), entries: [entry, second] })
+  const variable = { id: 'native-var-a', title: '合成变量', objectId: '', enabled: false, type: 'string', defaultValue: '默认值',
+    description: '变量全文', updateRule: '', readMode: 'required', order: 1, treeViewOrder: 1, createdAt: '', updatedAt: '' }
+  const otherVariable = { ...variable, id: 'native-var-b', title: '合成另一变量', order: 2 }
+  data.saveVariableConfig(characterId, { ...data.readVariableConfig(characterId), variables: [variable, otherVariable] })
+  const regex = { id: 'native-rule-a', name: '合成正则', enabled: false, pattern: 'TOKEN', replacement: '正则替换全文',
+    targets: ['AiOutput'], displayOnly: false, promptOnly: false, runOnEdit: false, order: 0 }
+  const otherRegex = { ...regex, id: 'native-rule-b', name: '合成另一正则', order: 1 }
+  data.saveRegexLibrary({ ...data.readRegexLibrary('global', ''), rules: [regex, otherRegex] }, [])
+  const script = { id: 'native-script-a', name: '合成脚本', type: 'script', content: 'export default () => {}' }
+  const otherScript = { ...script, id: 'native-script-b', name: '合成另一脚本' }
+  data.saveScriptLibrary({ ...data.readScriptLibrary('global', ''), trees: [script, otherScript] })
+  const studio = await ctx.eleckoiCreatorStudioRuntime.create(characterId)
+  const { agent } = await ctx.sessionController.resolveAgent(studio.sessionId)
+  const name = 'eleckoi_call_capability'
+  const operations = [
+    ['settings.list', {}],
+    ['settings.read', { id: entry.id }],
+    ['settings.read_many', { ids: [second.id, entry.id] }],
+    ['settings.read', { id: 'missing-entry' }],
+    ['settings.edit', { id: entry.id, old_string: '|合成末尾', new_string: '|保存成功' }],
+    ['variables.read_many', { ids: [otherVariable.id, variable.id] }],
+    ['regex.read_many', { ids: [otherRegex.id, regex.id], target: { scope: 'global' } }],
+    ['scripts.read_many', { ids: [otherScript.id, script.id], target: { scope: 'global' } }],
+  ]
+  const requests = []
+  f.setStream(async function* (request) {
+    const step = requests.push(request) - 1
+    if (step < operations.length) {
+      const [capability_id, args] = operations[step]
+      yield { type: 'block-start', index: 0, blockType: 'tool-call' }
+      yield { type: 'block-end', index: 0, block: { type: 'tool-call', id: `native-setting-${step}`, name,
+        arguments: JSON.stringify({ capability_id, arguments: args }) } }
+      yield { type: 'finish', reason: { kind: 'tool-calls' } }
+    } else {
+      yield { type: 'block-start', index: 0, blockType: 'text' }
+      yield { type: 'block-end', index: 0, block: { type: 'text', text: '合成完成' } }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+  })
+  await ctx.sessionController.prompt({ sessionId: studio.sessionId, requestId: 'synthetic-studio-native', mode: 'queue',
+    content: [{ type: 'text', text: '验证创作工具' }] }, new AbortController().signal)
+  await agent.whenIdle()
+  expect(requests).toHaveLength(operations.length + 1)
+  for (const request of requests) {
+    const tools = request.tools.map(tool => tool.name)
+    expect(tools).toEqual(expect.arrayContaining([name, 'eleckoi_list_toolsets', 'read', 'workflow', 'subagent']))
+    expect(tools).not.toContain('run_code')
+  }
+  const toolResults = requests.at(-1).messages.filter(message => message.role === 'tool')
+  expect(toolResults.map(message => [message.toolCallId, message.isError])).toEqual(operations.map((_, i) => [`native-setting-${i}`, i === 3]))
+  expect(JSON.parse(toolResults[0].content[0].text).value.entries.map(item => item.id)).toEqual([entry.id, second.id])
+  const batchValue = index => JSON.parse(toolResults[index].content[0].text).value
+  expect(batchValue(5).variables).toMatchObject([otherVariable, variable].map(({ id, description }) => ({ id, description })))
+  expect(batchValue(6).rules).toMatchObject([otherRegex, regex])
+  expect(batchValue(7).items).toMatchObject([otherScript, script])
+
+  const events = agent.session.snapshotEvents()
+  const timeline = officialTrajectoryFixture().replace(events)
+  const nodes = timeline.eventNodes.filter(node => node.kind === 'tool-result')
+  expect(nodes.map(node => [node.callId, node.isError])).toEqual(toolResults.map(message => [message.toolCallId, message.isError]))
+  expect(nodes.every(node => node.name === name && !node.subCalls?.length)).toBe(true)
+
+  const locators = toolResults.slice(1, 3).map(message =>
+    /Full formatted result stored at: (.+?)\. Use eleckoi_call_capability/u.exec(message.content[0].text)?.[1])
+  const readPage = (owner, file_path, offset = 0) => executeToolCall(owner.ctx.tools, { callId: `native-receipt-${offset}`, name,
+    arguments: { result: { file_path, offset, limit: 32771 } }, agent: owner, signal: new AbortController().signal })
+  for (const [index, locator] of locators.entries()) {
+    expect(locator).toBeTruthy()
+    let offset = 0, original = ''
+    do {
+      const result = await readPage(agent, locator, offset)
+      expect(result.isError).toBe(false)
+      const page = JSON.parse(result.content[0].text)
+      original += page.content
+      offset = page.next_offset
+    } while (offset !== null)
+    const { value } = JSON.parse(original)
+    if (index === 0) {
+      expect(value.id).toBe(entry.id)
+      expect(value.content === entry.content).toBe(true)
+    } else {
+      expect(value.entries.map(item => item.id)).toEqual([second.id, entry.id])
+      expect(value.entries[0].content).toBe(second.content)
+      expect(value.entries[1].content === entry.content).toBe(true)
+    }
+  }
+  const peerStudio = await ctx.eleckoiCreatorStudioRuntime.create(characterId)
+  const { agent: peer } = await ctx.sessionController.resolveAgent(peerStudio.sessionId)
+  const denied = await readPage(peer, locators[1])
+  expect(denied.isError).toBe(true)
+  expect(denied.content[0].text).toContain('不属于')
+  const release = peer.ctx.tools.restrict({ deny: [name] })
+  try {
+    const blocked = await executeToolCall(peer.ctx.tools, { callId: 'disabled-capability', name,
+      arguments: { capability_id: 'settings.read', arguments: { id: second.id } }, agent: peer, signal: new AbortController().signal })
+    expect(blocked.isError).toBe(true)
+  } finally { release() }
+  expect(data.readSettingLibrary(characterId).entries[0].content.endsWith('|保存成功')).toBe(true)
+
+  for (const provider of ['spawn', 'fork']) {
+    let childRequest
+    f.setStream(async function* (request) {
+      if (request.sessionId !== agent.id && childRequest === undefined) {
+        childRequest = request
+        yield { type: 'block-start', index: 0, blockType: 'tool-call' }
+        yield { type: 'block-end', index: 0, block: { type: 'tool-call', id: 'native-child-setting', name,
+          arguments: JSON.stringify({ capability_id: 'settings.read', arguments: { id: second.id } }) } }
+        yield { type: 'finish', reason: { kind: 'tool-calls' } }
+        return
+      }
+      yield { type: 'block-start', index: 0, blockType: 'text' }
+      yield { type: 'block-end', index: 0, block: { type: 'text', text: '合成子代理完成' } }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    })
+    const child = await ctx.subagents.startActivation({ parent: agent, provider, label: '合成创作子任务', delivery: 'caller',
+      prompt: [{ type: 'text', text: '读取编辑角色的指定设定' }], signal: new AbortController().signal })
+    cleanups.push(() => child.dispose())
+    expect((await child.result).stopReason, provider).toBe('completed')
+    expect(childRequest?.tools.map(tool => tool.name)).toContain(name)
+    const { events: childEvents } = await ctx.sessionQuery.readSurface(child.childId)
+    const result = childEvents.find(event => event.type === 'tool/result' && event.data.message.toolCallId === 'native-child-setting')?.data.message
+    expect(result?.isError, provider).toBe(false)
+    expect(JSON.parse(result.content[0].text).value.content).toBe(second.content)
+  }
+}, 90_000)
+
 describe('Shipped Host tool-result composition', () => {
+  it.each(['desktop', 'android'])('%s folds every earlier roleplay tool result on the next turn and reads it back', async platform => {
+    const f = await profileFixture(platform), { ctx } = f, data = ctx.eleckoiProductData
+    const characterId = 'synthetic-round-folding'
+    data.createCharacter({ id: characterId, name: '合成回合' })
+    const library = data.readSettingLibrary(characterId)
+    const body = '合成原文𠮷😀。'.repeat(100)
+    const longBody = '合成溢出正文𠮷😀。'.repeat(20_000)
+    data.saveSettingLibrary(characterId, { ...library, entries: [
+      { ...emptyEntry(), title: '全文', content: body }, { ...emptyEntry(), title: '溢出全文', content: longBody },
+    ] })
+    const chat = await ctx.eleckoiConversationsApi.create({ metadata: { characterId } })
+    const sessionId = await ctx.eleckoiRoleplaySessions.preparePrompt(chat.conversation.id, '合成首轮')
+    const { agent } = await ctx.sessionController.resolveAgent(sessionId)
+    const filePath = join(f.root, 'tiny-result.txt')
+    writeFileSync(filePath, 'ok')
+    const requests = []
+    let originals, retainedPaths
+    const results = request => request.messages.filter(message => message.role === 'tool')
+    const contentOf = message => message.content.map(block => block.text).join('')
+
+    f.setStream(async function* (request) {
+      const step = requests.push(request)
+      let calls = []
+      if (step === 1) calls = [
+        ['eleckoi_read_setting_files', { paths: ['全文'] }, 'whole'],
+        ['read', { file_path: filePath }, 'tiny'],
+        ['read', { file_path: join(f.root, 'missing-result.txt') }, 'missing'],
+        ['eleckoi_read_setting_files', { paths: ['溢出全文'] }, 'spilled'],
+      ]
+      if (step === 2) originals = results(request)
+      if (step === 3) {
+        const folded = results(request)
+        expect(request.messages.flatMap(message => message.content)).toContainEqual({ type: 'reasoning', text: '本轮合成思考' })
+        expect(folded.map(result => result.toolCallId)).toEqual(originals.map(result => result.toolCallId))
+        expect(folded.map(result => result.isError)).toEqual(originals.map(result => result.isError))
+        expect(request.messages.flatMap(message => message.content.filter(block => block.type === 'tool-call').map(block => block.id)))
+          .toEqual(originals.map(result => result.toolCallId))
+        calls = folded.map((result, index) => {
+          const match = /^Previous tool result \((?:ok|error)\)\. (\w+) (\{.*\})$/.exec(contentOf(result))
+          expect(match, `folded result ${index}`).not.toBeNull()
+          const args = JSON.parse(match[2])
+          if (index === 3) args.result.limit = Buffer.byteLength(longBody) + 4096
+          return [match[1], args, `retrieved-${index}`]
+        })
+        retainedPaths = calls.map(([, args]) => (args.result ?? args).file_path)
+      }
+      if (step === 4) {
+        const reread = results(request).slice(originals.length)
+        expect(JSON.parse(contentOf(reread[0])).content).toBe(contentOf(originals[0]))
+        expect(contentOf(reread[1])).toContain('ok')
+        expect(contentOf(reread[2])).toContain('missing-result.txt')
+        expect(JSON.parse(contentOf(reread[3])).content).toContain(longBody)
+      }
+      for (const [index, [name, args, id]] of calls.entries()) {
+        yield { type: 'block-start', index, blockType: 'tool-call' }
+        yield { type: 'block-end', index, block: { type: 'tool-call', id, name, arguments: JSON.stringify(args) } }
+      }
+      if (!calls.length) {
+        yield { type: 'block-start', index: 0, blockType: 'text' }
+        yield { type: 'block-end', index: 0, block: { type: 'text', text: '合成助手兜底正文' } }
+        yield { type: 'block-start', index: 1, blockType: 'reasoning' }
+        yield { type: 'block-end', index: 1, block: { type: 'reasoning', text: '本轮合成思考' } }
+      }
+      yield { type: 'finish', reason: { kind: calls.length ? 'tool-calls' : 'stop' } }
+    })
+
+    async function send(requestId) {
+      await ctx.sessionController.prompt({ sessionId, requestId, mode: 'queue',
+        content: [{ type: 'text', text: requestId }] }, new AbortController().signal)
+      await agent.whenIdle()
+      const end = agent.session.snapshotEvents().findLast(event => event.type === 'turn/end')
+      expect(end.data.reason).toEqual({ kind: 'completed' })
+    }
+    await send('合成首轮')
+    expect(requests).toHaveLength(2)
+    expect(originals).toHaveLength(4)
+    expect(contentOf(originals[0])).toContain(body)
+    expect(contentOf(originals[1])).toContain('ok')
+    expect(contentOf(originals[1]).length).toBeLessThan(200)
+    expect(originals[2].isError).toBe(true)
+    expect(contentOf(originals[3])).toContain('Full formatted result stored at:')
+    expect(agent.session.snapshotEvents().filter(event => event.type === 'compaction/prune')).toEqual([])
+    await send('合成次轮')
+    expect(requests).toHaveLength(4)
+    expect(requests[2].messages.flatMap(message => message.content).map(block => block.text)).toContain('合成助手兜底正文')
+    const events = agent.session.snapshotEvents()
+    const folded = events.filter(event => event.type === 'compaction/prune')
+    expect(folded).toHaveLength(originals.length)
+    expect(events.filter(event => event.type === 'compaction/summary')).toEqual([])
+    expect(folded.map(event => contentOf(events[event.data.shadowedSeqs[0]].data.message))).toEqual(originals.map(contentOf))
+    await ctx.eleckoiConversationsApi.delete(chat.conversation.id)
+    for (const path of retainedPaths) expect(existsSync(path)).toBe(false)
+  }, 30_000)
+
   it.each(['desktop', 'android'])('%s sends EJS where the caller placed it and continues after an entry fails', async platform => {
     const f = await profileFixture(platform), { ctx } = f, data = ctx.eleckoiProductData
     const characterId = 'synthetic-ejs-placement'

@@ -36,7 +36,7 @@ describe('readable creator tool calls', () => {
     ['settings.list', { entries: [{ id: 'setting-a', title: '合成设定' }], groups: [{ id: 'group-a', name: '合成目录' }] }, '合成目录'],
     ['variables.list', { variables: [{ id: 'var-a', title: '合成变量', defaultValue: '0', enabled: false }], objects: [] }, '合成变量'],
     ['scripts.read', { revision: 2, item: { id: 'script-a', name: '合成脚本', content: 'export default () => {}' } }, '合成脚本'],
-    ['scripts.list', { revision: 2, trees: [{ id: 'folder-a', name: '合成目录', type: 'folder', scripts: [{ id: 'script-a', name: '合成脚本' }] }] }, '合成目录'],
+    ['scripts.list', { revision: 2, items: [{ id: 'folder-a', name: '合成目录', type: 'folder', scripts: [{ id: 'script-a', name: '合成脚本' }] }] }, '合成目录'],
     ['regex.read', { revision: 3, rule: { id: 'rule-a', name: '合成规则', pattern: '/x/g', replacement: '$&' } }, '合成规则'],
     ['regex.list', { revision: 3, rules: [{ id: 'rule-a', name: '合成规则' }] }, '合成规则'],
     ['presetScripts.read', { revision: 2, trees: [{ id: 'script-a', name: '预设脚本' }], variables: {} }, '预设脚本'],
@@ -44,6 +44,22 @@ describe('readable creator tool calls', () => {
   ])('adapts the actual %s return envelope', (id, value, title) => {
     const result = call(id, {}, value);
     expect(result.browser.entries[0].title).toBe(title); expect(result.state).toBe('complete'); expect(result.icon).toMatch(/read|list/);
+  });
+
+  it.each([
+    ['variables', { variables: [{ id: 'var-a', title: '合成变量', defaultValue: '2' }] }, '合成变量'],
+    ['regex', { rules: [{ id: 'rule-a', name: '合成规则', pattern: 'TOKEN' }] }, '合成规则'],
+    ['scripts', { items: [{ id: 'folder-a', name: '合成文件夹', type: 'folder',
+      scripts: [{ id: 'script-a', name: '合成脚本', content: '完整源码' }] }] }, '合成脚本'],
+  ])('shows originals in a batch %s receipt', (domain, value, title) => {
+    expect(call(`${domain}.read_many`, {}, value).browser.entries.at(-1).title).toBe(title);
+  });
+
+  it('shows the requested setting originals as one receipt in batch order', () => {
+    const entries = [{ id: 'setting-b', title: '乙', content: '第二条正文' }, { id: 'setting-a', title: '甲', content: '第一条正文' }];
+    const result = call('settings.read_many', { ids: entries.map(entry => entry.id) }, { entries });
+    expect(result.summary).toBe('2 项');
+    expect(result.browser.entries.map(entry => entry.source)).toEqual(entries);
   });
 
   it('presents exact replacement segments and falsy configuration values without inventing old values', () => {

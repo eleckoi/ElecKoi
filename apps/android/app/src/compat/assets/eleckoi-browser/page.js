@@ -25,6 +25,7 @@
       request.resolve(message.result);
     } else if (message?.type === 'eleckoi:gecko-command') {
       const started = performance.now(), command = message.command.type;
+      if (command === 'back' && message.deadline && Date.now() >= message.deadline) return;
       if (command === 'back') diagnostic({ kind: 'browser-command', id: message.id, command, stage: 'page-received', pageMs: started });
       try {
         if (!window.ElecKoiPlatform) throw new Error('Android platform facade is not ready');

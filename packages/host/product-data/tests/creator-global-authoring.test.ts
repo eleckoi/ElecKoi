@@ -26,6 +26,30 @@ const rule = { name: 'Synthetic rule', pattern: 'TOKEN', replacement: 'Synthetic
   displayOnly: true, promptOnly: false, runOnEdit: false, order: 0 }
 
 describe('Global authoring writes use native ownership, revisions and transactions', { timeout: 30_000 }, () => {
+  it.each(['global', 'character'] as const)('reads selected %s regex rules and refreshes their owner revision after a write', async scope => {
+    const f = await fixture(), target = { scope }, ownerId = scope === 'global' ? '' : f.characterId
+    const initial = f.data.readRegexLibrary(scope, ownerId)
+    const first: (typeof initial.rules)[number] = { ...rule, id: 'first', targets: ['AiOutput'] }
+    const second = { ...first, id: 'second', name: 'Synthetic second' }
+    f.data.saveRegexLibrary({ ...initial, rules: [first, second] }, [])
+    const repository = (f.data as any).requireRegexRules()
+    const readScope = vi.spyOn(repository, 'readScope')
+    const list = f.call('regex.list', { target }, f.characterId)
+    const single = f.call('regex.read', { target, id: second.id }, f.characterId)
+    expect(single.rule).toEqual(list.rules[1])
+    const batch = f.call('regex.read_many', { target, ids: [second.id, first.id, second.id] }, f.characterId)
+    expect(batch).toMatchObject({ ownerRevision: list.ownerRevision, revision: list.revision,
+      rules: [list.rules[1], list.rules[0], list.rules[1]] })
+    expect(() => f.call('regex.read_many', { target, ids: [second.id, 'missing-rule'] }, f.characterId)).toThrow('missing-rule')
+    expect(readScope).toHaveBeenCalledTimes(1)
+    const updated = f.data.saveRegexLibrary({ ...list, rules: [
+      list.rules[0], { ...list.rules[1], replacement: 'Synthetic changed outside authoring' },
+    ] }, [])
+    const current = f.call('regex.read', { target, id: second.id }, f.characterId)
+    expect(current).toMatchObject({ ownerRevision: updated.ownerRevision, revision: updated.revision, rule: updated.rules[1] })
+    expect(current.ownerRevision).not.toBe(list.ownerRevision)
+  })
+
   it('creates and switches recursive EJS references through shared setting capabilities with atomic revision checks', async () => {
     const f = await fixture(), originalRole = f.data.readSettingLibrary(f.characterId);
     const created = f.call('settings.create_library', { target: global, expectedRevision: 0, name: 'Synthetic reference library' });

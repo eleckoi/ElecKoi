@@ -35,6 +35,7 @@ import type { ConversationRuntimeState, ConversationStateSnapshot } from '@produ
 import { resolveConversationSeed } from '@product-data/domain/conversations/conversationSeed'
 import { CreatorProjectRepository } from '@product-data/domain/creatorStudio/CreatorProjectRepository'
 export { creatorCapabilities, creatorToolsets, creatorAuthoringInstructions } from '@product-data/domain/creatorStudio/capabilities'
+export { readSillyTavernCard } from '@product-data/domain/characterTransfer/characterCardFormats'
 import { CharacterAssetRepository } from '@product-data/domain/characterAssets'
 import { FrontendIndex, FrontendProjectRepository } from '@product-data/domain/frontends'
 import { SettingLibraryRepository } from '@product-data/domain/settingLibraries/SettingLibraryRepository'
@@ -77,6 +78,7 @@ import type { ChatMessage } from '@shared/contracts/entities/chat'
 import type { SettingLibrary, SettingLibraryEntryUpdate } from '@shared/contracts/settingLibrary/schemas'
 import type { VariableConfig } from '@shared/contracts/variables/schemas'
 import { normalizeChatDisplaySettings as normalizeCanonicalChatDisplaySettings } from '@shared/contracts/settings/schemas'
+import { migrateHiddenMessageEntries } from './domain/conversations/hiddenMessageEntries.js'
 import type { CreatorProjectCollection, CreatorProjectMode } from '@shared/contracts/creatorStudio/schemas'
 import type {
   AgentPreset,
@@ -317,6 +319,10 @@ class ProductDataStore {
 
   readCharacters(): CharacterCollection {
     return this.withPrimaryOpenings(this.databaseRepositories().characters.get())
+  }
+
+  hasCharacter(characterId: string): boolean {
+    return characterExists(this.databaseRepositories().store.db, characterId)
   }
 
   frontendProjects(): FrontendProjectRepository {
@@ -731,6 +737,16 @@ class ProductDataStore {
     return this.globalSettingLibraries!.get()
   }
 
+  readGlobalSettingAuthoringCatalog(libraryId?: string) {
+    this.databaseRepositories()
+    return this.globalSettingLibraries!.authoringCatalog(libraryId)
+  }
+
+  readGlobalSettingAuthoringEntries(libraryId: string, ids: readonly string[]) {
+    this.databaseRepositories()
+    return this.globalSettingLibraries!.authoringEntries(libraryId, ids)
+  }
+
   saveGlobalSettingLibraries(value: GlobalSettingLibraryCollection): GlobalSettingLibraryCollection {
     this.databaseRepositories()
     return this.globalSettingLibraries!.save(value)
@@ -766,6 +782,15 @@ class ProductDataStore {
 
   normalizeChatDisplaySettings(value: unknown): unknown {
     return normalizeCanonicalChatDisplaySettings(value)
+  }
+
+  // RETIRE WHEN: legacy hidden_chat_ids installations and backups leave the supported upgrade range.
+  normalizeMessageEntryPreferences(ui: Record<string, unknown>): Record<string, unknown> {
+    return migrateHiddenMessageEntries(ui, id => {
+      this.databaseRepositories()
+      if (!this.conversations!.exists(id)) return ''
+      return this.conversations!.getCharacterBinding(id).characterId
+    })
   }
 
   renameConversation(conversationId: string, title: string) {
@@ -987,6 +1012,10 @@ class ProductDataStore {
     return this.databaseRepositories().transfers.export(characterId, format)
   }
 
+  importCharacterCard(bytes: Uint8Array, source: CharacterImportSource) {
+    return this.databaseRepositories().transfers.importCard(bytes, source)
+  }
+
   prepareCharacterImports(files: CharacterImportFile[], source: CharacterImportSource): CharacterImportPreview {
     return this.databaseRepositories().transfers.prepare(files, source)
   }
@@ -1023,6 +1052,14 @@ class ProductDataStore {
 
   readSettingLibrary(characterId: string): SettingLibrary {
     return this.databaseRepositories().settingLibraries.get(characterId)
+  }
+
+  readSettingAuthoringCatalog(characterId: string) {
+    return this.databaseRepositories().settingLibraries.authoringCatalog(characterId)
+  }
+
+  readSettingAuthoringEntries(characterId: string, ids: readonly string[]) {
+    return this.databaseRepositories().settingLibraries.authoringEntries(characterId, ids)
   }
 
   readSettingLibrarySnapshot(characterId: string) {
@@ -1109,6 +1146,14 @@ class ProductDataStore {
     return this.databaseRepositories().variables.get(characterId)
   }
 
+  readVariableAuthoringCatalog(characterId: string) {
+    return this.databaseRepositories().variables.authoringCatalog(characterId)
+  }
+
+  readVariableAuthoringEntries(characterId: string, ids: readonly string[]) {
+    return this.databaseRepositories().variables.authoringEntries(characterId, ids)
+  }
+
   saveVariableConfig(characterId: string, config: VariableConfig): VariableConfig {
     return this.databaseRepositories().variables.save(characterId, config)
   }
@@ -1125,6 +1170,16 @@ class ProductDataStore {
   readRegexLibrary(scope: EditorLibraryAddress['scope'], ownerId: string) {
     this.databaseRepositories()
     return this.requireRegexRules().readLibrary(scope, ownerId)
+  }
+
+  readRegexAuthoringCatalog(scope: 'global' | 'character', ownerId: string) {
+    this.databaseRepositories()
+    return this.requireRegexRules().authoringCatalog(scope, ownerId)
+  }
+
+  readRegexAuthoringEntries(scope: 'global' | 'character', ownerId: string, ids: readonly string[]) {
+    this.databaseRepositories()
+    return this.requireRegexRules().authoringEntries(scope, ownerId, ids)
   }
 
   saveRegexLibrary(library: import('@shared/contracts/regex/schemas').RegexLibrary, enabledRuleIds: string[]) {
@@ -1174,6 +1229,16 @@ class ProductDataStore {
   readScriptLibrary(scope: ScriptLibraryScope, ownerId: string): ScriptLibrary {
     this.databaseRepositories()
     return this.scripts!.get(scope, ownerId)
+  }
+
+  readScriptAuthoringCatalog(scope: ScriptLibraryScope, ownerId: string) {
+    this.databaseRepositories()
+    return this.scripts!.authoringCatalog(scope, ownerId)
+  }
+
+  readScriptAuthoringEntries(scope: ScriptLibraryScope, ownerId: string, ids: readonly string[]) {
+    this.databaseRepositories()
+    return this.scripts!.authoringEntries(scope, ownerId, ids)
   }
 
   readScriptWorkspace(scope: ScriptLibraryScope, ownerId: string) {
