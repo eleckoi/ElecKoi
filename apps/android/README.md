@@ -104,6 +104,8 @@ Release 构建复用环境变量或 Gradle 用户属性中的 `ELECKOI_RELEASE_S
 
 运行 `node scripts/android-runtime/archive-release.mjs` 会核对两版实际 APK 的版本、变体、摘要和更新描述，归档到 `build/releases/android-<版本>-dual/`；文件名分别带 `standard` 和 `compat`。归档时同步更新描述中的 `apkAsset`，不能只改 APK 文件名后直接上传旧描述。该命令不发布到 GitHub。
 
+两版 APK 和更新描述上传完成后，按[公开仓库的双语下载徽章](../../docs/WINDOWS_RELEASE.md#公开仓库的双语下载徽章)更新中英文 README 的安卓入口。
+
 ## 更新检查
 
 更新源为 `https://github.com/eleckoi/ElecKoi`。启动检查成功后间隔至少一小时，后台每天由 Android JobScheduler 在网络可用时检查，关于页支持手动检查。系统可能根据省电状态推迟后台任务。更新通知使用独立的「版本更新」渠道，用户可以在系统通知设置中关闭；相同 versionCode 成功通知后不重复提醒。
