@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { resolvePlacedSettingTemplates } from '../../src/host/setting-library-tools.mjs'
+import { DELEGATED_REPLY_NOTICE, delegatedReplyNoticeText } from '../../src/host/roleplay-reply-tool.mjs'
 import { HIDDEN_TOOL_TIMELINE_PROMPT_POSITION_ID } from '../../../../../shared/src/contracts/presets/builtIns'
 
 import {
@@ -34,6 +35,34 @@ function context(entries, promptPositions = []) {
 }
 
 describe('DSH conversation context', () => {
+  it('rewrites the prior fallback reply in its assistant message and retains its reasoning and identity', () => {
+    const before = message('user', '上一轮输入', { kind: 'user' })
+    const oldReply = { ...message('assistant', '旧兜底正文', { kind: 'model', provider: 'synthetic', model: 'synthetic' }),
+      content: [{ type: 'reasoning', text: '合成思考' }, { type: 'text', text: '旧兜底正文' }] }
+    const next = message('user', '本轮输入', { kind: 'user' })
+    const current = { ...message('assistant', '旧兜底正文', { kind: 'model', provider: 'synthetic', model: 'synthetic' }),
+      id: 'current-assistant-message' }
+    const rules = [{ id: 'synthetic-rule', pattern: '/旧兜底正文/g', replacement: '改后的兜底正文', targets: ['AiOutput'], enabled: true }]
+    const source = [before, oldReply, next, current]
+    const output = projectRequestInput(source, requestProjectionSnapshot({ replyPromptRules: rules }), {})
+    expect(output).toEqual([before, { ...oldReply, content: [oldReply.content[0], { type: 'text', text: '改后的兜底正文' }] }, next, current])
+    expect(text(oldReply)).toBe('旧兜底正文')
+  })
+
+  it('rewrites delegated dialogue in the existing notice at its native position', () => {
+    const previous = message('user', '上一轮输入', { kind: 'user' })
+    const blocks = [{ id: 'child-body', speakerName: '合成发言角色', kind: 'speech', text: '旧正文' }]
+    const notice = message('user', delegatedReplyNoticeText(blocks), { kind: DELEGATED_REPLY_NOTICE })
+    const next = message('user', '本轮输入', { kind: 'user' })
+    const rule = { id: 'synthetic-delegated-rule', pattern: '/旧正文/g', replacement: '改后的正文', targets: ['AiOutput'], enabled: true }
+    const reply = { messageId: 'child-reply', anchorMessageId: previous.id, blocks, content: '合成发言角色：旧正文',
+      event: { type: 'eleckoi/delegated-roleplay-reply', data: { status: 'complete', text: '旧正文' } } }
+    const output = projectRequestInput([previous, notice, next], requestProjectionSnapshot({ replyPromptRules: [rule] }), { replies: [reply] })
+    expect(output).toEqual([previous, { ...notice,
+      content: [{ type: 'text', text: delegatedReplyNoticeText([{ ...blocks[0], text: '改后的正文' }]) }] }, next])
+    expect(text(notice)).toContain('旧正文')
+  })
+
   it('projects fixed and custom positions with their selected user/assistant identities', () => {
     const plan = requestProjectionPlan(context([
       setting('point-1', '第一插入点', 'insert_point_1', 1),

@@ -57,13 +57,16 @@ export const mainWindowPlugin = {
     })
     ctx.provide('electronWindows', windows)
     let mainWindow: BrowserWindow | undefined
+    const captionMenuSupported = process.platform === 'win32' || process.platform === 'linux'
+    let pluginHostReady: { url: string; injections: readonly unknown[]; cookie: string } | undefined
+    const browserGuests = new DesktopBrowserGuests(() => pluginHostReady?.url)
     if (process.platform === 'win32') {
       ctx.effect(() => installDesktopDeveloperShortcuts(), 'eleckoi: official Windows developer shortcuts')
+    }
+    if (captionMenuSupported) {
       handleDesktopIpcCall(DESKTOP_SHELL_IPC.windowsMenu,
         createDesktopCaptionMenu(() => mainWindow, owner => browserGuests.focusedContents(owner)))
     }
-    let pluginHostReady: { url: string; injections: readonly unknown[]; cookie: string } | undefined
-    const browserGuests = new DesktopBrowserGuests(() => pluginHostReady?.url)
     const assertNativeOwner = (event: IpcMainInvokeEvent): BrowserWindow => {
       const owner = windows.all().find(window => window.webContents === event.sender)
       if (!owner || event.senderFrame !== owner.webContents.mainFrame || !event.senderFrame.url.startsWith(`${DSH_CLIENT_ORIGIN}/`)) {
@@ -332,7 +335,7 @@ export const mainWindowPlugin = {
       ipcMain.removeListener(DESKTOP_IPC.localeChanged, localeChanged)
       session.defaultSession.setPermissionRequestHandler(null)
       session.defaultSession.setPermissionCheckHandler(null)
-      if (process.platform === 'win32') ipcMain.removeHandler(DESKTOP_SHELL_IPC.windowsMenu)
+      if (captionMenuSupported) ipcMain.removeHandler(DESKTOP_SHELL_IPC.windowsMenu)
       ipcMain.removeHandler(DESKTOP_SHELL_IPC.windowControl)
       ipcMain.removeHandler(DESKTOP_SHELL_IPC.browserAcquire)
       ipcMain.removeHandler(DESKTOP_SHELL_IPC.browserRelease)

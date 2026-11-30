@@ -34,7 +34,7 @@ PC 空会话显示居中的新会话首页，共用原来的官方输入框与�
 | --- | --- |
 | `character` | `list`、`create`、`read`、`update`；登场角色 `create_cast_member`、`update_cast_member`、`remove_cast_member`；开场白 `read_openings`、`save_openings`；工作室转卡 `inspect_tavern_card`、`import_tavern_card`、`export_card` |
 | `settings` | `list`、`read`、`read_many`、`create`、`update`、`update_many`、`edit`、`remove`、`create_group`、`update_group`、`remove_group`；角色完整配置另有 `read_library`、`save_library`；全局库另有 `create_library`、`update_library`、`remove_library` |
-| `variables` | `list`、`read`、`read_many`、`create`、`update`、`remove`、`create_object`、`update_object`、`remove_object`、`update_schema`、`validate_schema` |
+| `variables` | `list`、`read`、`read_many`、`create_version`、`switch_version`、`create`、`update`、`remove`、`create_object`、`update_object`、`remove_object`、`update_schema`、`validate_schema` |
 | `scripts` | `list`、`read`、`read_many`、`create`、`update`、`remove`、`create_folder`、`update_folder`、`remove_folder`、`move`、`configure` |
 | `regex` | `list`、`read`、`read_many`、`create`、`update`、`remove`、`configure`、`test` |
 | `editorVersions` | `read`、`save`；原子保存正则、脚本与完整命名版本 |
@@ -171,6 +171,8 @@ PC 空会话显示居中的新会话首页，共用原来的官方输入框与�
 例如复用动态人物状态时，用 `settings.create` 创建「人物状态」，传 `contentMode="ejs"`，正文写 `好感度：<%= getvar("好感度", {defaults:0}) %>`。在其他设定里写 `<%- await getwi("人物状态") %>` 即可取用。 [递归引用示例](authoring-configurations.md#动态正文递归引用)
 
 ## 变量与 Zod
+
+用 `variables.list` 获取角色变量版本的编号与 `revision`。用 `variables.create_version` 指定名称新建并选中空白版本，提供 `sourceVersionId` 时复制该版本。用 `variables.switch_version` 提供 `versionId` 切换当前编辑版本。两项操作都用最新的 `revision` 作为 `expectedRevision`，保留开场白和已有聊天各自的绑定。
 
 变量库定义角色原稿的初始结构。组通过 `objectId` 关联；组名、变量名决定 JSON 键，EJS 和 Schema 必须使用相同键。默认值是字符串：数字填 `"0"`，布尔填 `"false"`，对象和数组填合法 JSON。停用项不参与初始状态。
 

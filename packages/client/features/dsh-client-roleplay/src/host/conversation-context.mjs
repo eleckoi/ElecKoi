@@ -1,13 +1,13 @@
 import { renderRequestEjs, requestEjsBlocks } from './regex-ejs.mjs'
 import { createSystemMessage, freezeMessage } from '@deepseek-ai/dsh-llm'
-import { formatRoleplayPromptSpeech, transformAiReplyPrompt, transformReasoningPrompt } from '@eleckoi/dsh-product-data'
+import { transformAiReplyPrompt, transformReasoningPrompt } from '@eleckoi/dsh-product-data'
 import { createHash } from 'node:crypto'
 import { readSessionSnapshot } from './session-snapshot.mjs'
 import { requiredSettingCache } from './required-setting-cache.mjs'
 import { resolvePlacedSettingTemplates } from './setting-library-tools.mjs'
 import { INPUT_CONTINUATIONS_PROJECTION } from './input-continuations-projection.mjs'
 import { isDelegatedRoleplayReply, productFailure, ELECKOI_FAILURE_CODES } from '@eleckoi/dsh-product-api'
-import { DELEGATED_REPLY_NOTICE, ROLEPLAY_REPLY_TOOL, roleplayReplyEnabled } from './roleplay-reply-tool.mjs'
+import { DELEGATED_REPLY_NOTICE, ROLEPLAY_REPLY_TOOL, delegatedReplyNoticeText, roleplayReplyEnabled } from './roleplay-reply-tool.mjs'
 
 export const name = 'eleckoi-conversation-context'
 export const projectionPlugin = 'eleckoi-request-projection'
@@ -57,17 +57,17 @@ export function installConversationContext(agent, snapshotRoot, previews, runtim
   agent.projectModelRequest = async (options, executionStep) => {
     const snapshot = read()
     const prepared = placedSettings(snapshot.conversationContext)
-    if (readHistory && historyTurn !== executionStep.turn) {
+    const needsReplyHistory = snapshot.conversationContext.replyPromptRules?.length
+    if (needsReplyHistory && readHistory && historyTurn !== executionStep.turn) {
       historyTurn = executionStep.turn
       historyReplies = readHistory(session.id, options.signal)
     }
-    const [conversationContext, replies] = await Promise.all([prepared, historyReplies])
+    const [conversationContext, replies] = await Promise.all([prepared, needsReplyHistory ? historyReplies : undefined])
     const projection = requestProjectionSnapshot(conversationContext)
     const currentUser = options.messages.findLast(isDirectUserMessage)
     const prompt = conversationContext.currentPromptText
     const transform = {
       replies,
-      showSpeakers: conversationContext.cast?.length > 1,
       currentPromptText: currentUser && typeof prompt === 'string' && prompt !== messageText(currentUser) ? prompt : null
     }
     let messages = projectRequestInput(options.messages, projection, transform)
@@ -99,10 +99,6 @@ export function installConversationContext(agent, snapshotRoot, previews, runtim
   return () => { agent.projectModelRequest = undefined; disposeInstructions() }
 }
 
-function roleplayPromptText(blocks, showSpeakers) {
-  return blocks.map(block => formatRoleplayPromptSpeech(block.text, showSpeakers ? block.speakerName : undefined)).join('\n\n')
-}
-
 const dialogueMessages = new WeakMap()
 
 function historyReply(reply, id, text) {
@@ -117,8 +113,8 @@ function historyReply(reply, id, text) {
   return message
 }
 
-/** Project finished replies at their surviving positions in the official request surface. */
-export function projectRoleplayDialogue(messages, replies = [], beforeTurn = Infinity, { showSpeakers, roleplayBlocks } = {}) {
+/** Collect visible dialogue at the surviving positions of its native messages. */
+export function projectRoleplayDialogue(messages, replies = [], beforeTurn = Infinity, { replySources } = {}) {
   const currentInput = beforeTurn === Infinity ? messages.length : messages.findLastIndex(isDirectUserMessage)
   if (messages.some((message, index) => index < currentInput && message.source?.kind === DELEGATED_REPLY_NOTICE)) {
     messages = messages.filter((message, index) => index >= currentInput || message.source?.kind !== DELEGATED_REPLY_NOTICE)
@@ -128,20 +124,18 @@ export function projectRoleplayDialogue(messages, replies = [], beforeTurn = Inf
   const bodies = new Map(), processIds = new Set()
   const delegatedAt = new Map()
   let priorIds
-  const replyText = (reply, messageId, blocks, content) => {
-    if (!roleplayBlocks || !blocks.length) return content
-    const withNames = Boolean(showSpeakers || reply.blocks.length > 1 || Object.keys(reply.event.data.toolFields ?? {}).length > 1)
-    roleplayBlocks.set(messageId, { blocks, showSpeakers: withNames })
-    return content
+  const dialogueReply = (reply, messageId, content) => {
+    replySources?.set(messageId, reply)
+    return historyReply(reply, messageId, content)
   }
   for (const reply of replies) {
     if (isDelegatedRoleplayReply(reply.event)) {
-      const { anchorMessageId, messageId, content, blocks } = reply
+      const { anchorMessageId, messageId, content } = reply
       priorIds ??= beforeTurn === Infinity ? presentIds
         : new Set(messages.slice(0, Math.max(0, messages.findLastIndex(isDirectUserMessage))).map(message => message.id))
       if (!priorIds.has(anchorMessageId) || presentIds.has(messageId)) continue
       const anchored = delegatedAt.get(anchorMessageId) ?? []
-      anchored.push(historyReply(reply, messageId, replyText(reply, messageId, blocks, content)))
+      anchored.push(dialogueReply(reply, messageId, content))
       delegatedAt.set(anchorMessageId, anchored)
       continue
     }
@@ -151,8 +145,7 @@ export function projectRoleplayDialogue(messages, replies = [], beforeTurn = Inf
     const { bodyParts } = reply
     if (!bodyParts.length || bodyParts.every(part => presentIds.has(part.messageId))) {
       if (!presentIds.has(reply.messageId)) continue
-      bodies.set(reply.messageId, historyReply(reply, reply.messageId,
-        replyText(reply, reply.messageId, reply.blocks, reply.content)))
+      bodies.set(reply.messageId, dialogueReply(reply, reply.messageId, reply.content))
       continue
     }
     // DSH can cut the history between native text messages of the same turn.
@@ -171,7 +164,7 @@ export function projectRoleplayDialogue(messages, replies = [], beforeTurn = Inf
     }
     if (anchorId) {
       const content = presentBlocks.map(block => `${block.speakerName}：${block.text}`).join('\n\n')
-      bodies.set(anchorId, historyReply(reply, anchorId, replyText(reply, anchorId, presentBlocks, content)))
+      bodies.set(anchorId, dialogueReply(reply, anchorId, content))
     }
   }
   if (!processIds.size && !delegatedAt.size) return messages
@@ -185,9 +178,8 @@ export function projectRoleplayDialogue(messages, replies = [], beforeTurn = Inf
 
 /** Assemble the actual request from the official surface and this turn's active settings. */
 export function projectRequestInput(surface, snapshot, transform) {
-  const input = projectRoleplayPromptNotes(surface, transform.replies, {
+  const input = projectRoleplayReplyBodies(surface, transform.replies, {
     before: surface.findLastIndex(isDirectUserMessage),
-    showSpeakers: transform.showSpeakers,
     rules: snapshot.replyPromptRules,
     macros: snapshot.regexPromptMacros
   })
@@ -197,27 +189,85 @@ export function projectRequestInput(surface, snapshot, transform) {
   return projectRequestReasoning(prependRequestInstructions(messages, transform.instructions), snapshot.reasoningPromptRules, snapshot.regexPromptMacros)
 }
 
-/** Apply explicitly configured prompt replacements to the request only. */
-function projectRoleplayPromptNotes(messages, replies = [], { before, showSpeakers, rules = [], macros }) {
+/** Rewrite body fields at their original positions in this request. */
+function projectRoleplayReplyBodies(messages, replies = [], { before, rules = [], macros }) {
   if (before < 0 || !rules.length) return messages
-  const roleplayBlocks = new Map()
-  const history = previousTurnDialogue(projectRoleplayDialogue(messages.slice(0, before),
-    replies, Infinity, { showSpeakers, roleplayBlocks }))
-  const notes = history.flatMap((message, index) => {
-    if (message.role !== 'assistant') return []
-    const reply = roleplayBlocks.get(message.id)
-    const source = reply ? roleplayPromptText(reply.blocks, reply.showSpeakers) : messageText(message)
-    const depth = history.length - index
-    const text = transformAiReplyPrompt(source, rules, macros, depth, reply?.blocks, reply?.showSpeakers)
-    return text !== source ? [`本段历史倒数第 ${depth} 条对话的角色回复：\n${text}`] : []
+  const prior = messages.slice(0, before)
+  const byId = new Map(prior.map(message => [message.id, message]))
+  const replySources = new Map(), edits = new Map(), matchedNotices = new Set()
+  const history = previousTurnDialogue(projectRoleplayDialogue(prior, replies, Infinity, { replySources }))
+  function addEdit(id, edit) {
+    if (!edits.has(id)) edits.set(id, [])
+    edits.get(id).push(edit)
+  }
+  for (const [index, message] of history.entries()) {
+    if (message.role !== 'assistant') continue
+    const rewrite = text => transformAiReplyPrompt(text, rules, macros, history.length - index)
+    const reply = replySources.get(message.id)
+    if (reply && isDelegatedRoleplayReply(reply.event)) {
+      const anchor = prior.findIndex(item => item.id === reply.anchorMessageId)
+      const notice = delegatedReplyNoticeText(reply.blocks)
+      const original = prior.find((item, position) => position > anchor && !matchedNotices.has(item.id)
+        && item.source.kind === DELEGATED_REPLY_NOTICE && messageText(item) === notice)
+      if (original) {
+        matchedNotices.add(original.id)
+        const text = delegatedReplyNoticeText(reply.blocks.map(block => ({ ...block, text: rewrite(block.text) })))
+        if (text !== notice) addEdit(original.id, { text })
+      }
+      continue
+    }
+    if (reply?.bodyParts.length) {
+      const groups = Map.groupBy(reply.bodyParts.filter(part => byId.has(part.messageId)), part => part.blockId)
+      for (const parts of groups.values()) {
+        const source = parts.map(part => part.text).join('\n\n')
+        const text = rewrite(source)
+        if (text === source) continue
+        // Keep the original field boundaries unless a rule matched across adjacent parts.
+        const individual = parts.length === 1 ? [text] : parts.map(part => rewrite(part.text))
+        const canKeepFields = individual.join('\n\n') === text
+        for (const [index, part] of parts.entries()) {
+          const replacement = canKeepFields ? individual[index] : index === 0 ? text : ''
+          if (replacement !== part.text) addEdit(part.messageId, { ...part, text: replacement })
+        }
+      }
+      continue
+    }
+    const original = byId.get(message.id)
+    if (original) {
+      const source = messageText(message)
+      const text = rewrite(source)
+      if (text !== source) addEdit(original.id, { text })
+    }
+  }
+  return edits.size ? messages.map(message => edits.has(message.id) ? rewriteReplyMessage(message, edits.get(message.id)) : message) : messages
+}
+
+function rewriteReplyMessage(message, edits) {
+  const spans = edits.filter(edit => 'start' in edit).sort((left, right) => right.start - left.start)
+  const fields = Map.groupBy(edits.filter(edit => 'callId' in edit), edit => edit.callId)
+  const whole = edits.find(edit => !('start' in edit) && !('callId' in edit))
+  let offset = 0, first = true
+  const content = message.content.map(block => {
+    if (block.type === 'tool-call' && block.name === ROLEPLAY_REPLY_TOOL && fields.has(block.id)) {
+      const args = JSON.parse(block.arguments)
+      for (const { field, text } of fields.get(block.id)) args[field] = text
+      return { ...block, arguments: JSON.stringify(args) }
+    }
+    if (block.type !== 'text') return block
+    const end = offset + block.text.length
+    let text = block.text
+    if (whole) {
+      text = first ? whole.text : ''
+      first = false
+    } else for (const edit of spans) {
+      if (edit.start >= end || edit.end <= offset) continue
+      text = text.slice(0, Math.max(0, edit.start - offset)) + (edit.start >= offset ? edit.text : '')
+        + text.slice(Math.min(end, edit.end) - offset)
+    }
+    offset = end
+    return text === block.text ? block : { ...block, text }
   })
-  if (!notes.length) return messages
-  const text = ['以下是角色回复的续写版本。对应原始记录有差异时，以这里的内容为准。', ...notes].join('\n\n')
-  const note = freezeMessage({
-    id: `eleckoi-roleplay-prompt-${createHash('sha256').update(text).digest('hex')}`,
-    role: 'user', source: { kind: 'plugin:eleckoi-roleplay-prompt' }, content: [{ type: 'text', text }]
-  })
-  return [...messages.slice(0, before), note, ...messages.slice(before)]
+  return freezeMessage({ ...message, content })
 }
 
 /** Apply prompt rules to the active turn without mutating Session blocks or opaque adapter replay data. */

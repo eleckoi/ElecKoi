@@ -2,8 +2,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { DESKTOP_SHELL_IPC } from '@shared/contracts/desktopShell'
 import { ELECKOI_FAILURE_CODES } from '@shared/contracts/errors/codes'
-const ipc = vi.hoisted(() => ({ invoke: vi.fn() }))
-vi.mock('electron', () => ({ ipcRenderer: ipc }))
+const ipc = vi.hoisted(() => ({ invoke: vi.fn(), on: vi.fn() }))
+vi.mock('electron', () => ({ contextBridge: { exposeInMainWorld: vi.fn() }, ipcRenderer: ipc }))
 import { installWindowsMenu } from '../src/preload/windowsMenu'
 import { installWindowsAppearance } from '../src/preload/windowsAppearance'
 
@@ -15,6 +15,7 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-windows-titlebar')
   document.documentElement.style.removeProperty('--window-caption-height')
   document.documentElement.style.removeProperty('--dsh-windows-titlebar-height')
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
   vi.clearAllMocks()
 })
@@ -167,4 +168,30 @@ it('follows the rendered caption seat and locale across remounts, then disposes 
   expect(host.shadowRoot!.querySelector('button')!.textContent).toBe('Application')
   menu.dispose(); menu = undefined
   expect(next.children.length).toBe(0)
+})
+
+it('mounts the shared menu from the Linux preload without hiding its window controls', async () => {
+  vi.stubGlobal('process', Object.create(process, {
+    platform: { value: 'linux' },
+    isMainFrame: { value: true }
+  }))
+  vi.stubGlobal('location', { protocol: 'dsh-app:', hostname: 'app' })
+  document.documentElement.lang = 'zh-CN'
+  const seat = document.createElement('span')
+  seat.dataset.desktopMenuSeat = ''
+  document.body.append(seat)
+  try {
+    await import('../src/preload/preload')
+    const buttons = [...seat.firstElementChild!.shadowRoot!.querySelectorAll('button')]
+    expect(buttons.map(button => button.textContent)).toEqual(['应用', '编辑'])
+    expect(document.documentElement.hasAttribute('data-native-window-controls')).toBe(false)
+    for (const button of buttons) button.click()
+    expect(ipc.invoke.mock.calls).toEqual([
+      [DESKTOP_SHELL_IPC.windowsMenu, 'application', 0, 0, 'zh-CN'],
+      [DESKTOP_SHELL_IPC.windowsMenu, 'edit', 0, 0, 'zh-CN']
+    ])
+  } finally {
+    window.dispatchEvent(new Event('pagehide'))
+  }
+  expect(seat.children).toHaveLength(0)
 })

@@ -1154,6 +1154,14 @@ class ProductDataStore {
     return this.databaseRepositories().variables.authoringEntries(characterId, ids)
   }
 
+  createVariableVersion(characterId: string, input: Parameters<VariableConfigRepository['createVersion']>[1]) {
+    return this.databaseRepositories().variables.createVersion(characterId, input)
+  }
+
+  switchVariableVersion(characterId: string, versionId: string, expectedRevision: number) {
+    return this.databaseRepositories().variables.switchVersion(characterId, versionId, expectedRevision)
+  }
+
   saveVariableConfig(characterId: string, config: VariableConfig): VariableConfig {
     return this.databaseRepositories().variables.save(characterId, config)
   }

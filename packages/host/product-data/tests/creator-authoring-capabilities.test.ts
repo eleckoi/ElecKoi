@@ -128,6 +128,40 @@ describe('Creator authoring matches the native setting, schema, script and regex
     await expect(Promise.resolve().then(() => f.call('editorVersions.save', { kind, documents: [read.document], versions: [read.library] }))).rejects.toThrow('更新')
   })
 
+  it.each([
+    ['scripts', 'character'], ['scripts', 'global'], ['regex', 'global'],
+  ])('creates and switches %s versions in the %s library', async (kind, scope) => {
+    const f = await fixture(), target = { scope }
+    const useGlobalScriptsWithoutRole = kind === 'scripts' && scope === 'global'
+    const call = useGlobalScriptsWithoutRole
+      ? (id: string, input: object) => f.operations.find(operation => operation.id === id)!.execute('', input) as any
+      : f.call
+    const read = call('editorVersions.read', { kind, target })
+    const current = read.library.versions[0]
+    const marker = kind === 'scripts' ? '合成版本脚本' : '合成版本正则'
+    const content = kind === 'scripts'
+      ? { enabled: true, trees: [], variables: { marker }, files: [] }
+      : { enabled: false, rules: [] }
+    const alternate = { id: 'synthetic-alternate-version', name: marker, content: JSON.stringify(content) }
+    const created = await call('editorVersions.save', { kind, documents: [read.document],
+      versions: [{ ...read.library, versions: [current, alternate] }] })
+    expect(created.versions[0].versions).toContainEqual(alternate)
+    const document = kind === 'scripts'
+      ? { ...created.documents[0], enabled: content.enabled, variables: { marker } }
+      : { ...created.documents[0], globalEnabled: content.enabled }
+    await call('editorVersions.save', { kind, documents: [document],
+      versions: [{ ...created.versions[0], activeVersionId: alternate.id }] })
+    const switched = call('editorVersions.read', { kind, target })
+    expect(switched.library).toMatchObject({ activeVersionId: alternate.id, versions: [current, { id: alternate.id, name: marker }] })
+    expect(JSON.parse(switched.library.versions[1].content)).toEqual(content)
+    expect(call(`${kind}.list`, { target })).toMatchObject(kind === 'scripts'
+      ? { enabled: true, variables: { marker } } : { enabled: false, rules: [] })
+    if (kind === 'regex') {
+      const withoutRole = f.operations.find(operation => operation.id === 'editorVersions.read')!.execute('', { kind, target }) as any
+      expect(withoutRole).toMatchObject({ library: { activeVersionId: alternate.id }, document: null })
+    }
+  })
+
   it('offers only character and global configuration contracts while keeping manual preset data unchanged', async () => {
     const f = await fixture(), presetId = f.data.readAgentPresetCatalog().activePresetIds.roleplay, target = { scope: 'preset', presetId }
     const before = f.data.readAgentPreset(presetId)
@@ -402,6 +436,48 @@ describe('Creator authoring matches the native setting, schema, script and regex
     const reopened = new Context(); cleanups.push(() => reopened.fiber.dispose()); await reopened.plugin(productDataPlugin)
     expect(reopened.eleckoiProductData.readCharacterOpenings(f.characterId).openingMessages).toEqual(
       saved.openingMessages)
+  })
+
+  it('creates, copies and switches variable versions without rewriting other versions or rebinding a chat', async () => {
+    const f = await fixture()
+    const initial = f.call('variables.list')
+    expect(initial.revision).toBe(0)
+    const blank = f.call('variables.create_version', { name: '合成空白', expectedRevision: initial.revision })
+    expect(blank).toMatchObject({ activeVersionId: blank.id, name: '合成空白', revision: 1 })
+    expect(f.call('variables.list')).toMatchObject({ activeVersionId: blank.id, variables: [], revision: 1,
+      versions: [...initial.versions, { id: blank.id, name: blank.name }] })
+    const variable = f.call('variables.create', { title: 'synthetic', objectId: '', enabled: true, type: 'number', defaultValue: '27',
+      description: '', updateRule: '', readMode: 'required', order: 1, treeViewOrder: 1 })
+    f.call('variables.update_schema', { schemaCode: 'z.object({ synthetic: z.number() })' })
+    const opening = f.call('character.read_openings')
+    f.saveOpenings({ enabled: true, openingMessages: [{ ...opening.openingMessages[0], content: '合成开场', variableVersionId: blank.id }] })
+    const chat = f.data.createConversation({ metadata: { characterId: f.characterId } })
+    const before = f.data.readVariableConfig(f.characterId)
+    const { revision } = f.call('variables.list')
+    const copy = f.call('variables.create_version', { name: '合成副本', sourceVersionId: blank.id, expectedRevision: revision })
+    expect(copy).toMatchObject({ activeVersionId: copy.id, revision: revision + 1 })
+    expect(f.call('variables.read', { id: variable.id })).toEqual(variable)
+    const copied = f.data.readVariableConfig(f.characterId)
+    expect(copied).toMatchObject({ initialStateJson: before.initialStateJson, schemaCode: before.schemaCode, variables: before.variables })
+    expect(copied.versions.slice(0, before.versions.length)).toEqual(before.versions)
+    expect(() => f.call('variables.create_version', { name: '合成未保存', expectedRevision: revision })).toThrow('重新读取')
+    expect(() => f.call('variables.create_version', { name: '合成副本', expectedRevision: copy.revision })).toThrow('名称已存在')
+    expect(() => f.call('variables.create_version', { name: '合成未保存', sourceVersionId: 'missing-version', expectedRevision: copy.revision })).toThrow('missing-version')
+    expect(() => f.call('variables.switch_version', { versionId: 'missing-version', expectedRevision: copy.revision })).toThrow('missing-version')
+    const other = f.operations.find(item => item.id === 'variables.switch_version')!
+    expect(() => other.execute('synthetic-other-character', { versionId: copy.id, expectedRevision: 0 })).toThrow(copy.id)
+    expect(f.data.readVariableConfig(f.characterId)).toEqual(copied)
+    const switched = f.call('variables.switch_version', { versionId: initial.activeVersionId, expectedRevision: copy.revision })
+    expect(switched).toMatchObject({ id: initial.activeVersionId, activeVersionId: initial.activeVersionId, revision: copy.revision + 1 })
+    expect(f.call('variables.switch_version', { versionId: switched.id, expectedRevision: switched.revision })).toEqual(switched)
+    const final = f.data.readVariableConfig(f.characterId)
+    expect(final.versions).toEqual(copied.versions)
+    expect(final.variables).toEqual([])
+    expect(f.call('character.read_openings').openingMessages[0].variableVersionId).toBe(blank.id)
+    expect(f.data.readAuthorConversationState(chat.conversation.id).variableConfig?.activeVersionId).toBe(blank.id)
+    await f.ctx.fiber.dispose()
+    const reopened = new Context(); cleanups.push(() => reopened.fiber.dispose()); await reopened.plugin(productDataPlugin)
+    expect(reopened.eleckoiProductData.readVariableConfig(f.characterId)).toEqual(final)
   })
 
   it('saves and reopens every object in a variable configuration larger than one SQL parameter budget', async () => {

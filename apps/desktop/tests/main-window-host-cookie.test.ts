@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DESKTOP_SHELL_IPC } from '@shared/contracts/desktopShell'
 
 const state = vi.hoisted(() => {
   const mainFrame = { url: 'dsh-app://app/' }
@@ -55,7 +56,7 @@ vi.mock('../src/main/platform/electron/dshClientDocument', async importOriginal 
 import { ipcMain, nativeTheme } from 'electron'
 import { mainWindowPlugin } from '../src/main/platform/electron/mainWindowPlugin'
 
-afterEach(() => { vi.clearAllMocks(); vi.restoreAllMocks(); state.restart = undefined; state.definitions.clear() })
+afterEach(() => { vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals(); state.restart = undefined; state.definitions.clear() })
 
 describe('Main window official Host cookie cleanup', () => {
   it.each(['pending', 'rejected'])('opens and restarts the Host while old-cookie cleanup is %s', async mode => {
@@ -122,6 +123,23 @@ describe('Main window official Host cookie cleanup', () => {
       expect(nativeTheme.themeSource).toBe('dark')
     } finally { await dispose() }
   })
+})
+
+it('registers and removes the native caption menu handler in the Linux main window', async () => {
+  vi.stubGlobal('process', Object.create(process, { platform: { value: 'linux' } }))
+  state.getCookies.mockResolvedValue([])
+  const dispose = await mainWindowPlugin.apply({
+    appPaths: { userData: 'synthetic-profile' },
+    appLog: { info() {}, error() {}, warn() {} },
+    pluginHost: { start: async () => ({ url: 'http://127.0.0.1:32123/login', injections: [] }), onFailure: () => () => {} },
+    provide() {}, effect() {}, emit() {},
+  } as never)
+  try {
+    expect(ipcMain.handle).toHaveBeenCalledWith(DESKTOP_SHELL_IPC.windowsMenu, expect.any(Function))
+  } finally {
+    await dispose()
+  }
+  expect(ipcMain.removeHandler).toHaveBeenCalledWith(DESKTOP_SHELL_IPC.windowsMenu)
 })
 
 it('routes main preload and boot failures to recovery while logging a child boot failure locally', async () => {

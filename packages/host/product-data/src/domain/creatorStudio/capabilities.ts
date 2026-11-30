@@ -428,12 +428,20 @@ export function creatorCapabilities(data: Context['eleckoiProductData']): Creato
   operation('variables', 'list', '列出变量和变量组', 'read', empty, characterId => {
     const config = data.readVariableAuthoringCatalog(characterId)
     return { objects: config.objects, variables: config.variables.map(({ id, title, objectId, type, enabled, readMode, defaultValue }) => ({ id, title, objectId, type, enabled, readMode, defaultValue })), schemaCode: config.schemaCode, initialStateJson: config.initialStateJson,
-      activeVersionId: config.activeVersionId, versions: config.versions }
+      activeVersionId: config.activeVersionId, revision: config.revision, versions: config.versions }
   })
   const readVariables = (characterId: string, ids: string[]) => inRequestedOrder(data.readVariableAuthoringEntries(characterId, ids), ids)
   operation('variables', 'read', '读取当前角色的一条变量定义', 'read', entity, (characterId, input) => readVariables(characterId, [input.id])[0]!)
   operation('variables', 'read_many', '一次读取当前角色的多个变量定义', 'read', z.object({ ids }).strict(),
     (characterId, input) => ({ variables: readVariables(characterId, input.ids) }))
+  const variableVersionRevision = revision.describe('填写最近一次 variables.list 或变量版本写入回执的 revision。')
+  operation('variables', 'create_version', '新建并选中角色变量版本，可明确指定要复制的来源版本', 'write', z.object({
+    name: z.string().trim().min(1), sourceVersionId: id.optional().describe('使用 variables.list 返回的准确版本编号。省略时创建空版本。'),
+    expectedRevision: variableVersionRevision,
+  }).strict(), (characterId, input) => data.createVariableVersion(characterId, input))
+  operation('variables', 'switch_version', '按版本编号切换角色当前编辑的变量版本', 'write', z.object({
+    versionId: id.describe('variables.list 返回的准确版本编号。'), expectedRevision: variableVersionRevision,
+  }).strict(), (characterId, input) => data.switchVariableVersion(characterId, input.versionId, input.expectedRevision))
   operation('variables', 'create', '新增变量', 'write', mutableVariable.strict(), (characterId, input) => {
     const config = data.readVariableConfig(characterId), timestamp = stamp()
     if (input.objectId) find(config.objects, input.objectId)

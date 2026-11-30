@@ -134,6 +134,8 @@ EJS 设定关闭触发规则后可作为模板素材。其他模板调用 `getwi
 
 变量配置是素材库中的作者配置，编辑器选中版本只决定编辑对象，不切换已有聊天的关联版本。聊天变量工具每次读取关联版本的最新已保存目录、类型、默认值、说明、更新规则和校验；当前值属于聊天，开局值和历史快照不作为实时默认值来源，也不随配置保存重写。objects 表示嵌套组，variables 用 objectId 关联组。变量和组的 title/name 决定实际 JSON 键，必须与 EJS 和 Schema 使用的键一致。list 返回 activeVersionId 和 versions 的准确编号、名称，开场白关联变量版本时从这里查询，不根据名称猜编号。
 
+创作工具的版本入口见 [变量与 Zod](creator-studio-tools.md#变量与-zod)。
+
 变量组使用 create_object/update_object/remove_object。update_object 按准确 id 修改 name、parentId、enabled、description 等字段，保留子组和变量；不存在的父级、运行配置父级和循环关系拒绝保存。remove_object 会删除指定组及其子组、变量；固定变量运行配置不能修改或删除，校验源码使用 update_schema。
 
 变量 readMode="required" 是必读，"on_demand" 是选读。defaultValue 是字符串：数字写 "0"，布尔写 "false"，对象/数组写合法 JSON。enabled=false 的项不参与初始状态。

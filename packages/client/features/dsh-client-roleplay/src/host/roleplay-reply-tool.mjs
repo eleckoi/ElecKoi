@@ -6,6 +6,11 @@ export { ROLEPLAY_OUTPUT_EVENT, ROLEPLAY_REPLY_SOURCE, ROLEPLAY_REPLY_TOOL, role
 export const ROLEPLAY_REPLY_GROUP_ID = 'builtin:roleplay-reply'
 export const DELEGATED_REPLY_NOTICE = 'plugin:eleckoi-delegated-roleplay-reply'
 
+export function delegatedReplyNoticeText(blocks) {
+  return '以下子代理角色正文已在对话中显示。\n'
+    + blocks.map(block => '<' + block.speakerName + '>' + block.text + '</' + block.speakerName + '>').join('\n\n')
+}
+
 // The collaboration preset registers these two native delegation tools.
 const preventsDirectReply = name => name === ROLEPLAY_REPLY_TOOL || name === 'subagent' || name === 'subagent_fork'
 
@@ -67,8 +72,7 @@ export function installRoleplayReply(agent, isEnabled = () => true, readConversa
       ...(text ? { text, blocks } : {}) }, { ignorable: true })
     if (text) ctx.agents.get(parent.id)?.inject(createUserMessage({
       source: { kind: DELEGATED_REPLY_NOTICE },
-      content: [{ type: 'text', text: '以下子代理角色正文已在对话中显示。\n'
-        + blocks.map(block => '<' + block.speakerName + '>' + block.text + '</' + block.speakerName + '>').join('\n\n') }]
+      content: [{ type: 'text', text: delegatedReplyNoticeText(blocks) }]
     }))
   }
   refreshTool()

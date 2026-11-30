@@ -134,13 +134,14 @@ if (documentLocation?.protocol === 'dsh-app:' && documentLocation.hostname === '
     read: () => ipcRenderer.invoke(DESKTOP_IPC.localeBootstrap),
     onChange: (locale: string) => { ipcRenderer.send(DESKTOP_IPC.localeChanged, locale) }
   })
-  if (process.platform === 'win32') {
+  const windows = process.platform === 'win32'
+  if (windows || process.platform === 'linux') {
     const installMenu = (): void => {
       const menu = installWindowsMenu()
-      const disposeAppearance = installWindowsAppearance()
+      const disposeAppearance = windows ? installWindowsAppearance() : undefined
       const language = new MutationObserver(() => menu.update())
       language.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] })
-      window.addEventListener('pagehide', () => { language.disconnect(); menu.dispose(); disposeAppearance() }, { once: true })
+      window.addEventListener('pagehide', () => { language.disconnect(); menu.dispose(); disposeAppearance?.() }, { once: true })
     }
     if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', installMenu, { once: true })
     else installMenu()

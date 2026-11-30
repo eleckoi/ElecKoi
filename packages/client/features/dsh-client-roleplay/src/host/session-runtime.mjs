@@ -232,7 +232,6 @@ export async function installRoleplaySessionRuntime(ctx, presetRegistrar, readHi
       }))
       const messages = projectRequestInput(surface, requestProjectionSnapshot(conversationContext), {
         replies: roleplayReplies,
-        showSpeakers: conversationContext.cast?.length > 1,
         currentPromptText: conversationContext.currentPromptText ?? text
       })
       const blocks = requestEjsBlocks(messages, nativeMessages)

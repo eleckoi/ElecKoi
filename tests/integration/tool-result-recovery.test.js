@@ -138,6 +138,8 @@ it.each(['desktop', 'android'])('%s calls Studio tools directly for single and b
   const studio = await ctx.eleckoiCreatorStudioRuntime.create(characterId)
   const { agent } = await ctx.sessionController.resolveAgent(studio.sessionId)
   const name = 'eleckoi_call_capability'
+  const originalVariableVersionId = data.readVariableConfig(characterId).activeVersionId
+  const lastValue = request => JSON.parse(request.messages.findLast(message => message.role === 'tool').content[0].text).value
   const operations = [
     ['settings.list', {}],
     ['settings.read', { id: entry.id }],
@@ -147,15 +149,20 @@ it.each(['desktop', 'android'])('%s calls Studio tools directly for single and b
     ['variables.read_many', { ids: [otherVariable.id, variable.id] }],
     ['regex.read_many', { ids: [otherRegex.id, regex.id], target: { scope: 'global' } }],
     ['scripts.read_many', { ids: [otherScript.id, script.id], target: { scope: 'global' } }],
+    ['variables', { toolset_id: 'variables', operation_ids: ['variables.create_version', 'variables.switch_version'] }, 'eleckoi_describe_toolset'],
+    ['variables.list', {}],
+    ['variables.create_version', request => ({ name: '合成变量版本', expectedRevision: lastValue(request).revision })],
+    ['variables.switch_version', request => ({ versionId: originalVariableVersionId, expectedRevision: lastValue(request).revision })],
   ]
   const requests = []
   f.setStream(async function* (request) {
     const step = requests.push(request) - 1
     if (step < operations.length) {
-      const [capability_id, args] = operations[step]
+      const [capability_id, args, toolName = name] = operations[step]
+      const input = typeof args === 'function' ? args(request) : args
       yield { type: 'block-start', index: 0, blockType: 'tool-call' }
-      yield { type: 'block-end', index: 0, block: { type: 'tool-call', id: `native-setting-${step}`, name,
-        arguments: JSON.stringify({ capability_id, arguments: args }) } }
+      yield { type: 'block-end', index: 0, block: { type: 'tool-call', id: `native-setting-${step}`, name: toolName,
+        arguments: JSON.stringify(toolName === name ? { capability_id, arguments: input } : input) } }
       yield { type: 'finish', reason: { kind: 'tool-calls' } }
     } else {
       yield { type: 'block-start', index: 0, blockType: 'text' }
@@ -179,12 +186,18 @@ it.each(['desktop', 'android'])('%s calls Studio tools directly for single and b
   expect(batchValue(5).variables).toMatchObject([otherVariable, variable].map(({ id, description }) => ({ id, description })))
   expect(batchValue(6).rules).toMatchObject([otherRegex, regex])
   expect(batchValue(7).items).toMatchObject([otherScript, script])
+  const versionTools = JSON.parse(toolResults[8].content[0].text).operations
+  expect(versionTools.map(operation => operation.id)).toEqual(['variables.create_version', 'variables.switch_version'])
+  const createdVersion = batchValue(10)
+  expect(createdVersion).toMatchObject({ name: '合成变量版本', activeVersionId: createdVersion.id })
+  expect(batchValue(11)).toMatchObject({ activeVersionId: originalVariableVersionId, revision: createdVersion.revision + 1 })
+  expect(data.readVariableConfig(characterId).versions).toContainEqual(expect.objectContaining({ id: createdVersion.id, variables: [] }))
 
   const events = agent.session.snapshotEvents()
   const timeline = officialTrajectoryFixture().replace(events)
   const nodes = timeline.eventNodes.filter(node => node.kind === 'tool-result')
   expect(nodes.map(node => [node.callId, node.isError])).toEqual(toolResults.map(message => [message.toolCallId, message.isError]))
-  expect(nodes.every(node => node.name === name && !node.subCalls?.length)).toBe(true)
+  expect(nodes.every((node, index) => node.name === (operations[index][2] ?? name) && !node.subCalls?.length)).toBe(true)
 
   const locators = toolResults.slice(1, 3).map(message =>
     /Full formatted result stored at: (.+?)\. Use eleckoi_call_capability/u.exec(message.content[0].text)?.[1])

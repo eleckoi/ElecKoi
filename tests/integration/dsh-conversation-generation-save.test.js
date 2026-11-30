@@ -1,6 +1,7 @@
 import SessionQuery from '@deepseek-ai/dsh-session-query'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import { runtimeContextsFor } from '../helpers/runtime-contexts.js'
+import { captureSerializedRequest } from '../helpers/captureModelRequest.js'
 import { roleplayReplyArguments, streamRoleplayReply } from '../helpers/tool-call.js'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
@@ -260,7 +261,10 @@ describe('official Session and product save boundary', { timeout: 30_000 }, () =
     expect(f.handle.agent.session.seq).toBe(seq)
   })
 
-  it('applies AI reply display and prompt rules independently to text submitted in the reply tool', async () => {
+  it.each([
+    { field: 'content_1', pattern: '/原文前半。\\s*原文后半。/g', replaced: '原文前半。' },
+    { field: 'content_2', pattern: '/开错路/g', replaced: '开错路' },
+  ])('rewrites only the matching speaker field $field in the actual request', async ({ field, pattern, replaced }) => {
     const names = ['合成发言甲', '合成发言乙']
     const storyboard = '[分镜:开错路]'
     const figure = '<figure style="margin:8px 0 10px"><img src="asset://00000000-0000-4000-8000-000000000001" alt="合成分镜"></figure>'
@@ -275,11 +279,13 @@ describe('official Session and product save boundary', { timeout: 30_000 }, () =
       yield* streamRoleplayReply(blocks)
     } })
     const library = f.ctx.eleckoiProductData.readRegexLibrary('character', character.id)
-    const rule = { id: 'synthetic-reply-prompt', name: '合成回复提示词', pattern: '/原文前半。\\s*原文后半。/g',
-      replacement: '供模型续写的正文。', targets: ['AiOutput'], enabled: true, order: 0,
+    const rewritten = '供模型续写的正文。'
+    const rule = { id: 'synthetic-reply-prompt', name: '合成回复提示词', pattern,
+      replacement: `<!-- eleckoi:regex-ejs:start --><%= ${JSON.stringify(rewritten)} %><!-- eleckoi:regex-ejs:end -->`,
+      targets: ['AiOutput'], enabled: true, order: 0,
       displayOnly: false, promptOnly: true, runOnEdit: false, minDepth: 1, maxDepth: 1 }
     const displayRule = { ...rule, id: 'synthetic-reply-display', name: '合成回复显示', replacement: '界面中的正文。',
-      displayOnly: true, promptOnly: false, minDepth: 0, maxDepth: 0 }
+      pattern: '/原文前半。\\s*原文后半。/g', displayOnly: true, promptOnly: false, minDepth: 0, maxDepth: 0 }
     const imageRule = { ...displayRule, id: 'synthetic-storyboard', name: '合成分镜 · 开错路',
       pattern: '/\\[分镜:开错路\\]/g', replacement: figure, order: 1 }
     const inputRule = { ...rule, id: 'synthetic-user-input', name: '合成用户输入', targets: ['UserInput'],
@@ -309,19 +315,35 @@ describe('official Session and product save boundary', { timeout: 30_000 }, () =
     const seq = f.handle.agent.session.seq
     const preview = await f.ctx.eleckoiRoleplaySessions.previewPrompt(f.conversationId, '第二次输入')
     expect(f.handle.agent.session.seq).toBe(seq)
-    const expected = '【发言者 "合成发言甲"】\n供模型续写的正文。\n\n【发言者 "合成发言乙"】\n' + storyboard
-    const promptNote = messages => messages.find(message => message.source.kind === 'plugin:eleckoi-roleplay-prompt')?.content[0].text
     const rawReply = messages => messages.find(message => message.id === originalReply.messageId)
     const latestInput = messages => messages.findLast(message => message.source.kind === 'user').content
-    const originalMessage = rawReply(f.handle.agent.session.deriveMessages())
-    expect(promptNote(preview.messages)).toContain(expected)
-    expect(rawReply(preview.messages)).toBe(originalMessage)
+    const native = f.handle.agent.session.deriveMessages()
+    const expectedArgs = roleplayReplyArguments(blocks)
+    expectedArgs[field] = field === 'content_1' ? rewritten : `[分镜:${rewritten}]`
+    const originalMessage = rawReply(native)
+    const originalCall = originalMessage.content.find(block => block.type === 'tool-call')
+    const receipt = native.find(message => message.role === 'tool' && message.toolCallId === originalCall.id)
+    function expectRewrittenReply(messages) {
+      const projected = rawReply(messages)
+      const call = projected.content.find(block => block.type === 'tool-call')
+      expect(projected.source).toEqual(originalMessage.source)
+      expect(call).toMatchObject({ id: originalCall.id, name: originalCall.name })
+      expect(JSON.parse(call.arguments)).toEqual(expectedArgs)
+      expect(messages.find(message => message.id === receipt.id)).toBe(receipt)
+      expect(messages.some(message => message.source.kind === 'plugin:eleckoi-roleplay-prompt')).toBe(false)
+      expect(JSON.stringify(messages)).not.toContain(replaced)
+    }
+    expectRewrittenReply(preview.messages)
     expect(latestInput(preview.messages)).toEqual([{ type: 'text', text: inputRule.replacement }])
     await send('第二次输入')
     expect(requests).toHaveLength(2)
-    expect(promptNote(requests[1])).toBe(promptNote(preview.messages))
-    expect(rawReply(requests[1])).toBe(originalMessage)
+    expectRewrittenReply(requests[1])
     expect(latestInput(requests[1])).toEqual([{ type: 'text', text: inputRule.replacement }])
+    const wire = await captureSerializedRequest('deepseek_messages', { messages: requests[1], tools: [] })
+    const wireBlocks = wire.messages.flatMap(message => message.content)
+    expect(wireBlocks.find(block => block.type === 'tool_use' && block.id === originalCall.id)?.input).toEqual(expectedArgs)
+    expect(wireBlocks.some(block => block.type === 'tool_result' && block.tool_use_id === originalCall.id)).toBe(true)
+    expect(JSON.stringify(wire.messages)).not.toContain(replaced)
     const { events } = readDshSessionLog(join(f.root, 'sessions'), f.conversationId)
     expect(events.findLast(event => event.type === 'user/message' && event.data.source.kind === 'user').data.content)
       .toEqual([{ type: 'text', text: '第二次输入' }])
@@ -329,6 +351,7 @@ describe('official Session and product save boundary', { timeout: 30_000 }, () =
       blocks: [{ speakerName: '合成发言甲', text: '原文前半。\n\n原文后半。' }, { speakerName: '合成发言乙', text: storyboard }] })
     expect(JSON.stringify(events)).not.toContain('asset://')
     expect(JSON.stringify(events)).not.toContain(rule.replacement)
+    expect(JSON.stringify(events)).not.toContain(rewritten)
   })
 
   it.each([

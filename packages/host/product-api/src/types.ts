@@ -971,6 +971,7 @@ export interface ElecKoiProductDataStore {
   characterAssets(): import('@eleckoi/dsh-product-data/character-assets').CharacterAssetRepository
   frontendProjects(): import('@eleckoi/dsh-product-data/frontends').FrontendProjectRepository
   normalizeChatDisplaySettings(value: unknown): unknown
+  normalizeMessageEntryPreferences(ui: Record<string, unknown>): Record<string, unknown>
   setDisplayPreferences(value: unknown): void
   prepareDisplayUi(value: Record<string, unknown>): {
     value: Record<string, unknown>
