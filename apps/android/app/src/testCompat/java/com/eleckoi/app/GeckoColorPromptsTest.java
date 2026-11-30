@@ -21,6 +21,12 @@ public class GeckoColorPromptsTest {
         }
     }
 
+    @Test public void formatsSliderColorsAsSixDigitRgbForGecko() {
+        assertEquals("#0039a6", GeckoColorPrompts.rgbHex(0xff0039a6));
+        assertEquals("#000000", GeckoColorPrompts.rgbHex(0xff000000));
+        assertEquals("#ffffff", GeckoColorPrompts.rgbHex(0xffffffff));
+    }
+
     @Test public void keepsPageColorSuggestionsInOrderAndFallsBackToDefaultColors() {
         assertEquals(List.of("#abcdef", "#102030"), GeckoColorPrompts.palette(
             new String[] {"#ABCDEF", "#abcdef", "#102030", "invalid"}));

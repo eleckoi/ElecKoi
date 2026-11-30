@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="gecko_choose_color">Choose a color</string>
+    <string name="gecko_color_code">Hex color code</string>
+    <string name="gecko_custom_color">Custom color</string>
+    <string name="gecko_preset_colors">Preset colors</string>
+    <string name="gecko_hue">Hue</string>
+    <string name="gecko_saturation">Saturation</string>
+    <string name="gecko_brightness">Brightness</string>
     <string name="gecko_invalid_color">Enter a six-digit color code, such as #336699.</string>
 </resources>

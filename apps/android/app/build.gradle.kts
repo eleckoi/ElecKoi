@@ -30,8 +30,8 @@ android {
         applicationId = "com.eleckoi.app"
         minSdk = 27
         targetSdk = 35
-        versionCode = 30
-        versionName = "0.3.12"
+        versionCode = 31
+        versionName = "0.3.13"
         ndk { abiFilters += "arm64-v8a" }
     }
     flavorDimensions += "browser"

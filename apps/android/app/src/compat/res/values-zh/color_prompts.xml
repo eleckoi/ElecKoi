@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="gecko_choose_color">选择颜色</string>
+    <string name="gecko_color_code">十六进制色号</string>
+    <string name="gecko_custom_color">自定义颜色</string>
+    <string name="gecko_preset_colors">预设颜色</string>
+    <string name="gecko_hue">色相</string>
+    <string name="gecko_saturation">饱和度</string>
+    <string name="gecko_brightness">亮度</string>
     <string name="gecko_invalid_color">请输入六位颜色代码，例如 #336699。</string>
 </resources>

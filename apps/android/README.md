@@ -17,7 +17,7 @@ Android 使用 `noBackupFilesDir/unified-runtime` 内的独立数据库、Sessio
 
 应用的原生选项列表使用 `NativeChoiceDialog`，提供取消按钮并遵循页面传入的明暗主题。兼容版通过 `PromptDelegate.onChoicePrompt` 处理 Gecko 发起的选择请求，使用 Gecko 的选项 ID、更新和撤销回调。标准版只在应用主文档接管 HTML 选择框，以实际 `option` 元素的稳定 ID 回传选择，保留禁用项、分组和多选。确认后仅在实际选中项变化时派发 `input/change`，取消与返回保留原选择，选项更新和控件移除按当前 DOM 处理。作者脚本面板、独立前端和富消息等嵌入文档由系统 WebView 处理原生选择及网页事件。
 
-兼容版通过 `PromptDelegate.onColorPrompt` 打开 HTML 颜色输入的原生弹窗，使用页面当前的 RGB 色值和建议色值，支持选取色样或输入六位颜色代码。确认后由 Gecko 回传颜色，取消或 Gecko 撤销请求时保留原值。标准版使用系统 WebView 提供的选色框。
+兼容版通过 `PromptDelegate.onColorPrompt` 打开 HTML 颜色输入的原生弹窗，使用页面当前的 RGB 色值和建议色值。可选取色样、输入六位颜色代码，或点「自定义颜色」拖动色相、饱和度和亮度滑杆。滑杆、色号和预览实时联动。确认后由 Gecko 回传颜色，取消或 Gecko 撤销请求时保留原值。标准版使用系统 WebView 提供的选色框。
 
 兼容版用独立队列读取普通文件，平台设置和其他网页请求可以同时响应。Gecko 撤销选择时终止结果交付并清理本次暂存。文件夹选择使用 Android 的文档树选择器和 Gecko 的目录确认，保留网页需要的相对路径。文件读取、系统保存失败走操作提示，文件选择取消保留当前页面。原生下载的失败会显示在应用内。
 

@@ -11,6 +11,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.GridLayout;
 import android.widget.ImageButton;
@@ -74,6 +76,10 @@ final class GeckoColorPrompts {
         return (hex.startsWith("#") ? hex : "#" + hex).toLowerCase(Locale.ROOT);
     }
 
+    static String rgbHex(int color) {
+        return String.format(Locale.ROOT, "#%06x", color & 0xffffff);
+    }
+
     static List<String> palette(String[] predefinedValues) {
         var colors = new LinkedHashSet<String>();
         if (predefinedValues != null) {
@@ -102,6 +108,8 @@ final class GeckoColorPrompts {
         final ColorPrompt prompt;
         final GeckoResult<PromptResponse> result = new GeckoResult<>();
         AlertDialog dialog;
+        private EditText colorInput;
+        private boolean updatingFromSliders;
 
         Selection(ColorPrompt prompt) {
             this.prompt = prompt;
@@ -122,29 +130,35 @@ final class GeckoColorPrompts {
             var row = new LinearLayout(context);
             row.setGravity(Gravity.CENTER_VERTICAL);
             var preview = new View(context);
+            var previewSwatch = swatch(Color.TRANSPARENT, outline);
             preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            preview.setBackground(previewSwatch);
             row.addView(preview, dp(36), dp(36));
             var input = new EditText(context);
             input.setSingleLine();
             input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
             input.setImeOptions(EditorInfo.IME_ACTION_DONE);
             input.setHint("#RRGGBB");
+            input.setContentDescription(context.getString(R.string.gecko_color_code));
             var inputLayout = new LinearLayout.LayoutParams(0, dp(52), 1);
             inputLayout.setMarginStart(dp(12));
             row.addView(input, inputLayout);
             form.addView(row);
 
-            String initial = normalizeColor(prompt.defaultValue);
-            preview.setBackground(swatch(initial == null ? Color.TRANSPARENT : Color.parseColor(initial), outline));
-            input.setText(initial);
+            var sliders = new GeckoColorSliders(context, this::applyVisualColor);
+            sliders.setVisibility(View.GONE);
             input.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
                 @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
                     String color = normalizeColor(text.toString());
-                    preview.setBackground(swatch(color == null ? Color.TRANSPARENT : Color.parseColor(color), outline));
+                    int rgb = color == null ? Color.TRANSPARENT : Color.parseColor(color);
+                    previewSwatch.setColor(rgb);
+                    if (color != null && !updatingFromSliders) sliders.setColor(rgb);
                 }
                 @Override public void afterTextChanged(Editable text) {}
             });
+            colorInput = input;
+            input.setText(normalizeColor(prompt.defaultValue));
 
             var grid = new GridLayout(context);
             int columns = 4;
@@ -161,7 +175,22 @@ final class GeckoColorPrompts {
                 cell.height = dp(48);
                 grid.addView(button, cell);
             }
+            var modeButton = new Button(context, null, android.R.attr.borderlessButtonStyle);
+            modeButton.setMinHeight(dp(48));
+            modeButton.setText(R.string.gecko_custom_color);
+            modeButton.setOnClickListener(view -> {
+                if (input.hasFocus()) {
+                    context.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(), 0);
+                    form.requestFocus();
+                }
+                boolean custom = sliders.getVisibility() != View.VISIBLE;
+                sliders.setVisibility(custom ? View.VISIBLE : View.GONE);
+                grid.setVisibility(custom ? View.GONE : View.VISIBLE);
+                modeButton.setText(custom ? R.string.gecko_preset_colors : R.string.gecko_custom_color);
+            });
+            form.addView(modeButton);
             form.addView(grid);
+            form.addView(sliders);
 
             var scroll = new ScrollView(context);
             scroll.addView(form);
@@ -190,6 +219,16 @@ final class GeckoColorPrompts {
                 confirm.run();
                 return true;
             });
+        }
+
+        private void applyVisualColor(int color) {
+            // Keep the selected hue through gray or black, where RGB cannot encode it.
+            updatingFromSliders = true;
+            try {
+                colorInput.setText(rgbHex(color));
+            } finally {
+                updatingFromSliders = false;
+            }
         }
 
         @Override public void onPromptDismiss(BasePrompt dismissed) {
