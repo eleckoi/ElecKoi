@@ -1100,7 +1100,40 @@ export interface ElecKoiProductDataStore {
   readCreatorProjects(): CreatorProjectCollection
   createCreatorProject(input: CreateCreatorProjectInput): CreatorProjectCollection
   deleteCreatorProject(projectId: string): CreatorProjectCollection
+  hasCharacter(characterId: string): boolean
+  readGlobalSettingAuthoringCatalog(libraryId?: string): {
+    revision: number
+    libraries: Array<Pick<GlobalSettingLibrary, 'id' | 'name' | 'enabled' | 'groups' | 'promptPositions'> & { entries: SettingAuthoringEntry[] }>
+  }
+  readGlobalSettingAuthoringEntries(libraryId: string, ids: readonly string[]): {
+    entries: SettingLibraryEntry[]
+    revision: number
+    source: { scope: 'global'; libraryId: string; libraryName: string; libraryEnabled: boolean }
+  }
+  readSettingAuthoringCatalog(characterId: string): Pick<SettingLibrary, 'characterId' | 'groups' | 'promptPositions' | 'activeVersionId'> & {
+    entries: SettingAuthoringEntry[]
+    versions: AuthoringVersion[]
+  }
+  readSettingAuthoringEntries(characterId: string, ids: readonly string[]): SettingLibraryEntry[]
+  readVariableAuthoringCatalog(characterId: string): Pick<VariableConfig, 'activeVersionId' | 'objects' | 'variables' | 'schemaCode' | 'initialStateJson'> & {
+    revision: number
+    versions: AuthoringVersion[]
+  }
+  readVariableAuthoringEntries(characterId: string, ids: readonly string[]): VariableItemConfig[]
+  createVariableVersion(characterId: string, input: { name: string; sourceVersionId?: string | undefined; expectedRevision: number }): VariableVersionChange
+  switchVariableVersion(characterId: string, versionId: string, expectedRevision: number): VariableVersionChange
+  readScriptAuthoringCatalog(scope: ScriptLibraryScope, ownerId: string): Omit<ScriptLibrary, 'trees'> & {
+    items: Array<ScriptAuthoringItem | (Pick<ScriptFolder, 'id' | 'type' | 'name' | 'enabled'> & { scripts: Array<Omit<ScriptAuthoringItem, 'type'>> })>
+  }
+  readScriptAuthoringEntries(scope: ScriptLibraryScope, ownerId: string, ids: readonly string[]): Omit<ScriptLibrary, 'trees' | 'variables'> & { items: ScriptTree[] }
+  readRegexAuthoringCatalog(scope: 'global' | 'character', ownerId: string): ReturnType<ElecKoiProductDataStore['readRegexLibrary']>
+  readRegexAuthoringEntries(scope: 'global' | 'character', ownerId: string, ids: readonly string[]): ReturnType<ElecKoiProductDataStore['readRegexLibrary']>
 }
+
+type SettingAuthoringEntry = Pick<SettingLibraryEntry, 'id' | 'title' | 'groupId' | 'kind' | 'agentReadStrategy' | 'contentMode' | 'enabled' | 'triggerMode'>
+type AuthoringVersion = { id: string; name: string }
+type VariableVersionChange = AuthoringVersion & { activeVersionId: string; revision: number }
+type ScriptAuthoringItem = Pick<ScriptItem, 'id' | 'type' | 'name' | 'enabled'> & { runtime?: AuthorScriptJson | undefined }
 
 export interface ConversationArchiveSnapshot {
   readonly format: 'eleckoi.desktop-conversation'
