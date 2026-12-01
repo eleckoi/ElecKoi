@@ -14,6 +14,8 @@ import { MessageList } from '../helpers/officialMarkdown.jsx'
 import { findLatestRegenerateTargetMessageId } from '../../src/modules/chat/model/chatRegeneration.js'
 import { selectRoleplayChatSeat } from '../../src/modules/chat/model/chatViewSeats.js'
 import { messageFloorNumber } from '../../src/modules/appearance/preferences/chatDisplay.js'
+import { createNativeMessageBindings } from '../../../../packages/client/features/dsh-client-author/src/messages.ts'
+import { installElecKoiAuthorApi } from '@eleckoi/author-sdk/browser'
 import source from '../../../../packages/client/features/dsh-client-conversations/src/client.js?raw'
 
 vi.stubGlobal('React', React)
@@ -112,6 +114,8 @@ async function fixture() {
   fixtureApi = { model, dispose: () => dispose(),
     snapshot: () => chat,
     cancel: () => session.cancel(),
+    cancelCount: () => session.cancel.mock.calls.length,
+    durableInputs: () => events.filter(entry => entry.event.type === 'user/message').map(entry => entry.event),
     lastSeq: () => seq,
     setRunning(value) { running = value; session.publish() },
     completePreparation() {
@@ -142,6 +146,76 @@ async function fixture() {
 }
 
 describe('cancelled official Chat projection', () => {
+  it.each(['chat-menu', 'author-reply', 'author-official-id'])('uses the same input after stopping a numbered roleplay reply through %s', async entry => {
+    const f = await fixture()
+    const container = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(container)
+    const props = { conversations: f.model, characters: [], modelConfigs: [{ id: 'synthetic-provider', model: 'synthetic-model' }],
+      setStatus: vi.fn(), setActiveSectionState: vi.fn(), notify: vi.fn() }
+    const resolve = vi.spyOn(f.model, 'regenerateFromMessage')
+    let running, stopping
+    function ChatControls() {
+      const chat = useChatSessions(props)
+      return React.createElement(React.Fragment, null,
+        React.createElement('button', { onClick: () => { stopping = f.model.cancelGeneration('synthetic-chat') } }, '停止生成'),
+        React.createElement(RoleplayInputMenu, { isSending: chat.isSending,
+          regenerateTargetMessageId: findLatestRegenerateTargetMessageId(chat.messages),
+          onRegenerate: selection => { running = chat.regenerateReply(selection) } }))
+    }
+    const append = { surfaceOp: 'append' }, model = { provider: 'synthetic', model: 'synthetic' }
+    try {
+      await act(async () => root.render(React.createElement(ChatControls)))
+      let original
+      await act(async () => {
+        f.setRunning(true)
+        f.append('turn/start', { turn: 1 })
+        f.append('step/start', { turn: 1, step: 1 })
+        f.append('eleckoi/roleplay-output', { turn: 1, toolFields: {}, replyFormat: 'numbered' }, { ignorable: true })
+        f.append('user/message', { id: 'input-to-retry', role: 'user', source: { kind: 'user' },
+          content: [{ type: 'text', text: '合成原话' }] }, append)
+        original = f.durableInputs()[0]
+        f.append('assistant/live-chunk', { turn: 1, step: 1, chunk: { type: 'block-start', index: 0, blockType: 'reasoning' } })
+        f.append('assistant/live-chunk', { turn: 1, step: 1, chunk: { type: 'reasoning-delta', index: 0, text: '合成思考' } })
+      })
+      await act(async () => { container.querySelector('button').click(); await stopping })
+      expect(f.cancelCount()).toBe(1)
+      await act(async () => {
+        f.append('assistant/message', { turn: 1, step: 1, stream: [], interrupted: true, message: { id: 'interrupted-reply', role: 'assistant', source: model,
+          content: [{ type: 'reasoning', text: '合成思考' }] } }, append)
+        f.append('step/end', { turn: 1, step: 1 })
+        f.append('turn/end', { turn: 1, reason: { kind: 'aborted', reason: { kind: 'user' } } })
+        f.setRunning(false)
+      })
+      const stopped = f.model.getDetailsSnapshot().details.messages.at(-1)
+      expect(stopped).toMatchObject({ role: 'assistant', status: 'cancelled', sessionEventSeq: undefined })
+      if (entry === 'chat-menu') {
+        await act(async () => container.querySelector('.roleplay-menu-trigger').click())
+        await act(async () => [...document.querySelectorAll('[role="menuitem"]')].find(button => button.textContent === '重新生成').click())
+      } else {
+        const frame = container.appendChild(document.createElement('iframe'))
+        const bindings = createNativeMessageBindings(f.model, 'synthetic-chat', '', () => {}, () => 'sdk-regeneration')
+        const api = installElecKoiAuthorApi(frame.contentWindow, { on: () => () => {}, request: (method, params, options) => bindings[method](params, options) })
+        const retry = frame.contentDocument.body.appendChild(frame.contentDocument.createElement('button'))
+        retry.onclick = () => { running = api.messages.regenerate(entry === 'author-official-id' ? 'interrupted-reply' : stopped.id) }
+        await act(async () => retry.click())
+      }
+      expect(resolve).toHaveBeenCalledOnce()
+      await act(async () => { f.completePreparation(); await new Promise(resolve => setTimeout(resolve, 0)) })
+      await act(async () => {
+        f.append('assistant/message', { turn: 3, step: 1, stream: [], message: { id: 'retried-reply', role: 'assistant', source: model,
+          content: [{ type: 'text', text: '<FINAL>合成重跑回复</FINAL>' }] } }, append)
+        f.append('step/end', { turn: 3, step: 1 })
+        f.append('turn/end', { turn: 3, reason: { kind: 'completed' } })
+        f.setRunning(false)
+        if (entry === 'chat-menu') await running
+        else expect(await running).toMatchObject({ accepted: true, messageId: 'retried-reply' })
+      })
+      expect(f.durableInputs()).toEqual([original])
+      expect(f.model.getDetailsSnapshot().details.messages.at(-1)).toMatchObject({ id: 'retried-reply', inputEventSeq: original.seq })
+      expect(props.notify).not.toHaveBeenCalled()
+    } finally { await act(async () => root.unmount()); f.dispose() }
+  })
+
   it.each(['interrupted', 'aborted', 'error'])('numbers a retained image input before its %s process row in official display order', async reason => {
     const f = await fixture()
     const user = (id, content) => ({ id, role: 'user', source: { kind: 'user' }, content })

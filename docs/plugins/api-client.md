@@ -493,6 +493,13 @@ send(input: ConversationSendInput): Promise<ConversationRunResult>
 regenerate(input: ConversationRegenerateInput): Promise<ConversationRunResult>
 
 /**
+ * 在当前聊天中从选定消息确定唯一的正式用户输入，再走原有重生成流程。
+ * @param input - 聊天、目标消息编号、本次请求与可选输入修改。
+ * @returns 目标无法确认的原因，或本次重生成的结果及其原输入身份。
+ */
+regenerateFromMessage(input: ConversationMessageRegenerationInput): Promise<ConversationMessageRegenerationResult>
+
+/**
  * 停止指定请求；未匹配当前运行请求时返回 false。
  * @param conversationId - ElecKoi 聊天编号。
  * @param requestId - 本次提交的唯一请求编号。
@@ -660,7 +667,7 @@ getModelSelectionSnapshot(): ConversationModelSelection
 subscribeModelSelection(listener: () => void): () => void
 ```
 
-Types: [ConversationCatalogSnapshot](types-client.md#conversationcatalogsnapshot) · [ConversationChatSnapshot](types-client.md#conversationchatsnapshot) · [ConversationClientDetails](types-client.md#conversationclientdetails) · [ConversationDetailsSnapshot](types-client.md#conversationdetailssnapshot) · [ConversationGeneratedImage](types-client.md#conversationgeneratedimage) · [ConversationGenerationChange](types-client.md#conversationgenerationchange) · [ConversationGenerationReply](types-client.md#conversationgenerationreply) · [ConversationRegenerateInput](types-client.md#conversationregenerateinput) · [ConversationRunResult](types-client.md#conversationrunresult) · [ConversationSelection](types-client.md#conversationselection) · [ConversationSendInput](types-client.md#conversationsendinput) · [ConversationStatsSnapshot](types-client.md#conversationstatssnapshot) · [ConversationStreamSnapshot](types-client.md#conversationstreamsnapshot) · [ConversationTimelineSnapshot](types-client.md#conversationtimelinesnapshot) · [ConversationUploadedFile](types-client.md#conversationuploadedfile)
+Types: [ConversationCatalogSnapshot](types-client.md#conversationcatalogsnapshot) · [ConversationChatSnapshot](types-client.md#conversationchatsnapshot) · [ConversationClientDetails](types-client.md#conversationclientdetails) · [ConversationDetailsSnapshot](types-client.md#conversationdetailssnapshot) · [ConversationGeneratedImage](types-client.md#conversationgeneratedimage) · [ConversationGenerationChange](types-client.md#conversationgenerationchange) · [ConversationGenerationReply](types-client.md#conversationgenerationreply) · [ConversationMessageRegenerationInput](types-client.md#conversationmessageregenerationinput) · [ConversationMessageRegenerationResult](types-client.md#conversationmessageregenerationresult) · [ConversationRegenerateInput](types-client.md#conversationregenerateinput) · [ConversationRunResult](types-client.md#conversationrunresult) · [ConversationSelection](types-client.md#conversationselection) · [ConversationSendInput](types-client.md#conversationsendinput) · [ConversationStatsSnapshot](types-client.md#conversationstatssnapshot) · [ConversationStreamSnapshot](types-client.md#conversationstreamsnapshot) · [ConversationTimelineSnapshot](types-client.md#conversationtimelinesnapshot) · [ConversationUploadedFile](types-client.md#conversationuploadedfile)
 
 Source: [`packages/client/features/dsh-client-conversations/src/client/types.ts`](../../packages/client/features/dsh-client-conversations/src/client/types.ts)
 

@@ -97,7 +97,7 @@ describe('conversation display ownership', () => {
       }),
       invalidateDetails: vi.fn(),
     }
-    model.regenerate = model.send
+    model.regenerateFromMessage = model.send
     function finish(id, result = 'complete') {
       const run = runs.get(id); runs.delete(id)
       const record = details.get(id)

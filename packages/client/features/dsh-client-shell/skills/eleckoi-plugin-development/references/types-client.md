@@ -276,6 +276,33 @@ export type ConversationGenerationReply = { status: 'pending'; } | { status: 're
 
 源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:71](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L71)
 
+## ConversationMessageRegenerationFailure
+
+```ts
+export type ConversationMessageRegenerationFailure = 'chat-not-ready' | 'invalid-target' | 'missing-target' | 'missing-input' | 'unpersisted-input';
+```
+
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:95](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L95)
+
+## ConversationMessageRegenerationInput
+
+```ts
+export interface ConversationMessageRegenerationInput extends Omit<ConversationRegenerateInput, 'eventSeq'> {
+    messageId: string;
+    requireReply?: boolean;
+}
+```
+
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:91](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L91)
+
+## ConversationMessageRegenerationResult
+
+```ts
+export type ConversationMessageRegenerationResult = { kind: 'rejected'; reason: ConversationMessageRegenerationFailure; } | (ConversationRunResult & { kind: 'run'; runtimeSessionId: string; inputEventSeq: number; });
+```
+
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:96](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L96)
+
 ## ConversationPendingFile
 
 ```ts

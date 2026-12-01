@@ -175,14 +175,23 @@ export function revealChatFile(conversationId, attachmentId, name, { model } = {
   return model.revealFile(conversationId, attachmentId, name);
 }
 
-export async function regenerateChatMessage(sessionId, payload = {}, requestId = "", { model, signal } = {}) {
+const regenerationFailures = {
+  'chat-not-ready': [ELECKOI_FAILURE_CODES.lifecycleNotReady, '聊天消息尚未就绪', { what: '聊天消息' }],
+  'invalid-target': [ELECKOI_FAILURE_CODES.inputInvalid, '重新生成需要明确的消息，修改后的输入不能为空', { field: '聊天消息' }],
+  'missing-target': [ELECKOI_FAILURE_CODES.lookupNotFound, '没有找到要重新生成的消息', { what: '要重新生成的消息' }],
+  'missing-input': [ELECKOI_FAILURE_CODES.lookupNotFound, '没有找到这条回复对应的唯一用户输入', { what: '这条回复对应的用户输入' }],
+  'unpersisted-input': [ELECKOI_FAILURE_CODES.lookupNotFound, '找不到这条输入对应的 DSH 消息', { what: '这条输入对应的 DSH 消息' }],
+};
+
+export async function regenerateChatMessage(sessionId, messageId, requestId, { model, signal, replacementMessage } = {}) {
   if (!model) throw new DesktopError(ELECKOI_FAILURE_CODES.lifecycleNotReady, "DSH 聊天服务尚未就绪", { what: "聊天服务" });
-  const result = await model.regenerate({
+  const result = await model.regenerateFromMessage({
     conversationId: sessionId,
+    messageId,
     requestId,
-    eventSeq: Number(payload.session_event_seq),
-    replacementMessage: payload.replacement_message == null ? null : String(payload.replacement_message),
+    ...(replacementMessage === undefined ? {} : { replacementMessage }),
     ...(signal ? { signal } : {}),
   });
+  if (result.kind === 'rejected') throw new DesktopError(...regenerationFailures[result.reason]);
   return { session_id: sessionId, chat: mapChatDetails(result.details), cancelled: result.cancelled };
 }

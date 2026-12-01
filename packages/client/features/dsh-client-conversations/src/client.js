@@ -2506,6 +2506,58 @@ window.__ModuleLoader__.load({
         }
       }
 
+      async regenerateFromMessage(input) {
+        const { conversationId, messageId, requestId, signal } = input
+        const editing = Object.hasOwn(input, 'replacementMessage')
+        const { replacementMessage } = input
+        if (typeof messageId !== 'string' || !messageId || (editing && (typeof replacementMessage !== 'string' || !replacementMessage.trim()))) {
+          return { kind: 'rejected', reason: 'invalid-target' }
+        }
+        const details = this.detailsSnapshot.details
+        const runtimeSessionId = details?.runtimeSessionId
+        if (details?.conversation.id !== conversationId || !runtimeSessionId) {
+          return { kind: 'rejected', reason: 'chat-not-ready' }
+        }
+        const matches = details.messages.filter(message => message.id === messageId)
+        const target = matches.length === 0 && !editing
+          ? this.durableRegenerationReply(runtimeSessionId, messageId)
+          : matches.length === 1 ? matches[0] : undefined
+        if (!target || messageId === 'opening') return { kind: 'rejected', reason: 'missing-target' }
+        if ((editing && target.role !== 'user') || (input.requireReply && target.role !== 'assistant')) {
+          return { kind: 'rejected', reason: 'invalid-target' }
+        }
+        if (target.runtimeSessionId !== runtimeSessionId || target.status === 'streaming') {
+          return { kind: 'rejected', reason: 'unpersisted-input' }
+        }
+        const candidates = target.role === 'user' ? [target] : details.messages.filter(message => message.role === 'user'
+          && message.runtimeSessionId === runtimeSessionId && (target.inputEventSeq !== undefined
+            ? message.sessionEventSeq === target.inputEventSeq
+            : Number.isSafeInteger(target.dshTurn) && message.dshTurn === target.dshTurn))
+        if (candidates.length !== 1) return { kind: 'rejected', reason: 'missing-input' }
+        const eventSeq = candidates[0].sessionEventSeq
+        if (!Number.isSafeInteger(eventSeq) || eventSeq < 0 || candidates[0].status === 'streaming') {
+          return { kind: 'rejected', reason: 'unpersisted-input' }
+        }
+        const run = await this.regenerate({ conversationId, requestId, eventSeq, signal,
+          ...(editing ? { replacementMessage } : {}) })
+        return { kind: 'run', ...run, runtimeSessionId, inputEventSeq: eventSeq }
+      }
+
+      durableRegenerationReply(runtimeSessionId, messageId) {
+        const reference = this.sessionReference
+        if (reference?.sessionId !== runtimeSessionId) return
+        // Author run events can name the official assistant message even if
+        // the stopped turn has no visible reply. Resolve it in this Session.
+        const events = this.generationEvents(reference.binding.eventSource.getSnapshot().entries)
+        const matches = events.filter(event => event.type === 'assistant/message'
+          && event.data.message.id === messageId && Number.isSafeInteger(event.seq))
+        if (matches.length !== 1) return
+        const dshTurn = matches[0].data.turn
+        if (!events.some(event => event.type === 'turn/end' && event.data.turn === dshTurn)) return
+        const inputEventSeq = this.inputContinuations(runtimeSessionId).find(link => link.turn === dshTurn)?.inputEventSeq
+        return { role: 'assistant', runtimeSessionId, dshTurn, inputEventSeq }
+      }
+
       async regenerate(input) {
         if (this.disposed || !input?.conversationId || !input.requestId) throw productFailure(ELECKOI_FAILURE_CODES.statePrecondition, '无法重新生成这次回复。', { what: '打开一个聊天并重试' })
         if (!this.sessions || !this.uiConversation || !this.remote?.session) {

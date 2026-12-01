@@ -31,7 +31,7 @@
 - [运行期请求预览与写入放大](adr/0029-ephemeral-request-context-preview.md)：实际请求、内存共享、预览入口与增长回归约束。
 
 - [DSH 官方客户端架构基准](DSH_DESKTOP_ARCHITECTURE.md)：Host、Client、桌面壳及上游版本边界。
-- [产品数据库](DATABASE.md)：数据所有权、结构与迁移。
+- [产品数据库](DATABASE.md)记录数据所有权、当前结构与正式 SQLite 迁移链。
 - [失败契约](error-contract.md)：失败码、每条码的详情参数、用户文案通道与四条契约规则；由码表生成。
 - [错误处理协作声明](error-handling.md)：新增失败怎么写、用户可见文案在哪产生、加码与日志动作的顺序；`pnpm check:error-contract` 守四条规则。
 - [报告投递端点配置](bug-report-endpoint.md)：报告往哪投、内置配置在哪、四个题目名契约、`/form/` 的坑与换 Base 步骤。
@@ -58,6 +58,8 @@
 - [历史资料](history/README.md)：旧架构说明，不作为当前实现指南。
 
 ## 文档维护
+
+- [过渡代码待退役清单](RETIREMENT.md)记录一次性整理、旧格式兼容和临时适配的删除条件。
 
 - [创作内容与运行边界](CONTENT_BOUNDARIES.md)：内容、批量导入、完整读取及外部合同的范围。
 

@@ -6,6 +6,7 @@ import { AUTHOR_EVENT_NAMES, type AuthorScriptProgram, type ElecKoiAuthorApi } f
 import { NativeAuthorClient } from '@eleckoi/dsh-client-author/runtime'
 import { readFileSync } from 'node:fs'
 import type { NativeAuthorScript, NativeAuthorScriptCatalog, NativeAuthorRuleTask } from '@eleckoi/dsh-product-api/types'
+import type { ConversationMessageRegenerationInput, ConversationMessageRegenerationResult } from '@eleckoi/dsh-client-conversations/client'
 import { NativeAudioElement } from '../../../../../../tests/helpers/nativeAudioElement'
 
 const cleanups: Array<() => Promise<void>> = []
@@ -108,7 +109,8 @@ function harness(programs: AuthorScriptProgram[] = [], scripts = programs.map(()
       return selected.details
     }),
     deleteMessagesFrom: vi.fn(async () => ({ deletedMessageCount: 6, remainingMessageCount: 4, details: selected.details })),
-    regenerate: vi.fn(async () => ({ cancelled: false, details: selected.details })),
+    regenerateFromMessage: vi.fn(async (_input: ConversationMessageRegenerationInput): Promise<ConversationMessageRegenerationResult> => ({ kind: 'run', cancelled: false, details: selected.details,
+      runtimeSessionId: 'synthetic-session', inputEventSeq: 20 })),
   }
   const remote = {
     $stream: <T>(options: ConstructorParameters<typeof RemoteStream<T>>[1]) => new RemoteStream<T>({
@@ -938,47 +940,54 @@ describe('native author message operations', () => {
     await expect(api.messages.deleteFrom('opening')).rejects.toMatchObject({ code: 'MESSAGE_NOT_PERSISTED' })
   })
 
-  it('regenerates from the formal input link even when visible list order points to a different user', async () => {
+  it('passes the selected reply to the application and returns only the reply for its resolved input', async () => {
     const r = messageHarness(), api = r.mount()
-    r.selected.details.messages[2].inputEventSeq = 20
+    r.selected.details.messages[2].sessionEventSeq = undefined
+    r.selected.details.messages[2].status = 'cancelled'
     r.selected.details.messages.splice(2, 0, nativeMessage('synthetic-other-input', 'user', 22))
-    r.conversations.regenerate.mockImplementationOnce(async () => ({ cancelled: false, details: { ...r.selected.details,
+    r.conversations.regenerateFromMessage.mockImplementationOnce(async () => ({ kind: 'run', cancelled: false,
+      runtimeSessionId: 'synthetic-session', inputEventSeq: 20, details: { ...r.selected.details,
       messages: [nativeMessage('synthetic-new-reply', 'assistant', 31, { inputEventSeq: 20 }),
         nativeMessage('synthetic-unrelated-tail', 'assistant', 60, { inputEventSeq: 55 })] } }))
     expect(await api.messages.regenerate('synthetic-reply')).toEqual({ accepted: true, conversationId: 'synthetic-chat',
       runId: 'synthetic-session', messageId: 'synthetic-new-reply' })
-    expect(r.conversations.regenerate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      conversationId: 'synthetic-chat', eventSeq: 20, requestId: expect.any(String), signal: expect.anything() }))
+    expect(r.conversations.regenerateFromMessage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      conversationId: 'synthetic-chat', messageId: 'synthetic-reply', requireReply: true, requestId: expect.any(String), signal: expect.anything() }))
   })
 
-  it('rejects ambiguous or missing input links before mutation instead of choosing a neighboring message', async () => {
+  it('maps the application target failures back to the existing SDK errors', async () => {
     const r = messageHarness(), api = r.mount()
-    r.selected.details.messages.splice(2, 0, nativeMessage('synthetic-extra-input', 'user', 22))
-    await expect(api.messages.regenerate('synthetic-reply')).rejects.toMatchObject({ code: 'INPUT_NOT_AVAILABLE' })
-    r.selected.details.messages.at(-1).inputEventSeq = 99
-    await expect(api.messages.regenerate('synthetic-reply')).rejects.toMatchObject({ code: 'INPUT_NOT_AVAILABLE' })
-    expect(r.conversations.regenerate).not.toHaveBeenCalled()
-    await expect(api.messages.regenerate('synthetic-input')).rejects.toMatchObject({ code: 'INVALID_PARAMS' })
+    for (const [reason, code] of [['missing-input', 'INPUT_NOT_AVAILABLE'], ['missing-target', 'MESSAGE_NOT_AVAILABLE'],
+      ['unpersisted-input', 'MESSAGE_NOT_PERSISTED']]) {
+      r.conversations.regenerateFromMessage.mockResolvedValueOnce({ kind: 'rejected', reason })
+      await expect(api.messages.regenerate('synthetic-reply')).rejects.toMatchObject({ code })
+    }
+    r.conversations.regenerateFromMessage.mockResolvedValueOnce({ kind: 'rejected', reason: 'invalid-target' })
     await expect(api.call('messages.regenerate', { id: 'synthetic-input', text: 'Must not select editing by field presence' }))
       .rejects.toMatchObject({ code: 'INVALID_PARAMS' })
+    expect(r.conversations.regenerateFromMessage.mock.lastCall?.[0]).toMatchObject({ messageId: 'synthetic-input', requireReply: true })
+    expect(r.conversations.regenerateFromMessage.mock.lastCall?.[0]).not.toHaveProperty('replacementMessage')
   })
 
   it('edits and regenerates a user once, waits for completion, and requires an exact reply receipt', async () => {
     const r = messageHarness(), api = r.mount()
     let finish!: (value: any) => void
-    r.conversations.regenerate.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    r.conversations.regenerateFromMessage.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
     const running = api.messages.editAndRegenerate('synthetic-input', 'Synthetic replacement')
     let settled = false; void running.then(() => { settled = true })
     await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
     expect(settled).toBe(false); expect(r.conversations.editMessage).not.toHaveBeenCalled()
-    finish({ cancelled: false, details: { ...r.selected.details,
+    finish({ kind: 'run', cancelled: false, runtimeSessionId: 'synthetic-session', inputEventSeq: 20, details: { ...r.selected.details,
       messages: [nativeMessage('synthetic-new-reply', 'assistant', 31, { inputEventSeq: 20 })] } })
     expect(await running).toMatchObject({ messageId: 'synthetic-new-reply' })
-    expect(r.conversations.regenerate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ eventSeq: 20, replacementMessage: 'Synthetic replacement' }))
+    expect(r.conversations.regenerateFromMessage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ messageId: 'synthetic-input', replacementMessage: 'Synthetic replacement' }))
+    r.conversations.regenerateFromMessage.mockResolvedValueOnce({ kind: 'rejected', reason: 'invalid-target' })
     await expect(api.messages.editAndRegenerate('synthetic-reply', 'Wrong role')).rejects.toMatchObject({ code: 'INVALID_PARAMS' })
+    r.conversations.regenerateFromMessage.mockResolvedValueOnce({ kind: 'rejected', reason: 'invalid-target' })
     await expect(api.messages.editAndRegenerate('synthetic-input', '')).rejects.toMatchObject({ code: 'INVALID_PARAMS' })
     await expect(api.messages.editAndRegenerate('synthetic-input', 'Synthetic retry')).rejects.toMatchObject({ code: 'INVALID_RUN_RESULT' })
-    r.conversations.regenerate.mockResolvedValueOnce({ cancelled: true, details: r.selected.details })
+    r.conversations.regenerateFromMessage.mockResolvedValueOnce({ kind: 'run', cancelled: true, details: r.selected.details,
+      runtimeSessionId: 'synthetic-session', inputEventSeq: 20 })
     await expect(api.messages.editAndRegenerate('synthetic-input', 'Synthetic retry')).rejects.toMatchObject({ code: 'GENERATION_CANCELLED' })
   })
 

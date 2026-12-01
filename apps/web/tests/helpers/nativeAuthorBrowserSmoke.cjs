@@ -73,7 +73,7 @@ async (page) => {
       || messageResult.pageCount !== 2 || messageResult.edited !== 'Synthetic edited input'
       || messageResult.generated !== 'synthetic-new-reply' || messageResult.replaced !== 'synthetic-new-reply'
       || !messageResult.deleted.ok || messageResult.operations.map(item => item.kind).join(',') !== 'edit,regenerate,regenerate,delete'
-      || messageResult.operations[1].eventSeq !== 20 || messageResult.operations[2].replacementMessage !== 'Synthetic replacement'
+      || messageResult.operations[1].messageId !== 'synthetic-reply' || messageResult.operations[2].replacementMessage !== 'Synthetic replacement'
       || messageResult.operations[3].eventSeq !== 30) throw new Error(JSON.stringify(messageResult));
     await page.evaluate(() => window.nativeFixture.editHelper('export const derive = n => n * 3;'));
     await page.waitForFunction(() => window.nativeRuntime.getSnapshot().status === 'ready' && window.nativeFixture.snapshot().stops === 1);

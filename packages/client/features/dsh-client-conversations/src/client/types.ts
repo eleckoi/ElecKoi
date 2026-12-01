@@ -88,6 +88,14 @@ export interface ConversationUploadedFile { id: string; receiptId: string; attac
 export interface ConversationSendInput { conversationId: string; requestId: string; text?: string; mode?: 'steer' | 'queue'; signal?: AbortSignal; images?: { mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'; data: string; name?: string }[]; files?: string[] }
 export interface ConversationRegenerateInput { conversationId: string; requestId: string; eventSeq: number; replacementMessage?: string; signal?: AbortSignal }
 export interface ConversationRunResult { details: ConversationClientDetails | null; cancelled: boolean }
+export interface ConversationMessageRegenerationInput extends Omit<ConversationRegenerateInput, 'eventSeq'> {
+  messageId: string
+  requireReply?: boolean
+}
+export type ConversationMessageRegenerationFailure = 'chat-not-ready' | 'invalid-target' | 'missing-target' | 'missing-input' | 'unpersisted-input'
+export type ConversationMessageRegenerationResult =
+  | { kind: 'rejected'; reason: ConversationMessageRegenerationFailure }
+  | (ConversationRunResult & { kind: 'run'; runtimeSessionId: string; inputEventSeq: number })
 
 /** 管理聊天目录、官方 Session 的消息显示、提交、停止、回退和角色资料。 */
 export interface ElecKoiConversations {
@@ -309,6 +317,12 @@ export interface ElecKoiConversations {
    * @returns 操作结果，字段见返回类型；异步失败会拒绝 Promise。
    */
   regenerate(input: ConversationRegenerateInput): Promise<ConversationRunResult>
+  /**
+   * 在当前聊天中从选定消息确定唯一的正式用户输入，再走原有重生成流程。
+   * @param input - 聊天、目标消息编号、本次请求与可选输入修改。
+   * @returns 目标无法确认的原因，或本次重生成的结果及其原输入身份。
+   */
+  regenerateFromMessage(input: ConversationMessageRegenerationInput): Promise<ConversationMessageRegenerationResult>
   /**
    * 停止指定请求；未匹配当前运行请求时返回 false。
    * @param conversationId - ElecKoi 聊天编号。

@@ -150,6 +150,8 @@ pnpm build
 
 Windows、Linux 和 Android 共用本仓库的源码。Windows x64 安装包由 [Windows 发布工作流](.github/workflows/release-windows.yml)生成，流程见 [Windows 发布说明](docs/WINDOWS_RELEASE.md)。Linux amd64 的 `.deb` 包由 [Linux 发布工作流](.github/workflows/release-linux.yml)生成。Android 标准版与兼容版的构建方法见 [Android 构建说明](apps/android/README.md)。
 
+[数据库迁移链](docs/DATABASE.md#迁移链)与[过渡代码待退役清单](docs/RETIREMENT.md)可从这里查看。
+
 ## 开源许可证
 
 除另有标注的第三方组件外，ElecKoi 源码采用 [GNU Affero General Public License v3.0 or later](LICENSE)（`AGPL-3.0-or-later`）。第三方组件继续遵守各自许可证，详见 `NOTICE` 和各级许可文件。

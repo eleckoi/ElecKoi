@@ -32,7 +32,6 @@ import {
   selectSessionForCharacter,
   sortSessionsByPinned,
 } from "../model/chatSessionView.js";
-import { findRegenerateBranchUserIndex } from "../model/chatRegeneration.js";
 import { useConversationListPreferences } from "./useConversationListPreferences.js";
 import { useActiveChatModel } from "./useActiveChatModel.js";
 import { useConversationMessages } from "./useConversationMessages.js";
@@ -631,34 +630,6 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
       return;
     }
     const requestedTargetMessageId = String(options.targetMessageId || "").trim();
-    const hasReplacementMessage = Object.prototype.hasOwnProperty.call(options, "replacementMessage");
-    const replacementMessage = hasReplacementMessage ? String(options.replacementMessage || "").trim() : "";
-    if (!requestedTargetMessageId) {
-      setStatus(hasReplacementMessage ? "请选择要修改的输入" : "请选择要重新生成的 AI 回复");
-      return;
-    }
-    if (hasReplacementMessage && !replacementMessage) {
-      setStatus("输入不能为空");
-      return;
-    }
-
-    const branchUserIndex = findRegenerateBranchUserIndex(messages, requestedTargetMessageId, hasReplacementMessage);
-    if (branchUserIndex < 0) {
-      const message = tUi(hasReplacementMessage ? "没有找到要修改的用户输入" : "没有找到这条回复对应的用户输入");
-      setStatus(message);
-      notifyRef.current?.("error", message);
-      return;
-    }
-    const branchUser = messages[branchUserIndex];
-    if (!Number.isSafeInteger(branchUser?.sessionEventSeq)) {
-      const message = tUi("找不到这条输入对应的 DSH 消息");
-      setStatus(message);
-      notifyRef.current?.("error", message);
-      return;
-    }
-    const targetMessageId = String(branchUser?.turnId || branchUser?.id || requestedTargetMessageId).trim();
-    restoreCharacterEntry(chatCharacter.character_id);
-
     const controller = new AbortController();
     const generation = loadGenerationRef.current;
     const ownsView = () => generation === loadGenerationRef.current;
@@ -669,13 +640,11 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
     setStatus("正在重新生成...");
     requestScrollToEnd("auto", "regeneration");
     try {
-      const payload = {
-        target_message_id: targetMessageId,
-        session_event_seq: branchUser.sessionEventSeq,
-        replacement_message: hasReplacementMessage ? replacementMessage : null,
-      };
       throwIfAborted(controller.signal);
-      const result = await regenerateChatMessage(sessionId, payload, requestId, { model: conversations, signal: controller.signal });
+      const result = await regenerateChatMessage(sessionId, requestedTargetMessageId, requestId, {
+        model: conversations, signal: controller.signal, replacementMessage: options.replacementMessage?.trim(),
+      });
+      restoreCharacterEntry(chatCharacter.character_id);
       if (result.cancelled) {
         if (ownsView() && (requestRef.current === null || requestRef.current === activeRequest)) {
           replaceChatMessages(result.chat);

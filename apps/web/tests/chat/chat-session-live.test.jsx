@@ -45,7 +45,7 @@ describe('DSH chat live rendering', () => {
       getSessionReference: () => null,
       readModelSelection: async () => ({ provider: 'test-provider', model: 'test-model' }),
       refresh: async () => catalog.items, open: async () => snapshot.details.details,
-      send: start, regenerate: start, invalidateDetails: vi.fn(),
+      send: start, regenerateFromMessage: start, invalidateDetails: vi.fn(),
       deleteMessagesFrom: vi.fn(async (_chatId, seq, role) => {
         expect(seq).toBe(pair ? 9 : 12)
         expect(role).toBe(pair ? 'user' : 'assistant')
@@ -216,7 +216,7 @@ describe('DSH chat live rendering', () => {
       readModelSelection: async () => ({ provider: 'test-provider', model: 'test-model' }),
       refresh: async () => catalog.items,
       send: vi.fn(() => new Promise(resolve => { finishSend = resolve })),
-      regenerate: vi.fn(() => new Promise(resolve => { executionTurn = 2; finishRegenerate = resolve })),
+      regenerateFromMessage: vi.fn(() => new Promise(resolve => { executionTurn = 2; finishRegenerate = resolve })),
       invalidateDetails: vi.fn(),
       open: async () => details.details,
     }
@@ -280,7 +280,7 @@ describe('DSH chat live rendering', () => {
 
       let regenerating
       await act(async () => { regenerating = chat.regenerateReply({ targetMessageId: 'assistant-1' }) })
-      expect(model.regenerate).toHaveBeenCalledWith(expect.objectContaining({ conversationId: id, eventSeq: 1 }))
+      expect(model.regenerateFromMessage).toHaveBeenCalledWith(expect.objectContaining({ conversationId: id, messageId: 'assistant-1' }))
       await act(async () => {
         emitDetails([makeMessage('user-1', 'user', '读取文件', 1)])
         emitStream('', 'running', [reasoning])
@@ -302,7 +302,7 @@ describe('DSH chat live rendering', () => {
       for (const operation of ['send', 'regenerate']) {
         let finishRefresh
         model.open = vi.fn(() => new Promise(resolve => { finishRefresh = resolve }))
-        model[operation].mockImplementationOnce(async () => {
+        model[operation === 'send' ? 'send' : 'regenerateFromMessage'].mockImplementationOnce(async () => {
           emitStream('', 'error')
           throw new Error(failure)
         })

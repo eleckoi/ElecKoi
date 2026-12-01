@@ -471,6 +471,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: '操作结果，字段见返回类型；异步失败会拒绝 Promise。',
       },
       {
+        signature: 'regenerateFromMessage(input: ConversationMessageRegenerationInput): Promise<ConversationMessageRegenerationResult>',
+        description: '在当前聊天中从选定消息确定唯一的正式用户输入，再走原有重生成流程。',
+        parameters: [{ name: 'input', description: '聊天、目标消息编号、本次请求与可选输入修改。' }],
+        returns: '目标无法确认的原因，或本次重生成的结果及其原输入身份。',
+      },
+      {
         signature: 'cancelRequest(conversationId: string, requestId: string): Promise<boolean>',
         description: '停止指定请求；未匹配当前运行请求时返回 false。',
         parameters: [{ name: 'conversationId', description: 'ElecKoi 聊天编号。' }, { name: 'requestId', description: '本次提交的唯一请求编号。' }],
@@ -1340,6 +1346,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ConversationGenerationReply',
     declaration: 'export type ConversationGenerationReply = {\n    status: \'pending\';\n} | {\n    status: \'ready\';\n    message: ConversationClientMessage | null;\n} | {\n    status: \'unavailable\';\n    reason: string;\n};',
+  },
+  {
+    name: 'ConversationMessageRegenerationFailure',
+    declaration: 'export type ConversationMessageRegenerationFailure = \'chat-not-ready\' | \'invalid-target\' | \'missing-target\' | \'missing-input\' | \'unpersisted-input\';',
+  },
+  {
+    name: 'ConversationMessageRegenerationInput',
+    declaration: 'export interface ConversationMessageRegenerationInput extends Omit<ConversationRegenerateInput, \'eventSeq\'> {\n    messageId: string;\n    requireReply?: boolean;\n}',
+  },
+  {
+    name: 'ConversationMessageRegenerationResult',
+    declaration: 'export type ConversationMessageRegenerationResult = {\n    kind: \'rejected\';\n    reason: ConversationMessageRegenerationFailure;\n} | (ConversationRunResult & {\n    kind: \'run\';\n    runtimeSessionId: string;\n    inputEventSeq: number;\n});',
   },
   {
     name: 'ConversationPendingFile',

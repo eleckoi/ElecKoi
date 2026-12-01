@@ -1,6 +1,14 @@
 import { AuthorApiError, type AuthorMessage, type AuthorMessagePage, type AuthorMediaResource } from '@eleckoi/author-sdk'
 import type { AuthorVariableBinding } from '@eleckoi/author-sdk/browser'
-import type { ElecKoiConversations, ConversationClientDetails, ConversationClientMessage } from '@eleckoi/dsh-client-conversations/client'
+import type { ElecKoiConversations, ConversationClientDetails, ConversationClientMessage, ConversationMessageRegenerationFailure } from '@eleckoi/dsh-client-conversations/client'
+
+const regenerationFailures: Record<ConversationMessageRegenerationFailure, [string, string]> = {
+  'chat-not-ready': ['CHAT_NOT_READY', '聊天消息尚未就绪。'],
+  'invalid-target': ['INVALID_PARAMS', '重新生成需要指定 AI 消息，修改并重新生成需要非空用户消息。'],
+  'missing-target': ['MESSAGE_NOT_AVAILABLE', '当前已加载历史中没有唯一的指定消息。'],
+  'missing-input': ['INPUT_NOT_AVAILABLE', '当前历史没有该回复明确关联的唯一用户输入，请先加载对应历史。'],
+  'unpersisted-input': ['MESSAGE_NOT_PERSISTED', '消息还没有可操作的正式 Session 身份。'],
+}
 
 function objectState(source: string): Record<string, unknown> {
   const value: unknown = JSON.parse(source)
@@ -78,28 +86,18 @@ export function createNativeMessageBindings(
     hasMore: value.hasMore, beforeSequence: value.beforeSequence,
   })
   const regenerate = async (params: Record<string, unknown>, { signal }: { signal: AbortSignal }, editing: boolean) => {
-    const value = details(), target = findMessage(value, params.id)
-    if (editing && (target.role !== 'user' || typeof params.text !== 'string' || !params.text.trim())) {
-      throw new AuthorApiError('INVALID_PARAMS', '修改并重新生成需要非空用户消息。')
-    }
-    if (!editing && target.role !== 'assistant') throw new AuthorApiError('INVALID_PARAMS', '重新生成需要指定 AI 消息。')
-    eventSequence(target, value)
-    const candidates = editing ? [target] : value.messages.filter(input => input.role === 'user'
-      && input.runtimeSessionId === target.runtimeSessionId && (target.inputEventSeq !== undefined
-        ? input.sessionEventSeq === target.inputEventSeq
-        : Number.isSafeInteger(target.dshTurn) && input.dshTurn === target.dshTurn))
-    if (candidates.length !== 1) throw new AuthorApiError('INPUT_NOT_AVAILABLE', '当前历史没有该回复明确关联的唯一用户输入，请先加载对应历史。')
-    const input = candidates[0]!, eventSeq = eventSequence(input, value), requestId = createRequestId()
-    const result = await conversations.regenerate({ conversationId: chatId, eventSeq, requestId, signal,
-      ...(editing ? { replacementMessage: params.text as string } : {}) })
+    assertActive()
+    const result = await conversations.regenerateFromMessage({ conversationId: chatId, messageId: params.id as string,
+      requestId: createRequestId(), signal, ...(editing ? { replacementMessage: params.text as string } : { requireReply: true }) })
     signal.throwIfAborted(); assertActive()
+    if (result.kind === 'rejected') throw new AuthorApiError(...regenerationFailures[result.reason])
     if (result.cancelled) throw new AuthorApiError('GENERATION_CANCELLED', '重新生成已取消。')
     const replies = result.details?.messages.filter(message => message.role === 'assistant'
-      && message.runtimeSessionId === value.runtimeSessionId && message.inputEventSeq === eventSeq) || []
-    if (result.details?.conversation.id !== chatId || result.details.runtimeSessionId !== value.runtimeSessionId || replies.length !== 1) {
+      && message.runtimeSessionId === result.runtimeSessionId && message.inputEventSeq === result.inputEventSeq) || []
+    if (result.details?.conversation.id !== chatId || result.details.runtimeSessionId !== result.runtimeSessionId || replies.length !== 1) {
       throw new AuthorApiError('INVALID_RUN_RESULT', '重新生成结果没有唯一的正式回复身份。')
     }
-    return { accepted: true, conversationId: chatId, runId: value.runtimeSessionId, messageId: replies[0]!.id }
+    return { accepted: true, conversationId: chatId, runId: result.runtimeSessionId, messageId: replies[0]!.id }
   }
   const methods: Record<string, AuthorVariableBinding> = {
     'messages.list': async () => (await page(details())).items,
@@ -136,10 +134,7 @@ export function createNativeMessageBindings(
       return { ok: true, deletedMessageCount: result.deletedMessageCount, remainingMessageCount: result.remainingMessageCount }
     },
     'messages.regenerate': (params, options) => regenerate(params, options, false),
-    'messages.editAndRegenerate': async (params, options) => {
-      if (typeof params.text !== 'string') throw new AuthorApiError('INVALID_PARAMS', '修改并重新生成需要用户消息文本。')
-      return regenerate(params, options, true)
-    },
+    'messages.editAndRegenerate': (params, options) => regenerate(params, options, true),
     'variables.getState': async params => {
       const state = historicalState(findMessage(details(), params.messageId))
       if (state === null) throw new AuthorApiError('VARIABLE_HISTORY_NOT_AVAILABLE', '指定消息没有准确的原生历史变量。')

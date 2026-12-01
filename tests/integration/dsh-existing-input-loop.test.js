@@ -16,7 +16,6 @@ import { editDshSessionMessage } from '../../packages/host/runtime/src/sessionMe
 import { inputContinuationsProjection } from '../../packages/client/features/dsh-client-roleplay/src/host/input-continuations-projection.mjs'
 import { officialTrajectoryFixture } from '../helpers/officialTrajectory.js'
 import { adaptTrajectorySnapshot } from '../../apps/web/src/modules/chat/model/trajectorySnapshotAdapter.js'
-import { findRegenerateBranchUserIndex } from '../../apps/web/src/modules/chat/model/chatRegeneration.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const contexts = []
@@ -142,11 +141,6 @@ describe('explicit existing-input continuation in the pinned official loop', () 
       expect(trajectory.requests).toHaveLength(1)
       expect(trajectory.turnLabels.get(turn)).toBe(1)
       expect(trajectory.inputTurns.get(original.seq)).toBe(turn)
-      expect(findRegenerateBranchUserIndex([
-        { id: f.input.id, role: 'user', runtimeSessionId: 'synthetic-session', sessionEventSeq: original.seq, dshTurn: 1 },
-        { id: 'synthetic-output', role: 'assistant', runtimeSessionId: 'synthetic-session', dshTurn: turn,
-          inputEventSeq: links.links[0].inputEventSeq }
-      ], 'synthetic-output')).toBe(0)
     }
   }, 20_000)
 

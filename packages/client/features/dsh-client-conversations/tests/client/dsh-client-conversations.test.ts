@@ -24,7 +24,7 @@ import { turnOutcomesProjection } from '../../../dsh-client-roleplay/src/host/tu
 // @ts-expect-error The Renderer seat adapter does not publish declarations.
 import { selectRoleplayChatSeat } from '../../../../../../apps/web/src/modules/chat/model/chatViewSeats.js'
 // @ts-expect-error The Renderer adapter is JavaScript.
-import { findLatestRegenerateTargetMessageId, findRegenerateBranchUserIndex } from '../../../../../../apps/web/src/modules/chat/model/chatRegeneration.js'
+import { findLatestRegenerateTargetMessageId } from '../../../../../../apps/web/src/modules/chat/model/chatRegeneration.js'
 // @ts-expect-error The Renderer adapter is JavaScript.
 import { adaptTrajectorySnapshot } from '../../../../../../apps/web/src/modules/chat/model/trajectorySnapshotAdapter.js'
 
@@ -352,10 +352,40 @@ describe('DSH ElecKoi conversation client model', () => {
       expect(replies.map((message: any) => message.inputEventSeq)).toEqual([3, 3])
       expect(new Set(replies.map((message: any) => message.id)).size).toBe(2)
       expect(findLatestRegenerateTargetMessageId(messages)).toBe(replies[1].id)
+      catalog.detailsSnapshot = { id: 'synthetic-chat', details: { conversation: { id: 'synthetic-chat' }, runtimeSessionId: 'root', messages } }
+      const regenerate = vi.spyOn(catalog, 'regenerate').mockResolvedValue({ cancelled: false, details: null })
       for (const message of replies) {
-        const inputIndex = findRegenerateBranchUserIndex(messages, message.id)
-        expect(messages[inputIndex]).toMatchObject({ id: 'original-input', sessionEventSeq: 3 })
+        await expect(catalog.regenerateFromMessage({ conversationId: 'synthetic-chat', messageId: message.id, requestId: message.id }))
+          .resolves.toMatchObject({ kind: 'run', inputEventSeq: 3 })
       }
+      expect(regenerate.mock.calls.map(([input]: any) => input.eventSeq)).toEqual([3, 3])
+    } finally { mounted.dispose() }
+  })
+
+  it('rejects an ambiguous stopped reply, then retries only its explicit input', async () => {
+    const mounted = mountCatalog(async () => ({ ok: true, data: [] }))
+    const catalog = mounted.catalog as any
+    const runtimeSessionId = 'synthetic-session'
+    const messages = [
+      { id: 'selected-input', role: 'user', runtimeSessionId, sessionEventSeq: 5, dshTurn: 1 },
+      { id: 'other-input', role: 'user', runtimeSessionId, sessionEventSeq: 8, dshTurn: 1 },
+      { id: 'stopped-reply', role: 'assistant', runtimeSessionId, dshTurn: 1, status: 'cancelled', inputEventSeq: undefined as number | undefined },
+    ]
+    try {
+      await settle()
+      catalog.detailsSnapshot = { id: 'synthetic-chat', details: { conversation: { id: 'synthetic-chat' }, runtimeSessionId, messages } }
+      const send = vi.spyOn(catalog, 'regenerate').mockResolvedValue({ cancelled: false, details: null })
+      const input = { conversationId: 'synthetic-chat', requestId: 'retry', requireReply: true }
+      await expect(catalog.regenerateFromMessage({ ...input, messageId: 'stopped-reply' }))
+        .resolves.toEqual({ kind: 'rejected', reason: 'missing-input' })
+      await expect(catalog.regenerateFromMessage({ ...input, messageId: 'selected-input' }))
+        .resolves.toEqual({ kind: 'rejected', reason: 'invalid-target' })
+      expect(send).not.toHaveBeenCalled()
+
+      messages[2]!.inputEventSeq = 5
+      await expect(catalog.regenerateFromMessage({ ...input, messageId: 'stopped-reply' }))
+        .resolves.toMatchObject({ kind: 'run', inputEventSeq: 5 })
+      expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ eventSeq: 5 }))
     } finally { mounted.dispose() }
   })
 
@@ -1097,7 +1127,8 @@ describe('DSH ElecKoi conversation client model', () => {
       const messages = catalog.getDetailsSnapshot().details.messages
       expect(messages.map((item: any) => item.content)).toEqual(['Synthetic delegation', '<FINAL>Synthetic dispatch reply</FINAL>', '<FINAL>Synthetic closing reply</FINAL>'])
       expect(messages.at(-1)).toMatchObject({ dshTurn: 6, inputEventSeq: undefined })
-      expect(findRegenerateBranchUserIndex(messages, messages.at(-1).id)).toBe(-1)
+      await expect(catalog.regenerateFromMessage({ conversationId: 'synthetic-chat', messageId: messages.at(-1).id, requestId: 'retry' }))
+        .resolves.toEqual({ kind: 'rejected', reason: 'missing-input' })
       const trajectory = adaptTrajectorySnapshot({ eventNodes: [], requests: [] }, undefined, identities)
       expect([...trajectory.turnLabels]).toEqual([[5, 1]])
       expect(trajectory.inputTurns.get(3)).toBe(5)

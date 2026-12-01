@@ -613,7 +613,7 @@ export function MessageList({
   const [isEntering, setIsEntering] = useState(Boolean(entering));
   const latestAssistantIndex = knownLatestAssistantIndex ?? messages.findLastIndex((message) => message.role === "assistant" && !message.pending);
   const regenerateMessage = useCallback((message) => onRegenerate?.({
-    targetMessageId: message.turnId || message.id,
+    targetMessageId: message.id,
   }), [onRegenerate]);
   const deleteFromIndex = deleteMode
     ? knownDeleteFromIndex ?? messages.findIndex((message) => message.id === deleteFromMessageId)

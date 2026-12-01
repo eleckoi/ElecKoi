@@ -96,6 +96,7 @@
           "prepareNativeInput",
           "send",
           "regenerate",
+          "regenerateFromMessage",
           "cancelRequest",
           "cancelGeneration",
           "readSelection",

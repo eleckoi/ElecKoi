@@ -193,15 +193,16 @@
         selected.details = { ...selected.details, messages: selected.details.messages.filter(message => message.sessionEventSeq < eventSeq) };
         return { deletedMessageCount: 1, remainingMessageCount: 1, details: selected.details };
       },
-      regenerate: async input => {
-        messageOperations.push({ kind: 'regenerate', eventSeq: input.eventSeq, replacementMessage: input.replacementMessage });
-        const user = selected.details.messages.find(message => message.role === 'user' && message.sessionEventSeq === input.eventSeq);
+      regenerateFromMessage: async input => {
+        messageOperations.push({ kind: 'regenerate', messageId: input.messageId, replacementMessage: input.replacementMessage });
+        const user = selected.details.messages.find(message => message.role === 'user');
         selected.details = { ...selected.details, messages: [
           { ...user, content: input.replacementMessage ?? user.content },
           { ...user, id: 'synthetic-new-reply', role: 'assistant', sessionEventSeq: 30, sequence: 30,
-            inputEventSeq: input.eventSeq, content: 'Synthetic regenerated reply', nativeVariableStateJson: JSON.stringify(state) },
+            inputEventSeq: user.sessionEventSeq, content: 'Synthetic regenerated reply', nativeVariableStateJson: JSON.stringify(state) },
         ] };
-        return { cancelled: false, details: selected.details };
+        return { kind: 'run', cancelled: false, details: selected.details,
+          runtimeSessionId: selected.details.runtimeSessionId, inputEventSeq: user.sessionEventSeq };
       },
       cancelGeneration: async () => false,
     };
