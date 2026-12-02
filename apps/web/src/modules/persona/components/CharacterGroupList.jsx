@@ -2,6 +2,7 @@ import { useProductTranslation } from "../../../app/i18n/ProductLocaleContext.js
 import { Fragment, useState } from 'react';
 import { useCatalogSlots } from '../../../ui/ui/CatalogSlotsContext.jsx';
 import { useSidebarGroupCollapse } from '../../../ui/hooks/useSidebarGroupCollapse.js';
+import { useSidebarGroupDrag } from '../../../ui/hooks/useSidebarGroupDrag.js';
 import { ChevronRightIcon } from "../../../ui/icons/index.jsx";
 import { CharacterContactRow } from "./CharacterContactRow.jsx";
 import { ALL_CHARACTERS, characterGroup } from "./characterUtils.js";
@@ -26,20 +27,12 @@ export function CharacterGroupList({
   const tUi = useProductTranslation();
   const { render } = useCatalogSlots();
   const keepCollapsedHeading = useSidebarGroupCollapse(collapsedGroups);
-  const [draggingGroup, setDraggingGroup] = useState("");
-  const [dragOverGroup, setDragOverGroup] = useState("");
+  const groupDrag = useSidebarGroupDrag(groups, onReorderGroup);
   const [characterDrag, setCharacterDrag] = useState(null);
   const orderedGroups = [ALL_CHARACTERS, ...groups];
-  const draggingIndex = orderedGroups.indexOf(draggingGroup);
-  function endDrag() {
-    setDraggingGroup("");
-    setDragOverGroup("");
-  }
-
-  return orderedGroups.map((group, index) => {
+  return orderedGroups.map(group => {
     const isAllCharacters = group === ALL_CHARACTERS;
-    const canReorder = !isAllCharacters && Boolean(onReorderGroup);
-    const canDrop = canReorder && draggingIndex > 0 && draggingGroup !== group;
+    const drag = groupDrag(group);
     const collapsed = Boolean(collapsedGroups[group]);
     const groupCharacters = isAllCharacters
       ? (characters.items || [])
@@ -74,48 +67,16 @@ export function CharacterGroupList({
     return (
       <section className="character-group-block" key={group}>
         <button
-          className={`character-group-row${draggingGroup === group ? " dragging" : ""}`}
+          className={`character-group-row${drag.dragging ? " dragging" : ""}`}
           type="button"
           aria-expanded={!collapsed}
-          aria-keyshortcuts={canReorder ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
-          draggable={canReorder}
-          data-drop-position={canDrop && dragOverGroup === group ? (draggingIndex < index ? "after" : "before") : undefined}
+          {...drag.props}
           onClick={(event) => {
             if (!collapsed) keepCollapsedHeading(event.currentTarget);
             onSelectGroup?.(group);
             onToggleGroup(group);
           }}
           onContextMenu={!isAllCharacters && onGroupContextMenu ? (event) => onGroupContextMenu(event, group) : undefined}
-          onKeyDown={(event) => {
-            if (!canReorder || !event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
-            const neighbor = orderedGroups[index + (event.key === "ArrowUp" ? -1 : 1)];
-            if (neighbor && neighbor !== ALL_CHARACTERS) {
-              event.preventDefault();
-              onReorderGroup(group, neighbor);
-            }
-          }}
-          onDragStart={(event) => {
-            if (!canReorder) return;
-            event.dataTransfer.effectAllowed = "move";
-            event.dataTransfer.setData("text/plain", group);
-            setDraggingGroup(group);
-          }}
-          onDragOver={(event) => {
-            if (!canDrop) return;
-            event.preventDefault();
-            event.dataTransfer.dropEffect = "move";
-            setDragOverGroup(group);
-          }}
-          onDragLeave={(event) => {
-            if (dragOverGroup === group && !event.currentTarget.contains(event.relatedTarget)) setDragOverGroup("");
-          }}
-          onDrop={(event) => {
-            if (!canDrop) return;
-            event.preventDefault();
-            endDrag();
-            onReorderGroup(draggingGroup, group);
-          }}
-          onDragEnd={endDrag}
         >
           <span>
             <span className={`character-group-toggle ${collapsed ? "collapsed" : ""}`} title={collapsed ? tUi("展开分组") : tUi("收起分组")}>

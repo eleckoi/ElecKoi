@@ -9,6 +9,17 @@
   contain: layout paint size;
 }
 
+.plugin-window-content {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: var(--chat);
+}
+
+.qq-shell[data-plugin-content-caption] {
+  grid-template-rows: minmax(0, 1fr);
+}
+
 .qq-shell.main-window-shell {
   --window-caption-height: 40px;
   grid-template-columns: var(--rail-column-width) var(--side-panel-width) minmax(0, 1fr) minmax(0, var(--rightbar-track-width));
@@ -194,6 +205,16 @@
 
 [data-native-window-controls] .window-controls {
   display: none;
+}
+
+.main-window-page-caption {
+  position: absolute;
+  inset: 0 25% auto;
+  height: var(--window-caption-height, 40px);
+  display: grid;
+  place-items: center;
+  z-index: 4;
+  pointer-events: none;
 }
 
 .main-window-controls {

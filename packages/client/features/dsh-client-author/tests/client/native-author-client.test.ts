@@ -958,7 +958,7 @@ describe('native author message operations', () => {
   it('maps the application target failures back to the existing SDK errors', async () => {
     const r = messageHarness(), api = r.mount()
     for (const [reason, code] of [['missing-input', 'INPUT_NOT_AVAILABLE'], ['missing-target', 'MESSAGE_NOT_AVAILABLE'],
-      ['unpersisted-input', 'MESSAGE_NOT_PERSISTED']]) {
+      ['unpersisted-input', 'MESSAGE_NOT_PERSISTED']] as const) {
       r.conversations.regenerateFromMessage.mockResolvedValueOnce({ kind: 'rejected', reason })
       await expect(api.messages.regenerate('synthetic-reply')).rejects.toMatchObject({ code })
     }

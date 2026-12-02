@@ -51,11 +51,23 @@ export function isDshChildUrl(url: string): boolean {
       return candidate.searchParams.size === 2
         && ['creator', 'roleplay'].includes(candidate.searchParams.get('purpose') ?? '')
     }
+    // 插件只传本地 slot 的键。实际内容由已装载的 Client 插件注册，不能传外部 URL。
+    if (view === 'plugin-window') {
+      const instance = candidate.searchParams.get('instance')
+      const customCaption = candidate.searchParams.get('caption') === 'custom'
+      return /^[a-z0-9][a-z0-9._-]*$/.test(candidate.searchParams.get('entry') ?? '')
+        && (instance === null ? candidate.searchParams.size === 2 : candidate.searchParams.size === (customCaption ? 4 : 3)
+          && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(instance))
+    }
     return (view === 'creator-studio' || view === 'character-manager' || view === 'preset-manager')
       && candidate.searchParams.size === 1
   } catch {
     return false
   }
+}
+
+export function isCustomCaptionPluginWindow(url: string): boolean {
+  return isDshChildUrl(url) && new URL(url).searchParams.get('caption') === 'custom'
 }
 
 export function assertTrustedRenderer(sender: WebContents, frameUrl: string, isMainFrame: boolean): void {

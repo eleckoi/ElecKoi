@@ -12,6 +12,8 @@ import { windowsAppUserModelId } from '@main/platform/electron/windowsAppIdentit
 import { DesktopFatalRecovery } from '@main/platform/electron/desktopFatalRecovery'
 
 const logger = getBootstrapLogger()
+// Cross-origin frames inherit Chromium's startup agent even when WebContents overrides its own agent.
+app.userAgentFallback = app.userAgentFallback.replace(/\sElectron\/\S+/i, '')
 protocol.registerSchemesAsPrivileged([localMediaScheme, {
   scheme: 'dsh-app',
   privileges: {

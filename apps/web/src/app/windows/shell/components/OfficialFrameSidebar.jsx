@@ -15,8 +15,9 @@ export function OfficialFrameSidebar({ collapsed, width, drawer, renderSidebarSl
   }, [view.navigation, collapsed, width, drawer]);
   if (view.renderFrameSidebar) return view.renderFrameSidebar(renderSidebarSlot, workspaceSidebar, { collapsed, width, drawer });
   const { activeSection } = view.chat;
+  const pluginPanel = view.navigation.items?.some(item => item.id === activeSection && item.hasPluginWindow && !item.opensWindow);
   const workspace = ['conversation', 'creatorStudio', 'schedules'].includes(activeSection)
-    || !view.navigation.productPanelIds.includes(activeSection) && activeSection !== 'plugins';
+    || !pluginPanel && !view.navigation.productPanelIds.includes(activeSection) && activeSection !== 'plugins';
   const showFooter = activeSection !== 'character';
   return <>
     {view.railTarget && createPortal(<SidebarRail {...view.railProps} renderSidebarSlot={renderSidebarSlot} />, view.railTarget)}

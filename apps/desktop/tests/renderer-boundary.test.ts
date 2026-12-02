@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { assertTrustedDshClientFrame, assertTrustedRenderer, isAllowedExternalUrl, isAppRendererUrl, isDshChildUrl } from '../src/main/platform/electron/validateSender'
+import { assertTrustedDshClientFrame, assertTrustedRenderer, isAllowedExternalUrl, isAppRendererUrl, isCustomCaptionPluginWindow, isDshChildUrl } from '../src/main/platform/electron/validateSender'
 import { ELECKOI_FAILURE_CODES } from '@shared/contracts/errors/codes'
 import { DesktopError } from '@shared/foundation/DesktopError'
 import type { WebContents } from 'electron'
@@ -56,6 +56,20 @@ describe('Renderer trust boundary', () => {
     expect(isDshChildUrl('dsh-app://app/?view=preset-editor&preset=one')).toBe(false)
     expect(isDshChildUrl('dsh-app://app/?view=preset-editor&preset=one&section=tools&extra=1')).toBe(false)
     expect(isDshChildUrl('dsh-app://app/?view=creator-studio')).toBe(true)
+    expect(isDshChildUrl('dsh-app://app/?view=plugin-window&entry=dsh-multiplayer')).toBe(true)
+    expect(isDshChildUrl('dsh-app://app/?view=plugin-window&entry=another-plugin')).toBe(true)
+    const instance = '7f73b8d9-acde-40b8-92c0-13686f1aa52f'
+    expect(isDshChildUrl(`dsh-app://app/?view=plugin-window&entry=another-plugin&instance=${instance}`)).toBe(true)
+    const managed = `dsh-app://app/?view=plugin-window&entry=another-plugin&instance=${instance}`
+    expect(isCustomCaptionPluginWindow(managed)).toBe(false)
+    expect(isCustomCaptionPluginWindow(managed + '&caption=custom')).toBe(true)
+    expect(isCustomCaptionPluginWindow(managed + '&caption=custom&entry=other')).toBe(false)
+    expect(isDshChildUrl(managed + '&caption=other')).toBe(false)
+    expect(isDshChildUrl('dsh-app://app/?view=plugin-window&entry=another-plugin&caption=custom')).toBe(false)
+    expect(isDshChildUrl(`dsh-app://app/?view=plugin-window&entry=another-plugin&instance=${instance}&extra=1`)).toBe(false)
+    expect(isDshChildUrl('dsh-app://app/?view=plugin-window&entry=another-plugin&instance=https://example.com')).toBe(false)
+    expect(isDshChildUrl('dsh-app://app/?view=plugin-window&entry=https://example.com')).toBe(false)
+    expect(isDshChildUrl('dsh-app://app/?view=plugin-window&entry=another-plugin&extra=1')).toBe(false)
     expect(isDshChildUrl('dsh-app://app/?view=unknown')).toBe(false)
     expect(isDshChildUrl('dsh-app://app/?view=chat')).toBe(false)
     expect(isDshChildUrl('dsh-app://app/?view=chat&chat=one&extra=1')).toBe(false)

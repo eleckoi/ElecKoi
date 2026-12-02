@@ -10,10 +10,13 @@ import { AppearanceProvider } from "../../modules/appearance/index.js";
 import { DisplayPreferencesProvider } from "../../modules/settings/index.js";
 import { OfficialMarkdownProvider } from "../../ui/messages/OfficialMarkdown.jsx";
 import { ApplicationFrontendController, NativeFrontendProvider } from "../../modules/authorFrontend/index.js";
-import { ProductLocaleProvider } from '../i18n/ProductLocaleContext.jsx';
+import { ProductLocaleProvider, useProductTranslation } from '../i18n/ProductLocaleContext.jsx';
 import { CatalogSlotsContext } from '../../ui/ui/CatalogSlotsContext.jsx';
-import { useEffect } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { installMainPluginNavigation } from '../services/pluginNavigation.js';
+import { TitleBar, WindowControls } from './shell/components/TitleBar.jsx';
+import { Avatar } from '../../ui/ui/Avatar.jsx';
+import { appWindow } from '../services/windowControls.js';
 
 export default function App(props = {}) {
   return <ProductLocaleProvider locale={props.locale}><OfficialMarkdownProvider component={props.markdownComponent}>
@@ -33,10 +36,38 @@ export default function App(props = {}) {
   </OfficialMarkdownProvider></ProductLocaleProvider>;
 }
 
+const subscribeNoProfile = () => () => {};
+const getNoProfile = () => null;
+
+function PluginWindow({ entryId, instanceId, customCaption, navigation, persona }) {
+  const tUi = useProductTranslation();
+  const entry = navigation.items.find(item => item.hasPluginWindow && item.id === entryId);
+  const title = entry?.label ?? tUi("插件");
+  const [contentCaption, setContentCaption] = useState(false);
+  const profile = useSyncExternalStore(persona?.subscribe ?? subscribeNoProfile,
+    persona?.getSnapshot ?? getNoProfile)?.profile;
+  const profileName = profile?.user_name || tUi('你');
+  useEffect(() => { document.title = `${title} - ElecKoi`; }, [title]);
+  return <div className="qq-shell" data-plugin-content-caption={entry && contentCaption ? '' : undefined}>
+    {(!entry || !contentCaption) && <TitleBar title={title} />}
+    <div className="plugin-window-content">
+      {entry ? navigation.renderPluginWindow(entry.id, {
+        instanceId, setContentCaption, windowControls: <WindowControls />, closeWindow: appWindow.close,
+        windowActions: customCaption ? appWindow : undefined,
+        profileName, profileAvatar: <Avatar src={profile?.user_avatar} name="" aria-hidden="true" />,
+      }) : <p role="status">{tUi("插件尚未就绪。")}</p>}
+    </div>
+  </div>;
+}
+
 function AppContent({ renderWindow, ...windowProps } = {}) {
   useEffect(installMainPluginNavigation, []);
   const { conversations, characters, characterConfiguration, creatorStudio, models, persona, presets, settingsSections, navigation, rightbar, renderSettingsSection, renderLanguageSettings, renderTypographySettings, renderUserProfileEditor, renderCharacterPageSection, renderCharacterEditorSection, renderCharacterManager, renderConversationList, renderPresetEditorSection, renderPresetManager, renderRoleplay } = windowProps;
   const params = new URLSearchParams(window.location.search);
+  if (params.get("view") === "plugin-window") {
+    return <PluginWindow key={params.get("entry")} entryId={params.get("entry")} instanceId={params.get("instance") ?? undefined}
+      customCaption={params.get("caption") === "custom"} navigation={navigation} persona={persona} />;
+  }
   if (params.get("view") === "chat") {
     return <ChatWindow conversations={conversations} characters={characters} characterConfiguration={characterConfiguration}
       models={models} persona={persona} presets={presets} renderRoleplay={renderRoleplay} />;

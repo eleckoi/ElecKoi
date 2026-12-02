@@ -105,6 +105,7 @@ describe('ElecKoi DSH client navigation', () => {
 
     expect(root.children['sidebar.panellist']).toBeUndefined()
     expect(root.children.main).toEqual({ kind: 'keyed', scope: 'root' })
+    expect(root.children['eleckoi.shell.plugin-window']).toEqual({ kind: 'keyed', scope: 'root' })
     for (const feature of ['characters', 'presets']) {
       const manifest = JSON.parse(readFileSync(new URL(`../../../dsh-client-${feature}/package.json`, import.meta.url), 'utf8'))
       for (const entry of manifest.eleckoi.developerInterfaces.filter((entry: { kind: string }) => entry.kind === 'ui-slot')) {
@@ -246,6 +247,7 @@ describe('ElecKoi DSH client navigation', () => {
     ]
     const panelEntries = panels.map(({ registrant, ...options }) => ({ options, registrant }))
     const mainEntries = panels.map(({ id, registrant }) => ({ options: { key: id }, registrant }))
+    const windowEntries: Array<{ options: { key: string }; registrant: string }> = []
     const entryActions = [{ options: { id: 'entry-customization' } }]
     let unpinned: string[] = []
     const setPinned = vi.fn((id: string, pinned: boolean) => {
@@ -262,7 +264,8 @@ describe('ElecKoi DSH client navigation', () => {
       entriesOfSlot: (name: string) => ({
         'sidebar.footer.action': footerEntries, 'settings.section': settingsEntries,
         'sidebar.panellist': panelEntries, 'sidebar.panellist.actions': entryActions, main: mainEntries, sidebar: sidebarEntries,
-      })[name as 'main' | 'sidebar.panellist' | 'settings.section' | 'sidebar.footer.action'] ?? [],
+        'eleckoi.shell.plugin-window': windowEntries,
+      })[name as 'main' | 'sidebar.panellist' | 'settings.section' | 'sidebar.footer.action' | 'eleckoi.shell.plugin-window'] ?? [],
       provideRoot: () => () => {},
       register: (options: any, component: any) => {
         if (options.name === 'root') {
@@ -290,6 +293,7 @@ describe('ElecKoi DSH client navigation', () => {
     runInNewContext(source, {
       __ELECKOI_CLIENT_PLATFORM__: { kind: platform },
       __ELECKOI_DSH_APP__: ProductApp,
+      location: { protocol: platform === 'desktop' ? 'dsh-app:' : 'http:' },
       window: { __ModuleLoader__: { load: (value: any) => { registration = value } } },
       AbortController,
     })
@@ -337,6 +341,15 @@ describe('ElecKoi DSH client navigation', () => {
     expect(render().markdownComponent).toBe(uiPrimitives.MarkdownText)
     expect(render().navigation.items.map((item: any) => item.id)).toEqual(platform === 'desktop'
       ? ['messages', 'plugins'] : ['messages', 'plugins', 'extension-page'])
+    if (platform === 'desktop') {
+      const mainEntry = mainEntries.pop()!
+      windowEntries.push({ options: { key: 'extension-page' }, registrant: extension })
+      const pluginEntry = () => render().navigation.items.find((item: any) => item.id === 'extension-page')
+      expect(pluginEntry()).toMatchObject({ hasPluginWindow: true, opensWindow: true, action: true })
+      mainEntries.push(mainEntry)
+      expect(pluginEntry()).toMatchObject({ hasPluginWindow: true, opensWindow: false, action: false })
+      windowEntries.pop()
+    }
     const renderMenu = () => {
       const renderSlot = vi.fn((_name: string, _owner: any) => null)
       render().navigation.renderSidebarEntryActions(renderSlot, vi.fn())

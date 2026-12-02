@@ -61,6 +61,15 @@
         "relation": "provides"
       },
       {
+        "id": "eleckoi.shell.plugin-window",
+        "kind": "ui-slot",
+        "title": "插件独立窗口",
+        "description": "和同一插件的 sidebar.panellist 同 ID 注册，显示在桌面最左栏，点击打开由插件提供内容的独立窗口。",
+        "mode": "register",
+        "scope": "root",
+        "relation": "provides"
+      },
+      {
         "id": "layout",
         "kind": "service",
         "title": "桌面布局服务",

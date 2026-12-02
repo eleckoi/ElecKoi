@@ -1,11 +1,14 @@
-import { Menu, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
+import { Menu, type BrowserWindow, type ContextMenuParams, type MenuItemConstructorOptions } from 'electron'
 import { t } from '../../i18n'
 
 type EditRole = 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll'
 
 /** Provide native editing commands for text fields and selected document text. */
-export function installTextContextMenu(window: BrowserWindow): void {
-  window.webContents.on('context-menu', (_event, { isEditable, selectionText, editFlags }) => {
+export function installTextContextMenu(
+  window: BrowserWindow, additionalItems?: (params: ContextMenuParams) => MenuItemConstructorOptions[]
+): void {
+  window.webContents.on('context-menu', (_event, params) => {
+    const { isEditable, selectionText, editFlags } = params
     const items: MenuItemConstructorOptions[] = []
     if (isEditable) {
       items.push(
@@ -20,6 +23,11 @@ export function installTextContextMenu(window: BrowserWindow): void {
       )
     } else if (selectionText.length > 0) {
       items.push({ role: 'copy', enabled: editFlags.canCopy })
+    }
+    const additional = additionalItems?.(params)
+    if (additional?.length) {
+      if (items.length) items.push({ type: 'separator' })
+      items.push(...additional)
     }
     if (items.length === 0) return
     Menu.buildFromTemplate(items.map(item => ({

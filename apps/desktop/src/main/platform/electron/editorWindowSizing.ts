@@ -1,7 +1,6 @@
 import type { Rectangle } from 'electron'
 
 export const MAIN_WINDOW_SIZE = { width: 1480, height: 970 }
-const EDITOR_WINDOW_SIZE = { width: 1480, height: 970 }
 
 export function isEditorFrame(frameName: unknown): boolean {
   return typeof frameName === 'string'
@@ -20,7 +19,7 @@ function offsetAxis(parentStart: number, preferredSize: number, areaStart: numbe
 }
 
 export function editorWindowBounds(opener: Rectangle, workArea: Rectangle): Rectangle {
-  const horizontal = offsetAxis(opener.x, EDITOR_WINDOW_SIZE.width, workArea.x, workArea.width)
-  const vertical = offsetAxis(opener.y, EDITOR_WINDOW_SIZE.height, workArea.y, workArea.height)
+  const horizontal = offsetAxis(opener.x, MAIN_WINDOW_SIZE.width, workArea.x, workArea.width)
+  const vertical = offsetAxis(opener.y, MAIN_WINDOW_SIZE.height, workArea.y, workArea.height)
   return { x: horizontal.start, y: vertical.start, width: horizontal.size, height: vertical.size }
 }

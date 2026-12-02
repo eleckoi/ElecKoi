@@ -22,6 +22,16 @@ import { MainPageContext } from "./MainPageContext.jsx";
 const emptySidebarSnapshot = { shown: false };
 const emptySidebar = { subscribe: () => () => {}, getSnapshot: () => emptySidebarSnapshot };
 
+function openPluginWindow(id, instanceId, options) {
+  // 与角色编辑器共用受管子窗口。同一个插件实例复用已经打开的窗口。
+  const url = new URL("/", window.location.href);
+  url.searchParams.set("view", "plugin-window");
+  url.searchParams.set("entry", id);
+  if (instanceId) url.searchParams.set("instance", instanceId);
+  if (instanceId && options?.customCaption === true) url.searchParams.set("caption", "custom");
+  window.open(url.toString(), instanceId ? `plugin-window-${id}-${instanceId}` : `plugin-window-${id}`, "popup");
+}
+
 /**
  * 「上次没送出去的报告」只提示一次（ADR 0042 决定 14：不偷偷重发，也不反复打扰）。
  * 提示按份数说话；模块级标记：窗口重新挂载也算同一次运行。
@@ -53,6 +63,7 @@ export function MainWindow({ nativeFrame, conversations, characters, characterCo
   const appUpdates = useAppUpdates();
   const [sidebarTarget, setSidebarTarget] = useState(null);
   const [railTarget, setRailTarget] = useState(null);
+  const [captionTarget, setCaptionTarget] = useState(null);
   const isPluginPanel = Boolean(navigation && !navigation.productPanelIds?.includes(chat.activeSection) && chat.activeSection !== "plugins");
   const [chatBackgroundOpen, setChatBackgroundOpen] = useState(false);
   const [communityOpen, setCommunityOpen] = useState(false);
@@ -137,13 +148,17 @@ export function MainWindow({ nativeFrame, conversations, characters, characterCo
   }
 
   const pageView = {
-    tUi, navigation, sidebar, sidebarTarget, setSidebarTarget, railTarget,
+    tUi, navigation, sidebar, sidebarTarget, setSidebarTarget, railTarget, captionTarget, openPluginWindow,
     railProps: {
       activeSection: communityOpen ? "community" : chat.activeSection,
       navigationItems: navigation.items,
       profileActive: chat.activeSection === "settings" && settingsPage === "profile",
       onSectionChange: changeActiveSection,
-      onNavigationAction: id => id === "community" ? setCommunityOpen(true) : changeActiveSection(id),
+      onNavigationAction: id => {
+        if (id === "community") return setCommunityOpen(true);
+        if (navigation.items.some(item => item.id === id && item.opensWindow)) return openPluginWindow(id);
+        return changeActiveSection(id);
+      },
       persona: chat.persona,
       onOpenProfile: () => { setSettingsPage("profile"); changeActiveSection("settings"); },
       onOpenSettings: () => { setSettingsPage("chat"); changeActiveSection("settings"); },
@@ -208,6 +223,7 @@ export function MainWindow({ nativeFrame, conversations, characters, characterCo
         </MainPageErrorBoundary>
       </div>
       </MainPageContext.Provider>
+      <div className="main-window-page-caption" ref={setCaptionTarget} />
       <div className="main-window-controls">
         <WindowControls />
       </div>

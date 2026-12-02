@@ -189,10 +189,12 @@
       "source": "apps/desktop/src/web-document.ts",
       "commit": "9c2670d3bce5275e0d1610272958121af87787bb",
       "sha256": "70da9451b517f8a3b094b2e361b4d666662052b7761cc0302b97d10e46b3f3ce",
-      "localSha256": "cc8300609a384e8b3ea7e9a24c8a30e6491f349c04c537a9717e7a3f60e21fc2",
+      "localSha256": "61b34542286d46f7b9aa60d686e2dc08f1393625045af475f5e9593dc66b1ef0",
       "changes": [
         "Product document assets and error contracts retain their existing owners.",
-        "The existing main-process Host cookie is reused by native requests; only historical Host authentication cookies are removed."
+        "The existing main-process Host cookie is reused by native requests; only historical Host authentication cookies are removed.",
+        "The main window keeps its compact boot spinner. Managed child windows show the DSH spinner after a one-second delay and reuse its styling while the view is pending.",
+        "Static application HTML disallows framing via Content-Security-Policy."
       ]
     }
   ]

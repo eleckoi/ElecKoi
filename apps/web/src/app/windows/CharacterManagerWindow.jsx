@@ -118,10 +118,10 @@ export function CharacterManagerWindow({ characterCatalog, personaModel, renderC
     <main className="qq-shell management-window-shell">
       <TitleBar splitSurface />
       <section className="management-window-content">
-        {!loaded ? <p className="management-window-state">{tUi("正在读取…")}</p> : loadError ? (
+        {loadError ? (
           <FailureAlert failure={loadError}
             className="management-window-state is-error" onRetry={() => void refresh()} />
-        ) : (
+        ) : !loaded ? <span hidden data-eleckoi-window-pending="" /> : (
           renderCharacterManager?.(managerOwner, managerFallback) ?? managerFallback
         )}
       </section>

@@ -14,6 +14,7 @@ window.__ModuleLoader__.load({
     const settingsPageUrl = () => new URL('eleckoi-page-settings.js', new URL(globalThis.__ELECKOI_CLIENT_ASSETS__.script, location.href)).href
     const nativeSettingsSections = new Set(['account', 'models', 'agent-presets', 'general'])
     const shellActions = new Set(['community'])
+    const pluginWindowSlot = 'eleckoi.shell.plugin-window'
     const builtInBundles = [
       "@eleckoi/dsh-client-characters",
       "@eleckoi/dsh-client-character-configuration",
@@ -35,6 +36,16 @@ window.__ModuleLoader__.load({
     ]
     function isProductRailEntry({ options, registrant }) {
       return builtInBundles.includes(registrant) || options.id === 'plugins' || shellActions.has(options.id)
+    }
+    function pluginWindowIds(slots, panels) {
+      if (globalThis.location?.protocol !== 'dsh-app:') return new Set()
+      const owners = new Map(slots.entriesOfSlot(pluginWindowSlot).map(entry => [entry.options.key, entry.registrant]))
+      const ids = new Set()
+      for (const { options: { id }, registrant } of panels) {
+        if (registrant && owners.get(id) === registrant && /^[a-z0-9][a-z0-9._-]*$/.test(id)
+          && id !== 'plugins' && !shellActions.has(id) && !WORKSPACE_FIXED_PANELS.includes(id)) ids.add(id)
+      }
+      return ids
     }
     const NO_UNPINNED_PANELS = Object.freeze([])
     const WORKSPACE_FIXED_PANELS = ['schedules']
@@ -222,13 +233,15 @@ window.__ModuleLoader__.load({
               return { ...face, hooks: { ...face.hooks, eleckoiWorkspaceSessions: visibility.sessions, eleckoiWorkspaceRegistry: visibility.workspaces } }
             }
           } : options, options.name === 'sidebar' ? props => {
-               // The official list supplies rows, order and labels. The two
-               // slot subscriptions also cover main pages registering or unloading on their own.
+               // Track the official list and both destinations as plugins register or unload.
                useSlotVersion(slots, 'sidebar.panellist')
                useSlotVersion(slots, 'main')
+               useSlotVersion(slots, pluginWindowSlot)
                const mainPanels = new Set(slots.entriesOfSlot('main').map(entry => entry.options.key))
-               const workspacePanels = new Set(slots.entriesOfSlot('sidebar.panellist')
-                 .filter(entry => !isProductRailEntry(entry) && mainPanels.has(entry.options.id))
+               const panelEntries = slots.entriesOfSlot('sidebar.panellist')
+               const windowIds = pluginWindowIds(slots, panelEntries)
+               const workspacePanels = new Set(panelEntries
+                 .filter(entry => !isProductRailEntry(entry) && !windowIds.has(entry.options.id) && mainPanels.has(entry.options.id))
                  .map(entry => entry.options.id))
               const scopedSessions = props.useEleckoiWorkspaceSessions?.(value => value)
               const panel = ctx.get('layout').panelInfo?.getSnapshot()
@@ -437,6 +450,7 @@ window.__ModuleLoader__.load({
         () => slots.getVersion('settings.section')
       )
       const navigationVersion = useSlotVersion(slots, 'sidebar.panellist')
+      const pluginWindowVersion = useSlotVersion(slots, pluginWindowSlot)
       const footerVersion = React.useSyncExternalStore(
         listener => slots.subscribe('sidebar.footer.action', listener),
         () => slots.getVersion('sidebar.footer.action')
@@ -465,20 +479,27 @@ window.__ModuleLoader__.load({
         return sections.sort((a, b) => a.order - b.order)
       }, [slots, settingsVersion, localeRevision])
       const navigationItems = React.useMemo(() => {
-        const panels = new Set(slots.entriesOfSlot('main').map(entry => entry.options.key))
-        return slots.entriesOfSlot('sidebar.panellist')
+        const panels = new Map(slots.entriesOfSlot('main').map(entry => [entry.options.key, entry.registrant]))
+        const panelEntries = slots.entriesOfSlot('sidebar.panellist')
+        const windowIds = pluginWindowIds(slots, panelEntries)
+        return panelEntries
           .filter(entry => !WORKSPACE_FIXED_PANELS.includes(entry.options.id)
-            && (panels.has(entry.options.id) || shellActions.has(entry.options.id)))
-          .map(entry => ({
-            id: entry.options.id,
-            order: entry.options.order || 0,
-            action: shellActions.has(entry.options.id),
-            productRail: isProductRailEntry(entry),
-            productIcon: entry.registrant?.startsWith('@eleckoi/') || shellActions.has(entry.options.id),
-            label: typeof entry.options.label === 'function' ? entry.options.label() : entry.options.label || entry.options.id
-          }))
+            && (panels.has(entry.options.id) || shellActions.has(entry.options.id)
+              || windowIds.has(entry.options.id)))
+          .map(entry => {
+            const id = entry.options.id
+            const hasPluginWindow = windowIds.has(id)
+            const opensWindow = hasPluginWindow && panels.get(id) !== entry.registrant
+            return {
+              id, hasPluginWindow, opensWindow, order: entry.options.order || 0,
+              action: opensWindow || shellActions.has(id),
+              productRail: hasPluginWindow || isProductRailEntry(entry),
+              productIcon: entry.registrant?.startsWith('@eleckoi/') || shellActions.has(id),
+              label: typeof entry.options.label === 'function' ? entry.options.label() : entry.options.label || id
+            }
+          })
           .sort((a, b) => a.order - b.order)
-      }, [slots, navigationVersion, mainVersion, localeRevision])
+      }, [slots, navigationVersion, pluginWindowVersion, mainVersion, localeRevision])
       const sidebarVersion = useSlotVersion(slots, 'sidebar')
       const sidebarNavigation = React.useMemo(() => slots.entriesOfSlot('sidebar')[0]?.inject?.(), [slots, sidebarVersion])
       const entryPins = sidebarNavigation?.hooks?.entryPins
@@ -690,6 +711,7 @@ window.__ModuleLoader__.load({
             selectedPanelId: panelInfo.activePanelId ?? 'conversation',
             selectPanel: id => layout.selectPanel(id),
             renderPanel: id => renderSlot('main', {}, { entryKey: id }),
+            renderPluginWindow: (id, owner = {}) => renderSlot(pluginWindowSlot, owner, { entryKey: id }),
             sidebar: layout.sidebarInfo,
             reportSidebar: layout.reportSidebar,
             toggleSidebar: () => layout.toggleSidebar(),
@@ -716,10 +738,12 @@ window.__ModuleLoader__.load({
             }, React.createElement('div', { className: 'chat-empty-guide' },
               React.createElement('strong', null, tUi("角色聊天插件未启用"))))
           })
-        }) : React.createElement('div', {
-          role: loadError ? 'alert' : 'status',
-          style: { height: '100%', display: 'grid', placeItems: 'center', color: 'var(--dsw-alias-label-secondary)' },
-        }, loadError || locale.bind('common')('loading')))
+        }) : !loadError && document.querySelector('[data-eleckoi-window-spinner]')
+          ? React.createElement('span', { hidden: true, 'data-eleckoi-window-pending': '' })
+          : React.createElement('div', {
+            role: loadError ? 'alert' : 'status',
+            style: { height: '100%', display: 'grid', placeItems: 'center', color: 'var(--dsw-alias-label-secondary)' },
+          }, loadError || locale.bind('common')('loading')))
       )
     }
 
@@ -843,6 +867,7 @@ window.__ModuleLoader__.load({
                   children: { ...options.children,
             'settings.section': { kind: 'list', scope: 'root' },
             'eleckoi.shell.window': { kind: 'chain', scope: 'root' },
+            [pluginWindowSlot]: { kind: 'keyed', scope: 'root' },
             'eleckoi.persona.editor': { kind: 'chain', scope: 'root' },
             'eleckoi.character.page.list': { kind: 'chain', scope: 'root' },
             'eleckoi.character.page.profile': { kind: 'chain', scope: 'root' },
@@ -901,10 +926,17 @@ window.__ModuleLoader__.load({
                     displayPreferences: scope.eleckoiDisplayPreferences })
                 }, props => {
                   const renderSlot = React.useCallback((name, owner, options) => {
-                    const content = props.renderSlot(name, owner, options)
-                    if (name !== 'main') return content
+                    if (name !== 'main') return props.renderSlot(name, owner, options)
                     const id = options.entryKey
                     const entry = slots.entriesOfSlot('main').find(row => row.options.key === id)
+                    const pairedSidebar = slots.entriesOfSlot('sidebar.panellist').filter(row => row.registrant === entry?.registrant)
+                    if (pluginWindowIds(slots, pairedSidebar).has(id)) {
+                      return React.createElement(React.Suspense, { fallback: null },
+                        renderShellPart('OfficialFramePage', { panelId: id,
+                          renderPluginPanel: panelOwner => props.renderSlot(name, { ...owner, ...panelOwner }, options) })
+                        ?? props.renderSlot(name, owner, options))
+                    }
+                    const content = props.renderSlot(name, owner, options)
                     if (entry?.registrant?.startsWith('@eleckoi/dsh-client-')) return content
                     return React.createElement(React.Suspense, { fallback: null },
                        renderShellPart('OfficialFramePage', { panelId: id, mainPanel: content }) ?? content)

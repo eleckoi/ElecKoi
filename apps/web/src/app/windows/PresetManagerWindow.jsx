@@ -140,10 +140,10 @@ export function PresetManagerWindow({ presetCatalog, renderPresetManager }) {
     <main className="qq-shell management-window-shell preset-manager-shell">
       <TitleBar splitSurface />
       <section className="management-window-content">
-        {!catalog && !loadError ? <p className="management-window-state">{tUi("正在读取…")}</p> : loadError ? (
+        {loadError ? (
           <FailureAlert failure={loadError}
             className="management-window-state is-error" onRetry={() => void refresh()} />
-        ) : (
+        ) : !catalog ? <span hidden data-eleckoi-window-pending="" /> : (
           renderPresetManager?.(managerOwner, managerFallback) ?? managerFallback
         )}
       </section>

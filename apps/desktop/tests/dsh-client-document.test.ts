@@ -64,7 +64,17 @@ describe('DSH client document transport', () => {
   it('serves the pinned frontend with a boot gate and rejects traversal', async () => {
     const page = await serveDshClientAsset(new Request('dsh-app://app/'), frontendDirectory)
     expect(page.status).toBe(200)
-    expect(await page.text()).toContain('__DSH_BOOT_READY__ = Promise.withResolvers()')
+    expect(page.headers.get('content-security-policy')).toBe("frame-ancestors 'none'")
+    const mainDocument = await page.text()
+    expect(mainDocument).toContain('__DSH_BOOT_READY__ = Promise.withResolvers()')
+    expect(mainDocument).not.toContain('data-eleckoi-window-spinner')
+    for (const query of ['view=character-manager', 'view=plugin-window&entry=dsh-multiplayer']) {
+      const child = await serveDshClientAsset(new Request(`dsh-app://app/?${query}`), frontendDirectory)
+      const childDocument = await child.text()
+      expect(childDocument).toContain('__DSH_BOOT_READY__ = Promise.withResolvers()')
+      expect(childDocument).toContain('<div data-eleckoi-window-spinner role="progressbar"')
+      expect(childDocument).toContain('[data-eleckoi-window-pending]')
+    }
     const escaped = await serveDshClientAsset(new Request('dsh-app://app/assets/%2e%2e/%2e%2e/package.json'), frontendDirectory)
     expect(escaped.status).not.toBe(200)
   })

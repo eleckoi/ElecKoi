@@ -8,7 +8,7 @@ import { ElecKoiWordmark } from "../../../../ui/icons/ElecKoiWordmark.jsx";
 import { DshEntryActionsMenu } from '../../../../ui/ui/DshEntryActionsMenu.jsx';
 import { NavigationFill } from '../../../../ui/icons/navigationFill.jsx';
 
-function RailIconButton({ id, label, active, action, onClick, icon, productIcon, expanded }) {
+function RailIconButton({ id, label, active, action, opensWindow, onClick, icon, productIcon, expanded }) {
   function handleClick() {
     Promise.resolve(onClick?.()).catch((error) => {
       console.error(`Rail action failed: ${label}`, error);
@@ -23,7 +23,7 @@ function RailIconButton({ id, label, active, action, onClick, icon, productIcon,
       data-navigation-id={id}
       aria-label={label}
       aria-current={!action && active ? "page" : undefined}
-      aria-expanded={action ? active : undefined}
+      aria-expanded={action && !opensWindow ? active : undefined}
       onClick={handleClick}
     >
       <span className="rail-icon-layer base">
@@ -82,13 +82,14 @@ export function SidebarRail({ activeSection, navigationItems = [], renderEntryAc
     {renderSidebarSlot?.("sidebar.brand.mark", { size: 30, content: <img src={logoIcon} alt="" draggable="false" /> }) || <img src={logoIcon} alt="" draggable="false" />}
     {renderSidebarSlot?.("sidebar.toggle.badge", {})}
   </span>;
-  const renderItem = ({ id, label, action, productIcon }) => (
+  const renderItem = ({ id, label, action, opensWindow, productIcon }) => (
     <RailIconButton
       key={id}
       id={id}
       label={label}
       active={activeSection === id}
       action={action}
+      opensWindow={opensWindow}
       onClick={() => action ? onNavigationAction?.(id) : onSectionChange(id)}
       icon={renderSidebarSlot?.("sidebar.panellist", { size: 24, active: activeSection === id }, { only: id }) || <PluginNavIcon />}
       productIcon={productIcon}

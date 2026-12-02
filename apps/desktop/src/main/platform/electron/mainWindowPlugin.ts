@@ -3,10 +3,11 @@ import { readFile } from 'node:fs/promises'
 import { app, BrowserWindow, ipcMain, nativeTheme, protocol, screen, session, shell, type BrowserWindowConstructorOptions, type IpcMainInvokeEvent, type Rectangle } from 'electron'
 import { windowsAppUserModelId } from './windowsAppIdentity'
 import type { Context, Plugin } from '@deepseek-ai/cordis'
-import { assertTrustedDshClientFrame, isAllowedExternalUrl, isAppRendererUrl, isDshAppUrl, isDshChildUrl } from './validateSender'
+import { assertTrustedDshClientFrame, isAllowedExternalUrl, isAppRendererUrl, isCustomCaptionPluginWindow, isDshAppUrl, isDshChildUrl } from './validateSender'
 import { ElectronWindowHost } from './ElectronWindowHost'
 import { installMainPluginNavigation } from './mainPluginNavigation'
 import { installTextContextMenu } from './textContextMenu'
+import { createServerGameMenu } from './serverGameMenu'
 import { installWindowsNativeFrame } from './windowsNativeFrame'
 import { DesktopBrowserGuests } from './desktopBrowserGuests'
 import { installMainWindowConsole } from './mainWindowConsole'
@@ -60,6 +61,7 @@ export const mainWindowPlugin = {
     const captionMenuSupported = process.platform === 'win32' || process.platform === 'linux'
     let pluginHostReady: { url: string; injections: readonly unknown[]; cookie: string } | undefined
     const browserGuests = new DesktopBrowserGuests(() => pluginHostReady?.url)
+    const serverGameMenu = createServerGameMenu(appPaths.userData, appLog)
     if (process.platform === 'win32') {
       ctx.effect(() => installDesktopDeveloperShortcuts(), 'eleckoi: official Windows developer shortcuts')
     }
@@ -135,7 +137,7 @@ export const mainWindowPlugin = {
         await window.loadURL(url)
       },
       afterCreate: (window) => {
-        installTextContextMenu(window)
+        installTextContextMenu(window, params => serverGameMenu(window, params))
         configureWindowsAppDetails(appPaths, window)
         installWindowsNativeFrame(window)
         window.webContents.on('did-finish-load', () => installWindowsNativeFrame(window))
@@ -219,7 +221,8 @@ export const mainWindowPlugin = {
       if (target === mainWindow && (source === 'light' || source === 'dark' || source === 'system')) nativeTheme.themeSource = source
       const validColor = (value: unknown): value is string => typeof value === 'string'
         && /^(?:#[\da-f]{3,8}|rgba?\([\d.,%\s]+\))$/iu.test(value)
-      if (process.platform === 'win32' && validColor(color) && validColor(symbolColor)) target.setTitleBarOverlay({ color, symbolColor })
+      if (process.platform === 'win32' && !isCustomCaptionPluginWindow(url)
+        && validColor(color) && validColor(symbolColor)) target.setTitleBarOverlay({ color, symbolColor })
     }
     ipcMain.on('eleckoi:dsh-native-theme', syncNativeTheme)
     session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['ws://127.0.0.1/*'] }, (details, callback) => {
@@ -354,7 +357,9 @@ export const mainWindowPlugin = {
 } satisfies Plugin.Object
 
 function windowOptions(appPaths: Context['appPaths'], child: boolean, payload?: unknown): BrowserWindowConstructorOptions {
-  const bounds = child ? (payload as { editorBounds?: Rectangle } | undefined)?.editorBounds : undefined
+  const childPayload = child ? payload as { positionedBounds?: Rectangle; url?: string } | undefined : undefined
+  const bounds = childPayload?.positionedBounds
+  const customCaption = isCustomCaptionPluginWindow(childPayload?.url ?? '')
   const size = bounds ?? (child ? initialChildWindowSize(payload) : initialWindowSize())
   return {
     title: child ? 'ElecKoi' : 'ElecKoi',
@@ -363,7 +368,7 @@ function windowOptions(appPaths: Context['appPaths'], child: boolean, payload?: 
     minHeight: bounds ? Math.min(600, bounds.height) : 600,
     center: !bounds,
     show: false,
-    ...(process.platform === 'win32'
+    ...(process.platform === 'win32' && !customCaption
       ? { titleBarStyle: 'hidden' as const, titleBarOverlay: { height: WINDOWS_TITLEBAR_HEIGHT,
         color: windowsCaptionFill(nativeTheme.shouldUseDarkColors), symbolColor: nativeTheme.shouldUseDarkColors ? '#f2f2f5' : '#111111' } }
       : { frame: false }),
@@ -400,11 +405,22 @@ function configureWindowNavigation(appLog: Context['appLog'], windows: ElectronW
   window.webContents.on('will-navigate', (event, url) => {
     if (!isAppRendererUrl(url) && !(allowDshClient && isDshAppUrl(url))) event.preventDefault()
   })
+  // A server document keeps its web origin for the SDK handshake. Redirects
+  // in that frame must not turn it into a document on the desktop origin.
+  const guardPluginSubframe = (event: { url: string; isMainFrame: boolean; preventDefault(): void }) => {
+    if (event.isMainFrame || !isCustomCaptionPluginWindow(window.webContents.getURL())) return
+    const protocol = new URL(event.url).protocol
+    if (protocol === 'dsh-app:' || protocol === 'file:') event.preventDefault()
+  }
+  window.webContents.on('will-frame-navigate', guardPluginSubframe)
+  window.webContents.on('will-redirect', guardPluginSubframe)
   window.webContents.setWindowOpenHandler(({ url, frameName }) => {
-    if (isAppRendererUrl(url) || isDshChildUrl(url)) {
-      const opener = isEditorFrame(frameName) ? window.getBounds() : undefined
-      const editorBounds = opener ? editorWindowBounds(opener, screen.getDisplayMatching(opener).workArea) : undefined
-      void windows.open('child', { url, frameName, editorBounds })
+    const dshChild = isDshChildUrl(url)
+    if (isAppRendererUrl(url) || dshChild) {
+      const pluginWindow = dshChild && new URL(url).searchParams.get('view') === 'plugin-window'
+      const opener = pluginWindow || isEditorFrame(frameName) ? window.getBounds() : undefined
+      const positionedBounds = opener ? editorWindowBounds(opener, screen.getDisplayMatching(opener).workArea) : undefined
+      void windows.open('child', { url, frameName, positionedBounds })
         .catch(error => appLog.error({ error, frameName }, 'ElecKoi child window failed to open'))
     }
     else if (isAllowedExternalUrl(url)) {

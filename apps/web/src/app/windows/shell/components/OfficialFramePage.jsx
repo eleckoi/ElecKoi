@@ -4,8 +4,14 @@ import { PluginCenterSurface, PluginListPanel } from './PluginCenter.jsx';
 import { TitleBar } from './TitleBar.jsx';
 
 /** Only product presentation; DSH AppFrame owns the columns and their lifecycle. */
-export function OfficialFramePage({ sidePanel, mainPanel, overlays, panelId }) {
+export function OfficialFramePage({ sidePanel, mainPanel, renderPluginPanel, overlays, panelId }) {
   const view = useMainPageView();
+  if (renderPluginPanel) mainPanel = renderPluginPanel({
+    sidebarTarget: view.sidebarTarget,
+    sidebarShown: view.sidebar.shown,
+    captionTarget: view.captionTarget,
+    openPluginWindow: view.openPluginWindow && ((instanceId, options) => view.openPluginWindow(panelId, instanceId, options)),
+  });
   if (view.renderFramePage) return view.renderFramePage({ mainPanel, overlays, panelId });
   const plugins = panelId === 'plugins';
   return <>

@@ -67,6 +67,31 @@ ctx.slots.inject('main', () => ctx.slots.register({
 
 在 PC 工作区侧栏取消固定插件入口后，可以在同一栏的「更多」打开它，或把它固定回原位置。固定状态由 DSH 管理，在侧栏插件重新加载时重置。插件贡献菜单操作时使用 `sidebar.panellist.actions` 提供的 `entries`、`onOpen`、`onPinnedChange` 和 `onDismiss`。最左侧图标导航的「插件」打开 ElecKoi 插件中心。
 
+### 注册桌面独立窗口
+
+ElecKoi 桌面插件可以在最左栏添加图标，点击后打开自己的窗口。`sidebar.panellist` 的 `id` 与 `eleckoi.shell.plugin-window` 的 `key` 使用相同的唯一标识，只含小写字母、数字、点、短横线和下划线，开头用字母或数字。两处都填同一个 `registrant`，通常用插件包名。`order` 控制图标排列。
+
+```js
+const id = 'example-window'
+const registrant = 'example-plugin'
+ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+  name: 'sidebar.panellist', id, registrant, label: '示例窗口', order: 25
+}, ExampleIcon))
+ctx.slots.inject('eleckoi.shell.plugin-window', () => ctx.slots.register({
+  name: 'eleckoi.shell.plugin-window', key: id, registrant
+}, ExamplePage))
+```
+
+同一个入口再次点击会聚焦已打开的窗口。TypeScript 插件可从 `@eleckoi/dsh-client-shell/client` 导入插槽类型。支持原版 DSH 网页端的插件，可以在该环境下用 `main` 注册同一页面。
+
+如果同时用同一个键注册 `main`，点击左栏会先打开主窗口内的页面。该页面接收 `PluginPanelOwner`，可把自有侧栏内容挂到 `sidebarTarget` 并根据 `sidebarShown` 调整入口位置。页面调用 `openPluginWindow(instanceId)` 打开独立窗口，实例 ID 使用 `crypto.randomUUID()` 的格式，随后作为 `instanceId` 传给窗口插槽。同一个实例仍会聚焦原窗口。业务状态使用插件已有的 Remote 交接，窗口地址只携带实例标识。
+
+主窗口内的页面还可把页名挂到 `captionTarget`，使用现有标题栏的中央位置。目标尚未挂载时为 `null`。
+
+默认由 ElecKoi 显示独立窗口的标题栏。插件要把窗口按钮放进自己的标题行时，可以在挂载后调用 `setContentCaption?.(true)`，卸载时调用 `setContentCaption?.(false)`，并在该行渲染 `windowControls`。这两个值由独立窗口插槽传入。标题行可以用 `data-tauri-drag-region` 标记拖动区域。插槽还提供可选的 `profileName` 和 `profileAvatar`，用于显示客户端资料。兼容其他运行环境时保留这些参数缺省的情况。
+
+实例窗口也可用 `openPluginWindow(instanceId, { customCaption: true })` 采用插件自定义的窗口按钮。此时不创建 Windows 原生按钮叠层，插槽提供仅作用于当前窗口的 `windowActions.minimize()`、`windowActions.maximizeToggle()` 和 `windowActions.close()`。插件可以继续使用宿主传入的 `windowControls` 作为默认按钮。外部页面须由插件隔离嵌入，只接入它需要的明确操作。
+
 ## 类型使用
 
 DSH 官方 slot 类型由对应官方 Client 包的 `./client` 入口提供。ElecKoi 业务 slot 的 owner 类型由各包的 `./slots` 入口提供：
@@ -80,7 +105,7 @@ type CardProps = PropsRuntime<'eleckoi.character.editor.card'>
 
 导入 `./slots` 会把该包的 SlotMap 声明合并到 DSH 类型系统。不要在插件中复制 owner interface；升级时复制类型不会得到编译错误。
 
-## 桌面壳与设置入口（15）
+## 桌面壳与设置入口（16）
 
 | Slot ID | kind / scope | owner 类型或注册数据 | 用途 |
 | --- | --- | --- | --- |
@@ -93,6 +118,7 @@ type CardProps = PropsRuntime<'eleckoi.character.editor.card'>
 | `sidebar.footer.action` | list / root | `SidebarFooterActionOwnerProps` | PC 创作工作区侧栏底部，沿 DSH 传入实际 `wide`；Android 沿现有抽屉 |
 | `sidebar` | single / root | `SidebarOwnerProps` | 替换整列侧栏 |
 | `main` | keyed / root | options 使用 `key` | 注册主页面 |
+| `eleckoi.shell.plugin-window` | keyed / root | options 使用 `key` | 注册桌面独立窗口，和同 ID 的左栏入口配对 |
 | `rightbar` | single / root | `RightbarOwnerProps` | 右侧面板 |
 | `shell.overlay` | list / root | 空 owner | 全局浮层；组件自行恢复 pointer events |
 | `shell.leading` | single / root | 空 owner | 窗口左上前置区域 |

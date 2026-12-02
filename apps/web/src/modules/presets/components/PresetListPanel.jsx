@@ -9,6 +9,7 @@ import { SidebarSectionHeader } from '../../../ui/ui/SidebarSectionHeader.jsx';
 import { useSidebarListScroll } from '../../../ui/hooks/useSidebarListScroll.js';
 import { SidebarScrollArea } from '../../../ui/ui/SidebarScrollArea.jsx';
 import { useSidebarGroupCollapse } from '../../../ui/hooks/useSidebarGroupCollapse.js';
+import { useSidebarGroupDrag } from '../../../ui/hooks/useSidebarGroupDrag.js';
 import { ConfirmationDialog } from '../../../ui/ui/ConfirmationDialog.jsx';
 import defaultPresetAvatar from '../../../assets/eleckoi-app-icon.png';
 import { LIST_COLLAPSE_AREAS } from '../../../ui/state/listCollapseState.js';
@@ -65,11 +66,15 @@ export function PresetListPanel({ home } = {}) {
   const [importing, setImporting] = useState(false);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [importError, setImportError] = useState('');
+  const [savingGroupOrder, setSavingGroupOrder] = useState(false);
+  const groupOrderRequest = useRef(false);
   const importInputRef = useRef(null);
   const importSourceRef = useRef('');
   const context = usePresetContextMenu();
 
   const groups = catalog?.groups || [];
+  const groupDrag = useSidebarGroupDrag(groups.map(group => group.id),
+    groups.length > 1 && !savingGroupOrder && !home?.busy ? reorderGroups : undefined);
   const presets = home?.items ?? catalog?.presets ?? [];
   const filtered = useMemo(() => {
     const key = keyword.trim().toLocaleLowerCase();
@@ -191,10 +196,33 @@ export function PresetListPanel({ home } = {}) {
     finally { deletingRef.current = false; setDeleting(false); }
   }
 
+  async function reorderGroups(source, target) {
+    if (groupOrderRequest.current) return;
+    const latest = catalogModel.getSnapshot().catalog;
+    const order = latest?.groups.filter(group => group.purpose === purpose).map(group => group.id) ?? [];
+    const from = order.indexOf(source), to = order.indexOf(target);
+    if (from < 0 || to < 0 || from === to) return;
+    order.splice(from, 1);
+    order.splice(to, 0, source);
+    groupOrderRequest.current = true;
+    setSavingGroupOrder(true);
+    setError('');
+    try {
+      await catalogModel.reorderGroups(order, purpose);
+    } catch (cause) {
+      setError(resolveFailure(cause, { fallback: tUi('操作失败，请重试。') }).text);
+    } finally {
+      groupOrderRequest.current = false;
+      setSavingGroupOrder(false);
+    }
+  }
+
   function renderGroup(section) {
     const isCollapsed = Boolean(collapsed[section.id]);
+    const drag = groupDrag(section.id);
     return <section className="character-group-block preset-list-group" key={section.id}>
-      <button type="button" className="character-group-row preset-group-heading" aria-expanded={!isCollapsed}
+      <button type="button" className={`character-group-row preset-group-heading${drag.dragging ? ' dragging' : ''}`}
+        aria-expanded={!isCollapsed} {...drag.props}
         onContextMenu={home && section.id !== ALL_PRESETS ? event => home.onGroupMenu(event, section) : undefined} onClick={(event) => {
         if (!isCollapsed) keepCollapsedHeading(event.currentTarget);
         setSelectedGroup(section.id);

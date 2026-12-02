@@ -2,9 +2,10 @@ import { readFile } from 'node:fs/promises'
 import { extname, resolve, sep } from 'node:path'
 import { ELECKOI_FAILURE_CODES } from '@shared/contracts/errors/codes'
 import { DesktopError } from '@shared/foundation/DesktopError'
+import { isDshChildUrl } from './validateSender'
 
-const bootGate = `<script>globalThis.__DSH_BOOT_READY__ = Promise.withResolvers()</script>
-<style>
+const bootGate = '<script>globalThis.__DSH_BOOT_READY__ = Promise.withResolvers()</script>'
+const mainWindowLoadingStyle = `<style>
 [data-dsh-boot-spinner] {
   box-sizing: border-box !important;
   width: 24px !important;
@@ -16,6 +17,49 @@ const bootGate = `<script>globalThis.__DSH_BOOT_READY__ = Promise.withResolvers(
 }
 [data-dsh-boot-spinner]::after { display: none !important; }
 </style>`
+
+// Use the DSH boot spinner's stylesheet after the boot screen is removed, too.
+const childWindowLoadingStyle = `<style>
+#root :has(> [data-dsh-boot-spinner]) > :not([data-dsh-boot-spinner]) { visibility: hidden; }
+body:not(:has(> [data-eleckoi-window-spinner][data-delay-elapsed])) [data-dsh-boot-spinner] { visibility: hidden; }
+body [data-dsh-boot-spinner], body > [data-eleckoi-window-spinner] {
+  position: fixed;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+body > [data-eleckoi-window-spinner] { display: none; }
+body:not(:has([data-dsh-boot-spinner])):has([data-eleckoi-window-pending]) > [data-eleckoi-window-spinner][data-delay-elapsed][class] {
+  display: block;
+}
+@media (prefers-reduced-motion: reduce) {
+  body [data-dsh-boot-spinner], body > [data-eleckoi-window-spinner] { animation: none; }
+}
+</style>`
+const childWindowSpinner = `<div data-eleckoi-window-spinner role="progressbar" aria-label="Loading"></div>
+<script>
+{
+  const indicator = document.querySelector('[data-eleckoi-window-spinner]')
+  const root = document.getElementById('root')
+  const useOfficialSpinner = () => {
+    const spinner = root.querySelector('[data-dsh-boot-spinner]')
+    if (!spinner) return
+    indicator.className = spinner.className
+    const style = getComputedStyle(spinner)
+    for (const name of ['--dsh-boot-border', '--dsh-boot-brand']) {
+      indicator.style.setProperty(name, style.getPropertyValue(name))
+    }
+    observer.disconnect()
+  }
+  const observer = new MutationObserver(useOfficialSpinner)
+  observer.observe(root, { childList: true, subtree: true })
+  useOfficialSpinner()
+  setTimeout(() => indicator.setAttribute('data-delay-elapsed', ''), 1000)
+}
+</script>`
+
 const mimeTypes: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -55,11 +99,17 @@ export async function serveDshClientAsset(request: Request, frontendDirectory: s
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return new Response(null, { status: 404 })
     throw error
   }
-  const content = pathname === '/' || pathname === '/index.html'
-    ? body.toString().replace('<head>', '<head>' + bootGate)
+  const isDocument = pathname === '/' || pathname === '/index.html'
+  const isChild = isDocument && isDshChildUrl(request.url)
+  const content = isDocument
+    ? body.toString().replace('<head>', '<head>' + bootGate + (isChild ? childWindowLoadingStyle : mainWindowLoadingStyle))
+      .replace('</body>', (isChild ? childWindowSpinner : '') + '</body>')
     : new Uint8Array(body)
   return new Response(request.method === 'HEAD' ? null : content, {
-    headers: { 'content-type': mimeTypes[extname(target)] ?? 'application/octet-stream' }
+    headers: {
+      'content-type': mimeTypes[extname(target)] ?? 'application/octet-stream',
+      ...(extname(target) === '.html' ? { 'content-security-policy': "frame-ancestors 'none'" } : {})
+    }
   })
 }
 
