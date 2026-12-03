@@ -28,6 +28,8 @@ jobs:
     name: Build and verify the Linux amd64 package
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      NODE_OPTIONS: --max-old-space-size=8192
     outputs:
       package: ${{ steps.version.outputs.package }}
 
