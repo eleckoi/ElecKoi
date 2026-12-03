@@ -3499,6 +3499,9 @@ importers:
       '@deepseek-ai/dsh-tools':
         specifier: 0.2.2-rc.5
         version: 0.2.2-rc.5(patch_hash=933f53dba3f103b4c7a3dd8263d4474babc20dd32884c314981ca25aa7f031e7)(aa6dd57774ce91444ec2e123b19b2de0)
+      '@eleckoi/dsh-client-roleplay-window':
+        specifier: workspace:*
+        version: link:../dsh-client-roleplay-window
       '@eleckoi/dsh-product-api':
         specifier: workspace:*
         version: link:../../../host/product-api
@@ -3517,6 +3520,8 @@ importers:
       zod:
         specifier: 4.6.6
         version: 4.6.6
+
+  packages/client/features/dsh-client-roleplay-window: {}
 
   packages/client/features/dsh-client-shell:
     dependencies:

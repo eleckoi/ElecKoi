@@ -15,5 +15,9 @@
     - id: eleckoi-client-roleplay
       name: '@eleckoi/dsh-client-roleplay'
 
+    # RETIRE WHEN: 同版官方 ChatFlow 接管角色聊天虚拟滚动并通过安卓回归。
+    - id: eleckoi-builtin-roleplay-window
+      name: '@eleckoi/dsh-client-roleplay-window'
+
     - id: eleckoi-chat-background
       name: '@eleckoi/dsh-client-chat-background'

@@ -14,6 +14,7 @@ export const projectionPlugin = 'eleckoi-request-projection'
 
 const roleplayReplyInstructions = [
   `Start each turn by checking <roleplay_output_protocol>. Before planning any character dialogue, actions, or narration, decide in your reasoning whether your next step should be to call ${ROLEPLAY_REPLY_TOOL}. After receiving setting library or variable lookup results, you must revisit that decision before proceeding.`,
+  `Important: When calling ${ROLEPLAY_REPLY_TOOL}, output speaker_1 first and finish writing the full speaker name before starting content_1. For each additional speaker, repeat this order with speaker_2, then content_2, and so on.`,
   `Prohibited reasoning: "No settings, no variables, so I'll just roleplay directly." If you did not call subagent this turn, you must call ${ROLEPLAY_REPLY_TOOL} to submit the roleplay reply even if the lookups returned nothing. Never put any character reply content directly in a regular assistant message.`,
   'You may skip the call only if a subagent has already submitted the roleplay reply and that reply is visible in the chat.'
 ].join('\n')

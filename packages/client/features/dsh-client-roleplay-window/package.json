@@ -1,0 +1,16 @@
+{
+  "name": "@eleckoi/dsh-client-roleplay-window",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "description": "Temporarily reduces scrolling lag in long ElecKoi roleplay chats.",
+  "engines": { "dsh": "0.2.2-rc.5" },
+  "exports": {
+    ".": "./src/index.js",
+    "./client": "./src/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "dsh": { "client": { "platform": "web" } }
+}

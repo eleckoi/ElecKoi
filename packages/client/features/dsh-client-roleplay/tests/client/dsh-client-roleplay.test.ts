@@ -9,6 +9,7 @@ const source = readFileSync(new URL('../../src/client.js', import.meta.url), 'ut
 const slotTypes = readFileSync(new URL('../../src/slots.d.ts', import.meta.url), 'utf8')
 const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
 const rowId = 'eleckoi-client-roleplay'
+const windowRowId = 'eleckoi-builtin-roleplay-window'
 
 function clientRequire(React: unknown) {
   return (name: string) => {
@@ -251,6 +252,9 @@ describe('ElecKoi roleplay client contribution', () => {
     expect(composeEntries([patch]).find(row => row.id === rowId)?.disabled).toBeFalsy()
     const disabled = composeEntries([patch, [{ id: rowId, disabled: true }]])
     expect(disabled.find(row => row.id === rowId)?.disabled).toBe(true)
+    const withWindowDisabled = composeEntries([patch, [{ id: windowRowId, disabled: true }]])
+    expect(withWindowDisabled.find(row => row.id === windowRowId)).toMatchObject({ name: '@eleckoi/dsh-client-roleplay-window', disabled: true })
+    expect(withWindowDisabled.find(row => row.id === rowId)?.disabled).toBeFalsy()
   })
 
   it('renders extension seats only under the retained DSH Session scope', () => {
@@ -421,7 +425,13 @@ describe('ElecKoi roleplay client contribution', () => {
       getDetailsSnapshot: () => productDetails, subscribeDetails: () => () => {},
       getStatsSnapshot: () => productStats, subscribeStats: () => () => {},
     }
-    plugin.apply({ sessions: {}, slots: clientSlots, eleckoiConversations: conversations })
+    let activateWindow: ((scope: unknown) => void) | undefined
+    plugin.apply({ sessions: {}, slots: clientSlots, eleckoiConversations: conversations,
+      inject: (dependencies: string[], apply: (scope: unknown) => void) => {
+        expect(dependencies).toEqual(['eleckoiRoleplayWindow'])
+        activateWindow = apply
+      },
+    })
 
     slots.register({ name: 'conversation.input.model', children: {
       'conversation.input.model.label': { kind: 'single', scope: 'session', inline: true },
@@ -457,6 +467,18 @@ describe('ElecKoi roleplay client contribution', () => {
     }, officialChat)
     const releaseChat = () => { releaseFlow(); releaseChatView() }
     await Promise.resolve()
+    const projectedFlow = slots.entriesOfSlot('eleckoi.roleplay.chat.flow')[0]
+    const flowOwner = { sessionId: 'window-test', useProjection: () => undefined, useChat: () => [], usePresentation: () => null }
+    const Window = () => null
+    let disableWindow: (() => void) | undefined
+    expect(projectedFlow.component(flowOwner).type).toBe(officialChat)
+    activateWindow!({ eleckoiRoleplayWindow: { Flow: Window }, effect: (start: () => () => void) => { disableWindow = start() } })
+    expect(projectedFlow.component(flowOwner)).toMatchObject({ type: Window, props: { NativeFlow: officialChat, sessionId: 'window-test' } })
+    const releaseLegacy = slots.register({ name: 'eleckoi.roleplay.chat.flow', priority: -1 }, () => null)
+    expect(projectedFlow.component(flowOwner).type).toBe(officialChat)
+    releaseLegacy()
+    disableWindow!()
+    expect(projectedFlow.component(flowOwner).type).toBe(officialChat)
     const toolNode = () => null
     const toolCard = () => null
     const releaseToolNode = slots.register({ name: 'conversation.chat.node', key: 'tool-call', children: {

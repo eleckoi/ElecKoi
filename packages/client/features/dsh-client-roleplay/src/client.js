@@ -195,6 +195,23 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'sessions', 'eleckoiConversations', 'uiWorkspace'],
       apply(ctx) {
+        // RETIRE WHEN: DSH supplies the roleplay transcript's render window.
+        // Watch only the optional renderer so disabling it restores native rows.
+        let WindowedFlow
+        const windowListeners = new Set()
+        const subscribeWindow = listener => {
+          windowListeners.add(listener)
+          return () => windowListeners.delete(listener)
+        }
+        const readWindow = () => WindowedFlow
+        ctx.inject?.(['eleckoiRoleplayWindow'], scope => scope.effect(() => {
+          WindowedFlow = scope.eleckoiRoleplayWindow.Flow
+          for (const listener of windowListeners) listener()
+          return () => {
+            WindowedFlow = undefined
+            for (const listener of windowListeners) listener()
+          }
+        }, 'roleplay: optional transcript window'))
         const retainedStatsKeys = new Set(['sessionStats', 'tokenUsage', 'contextPressure', 'contextBreakdown'])
         function useDisplayStats(ownerProps) {
           const conversations = ctx.eleckoiConversations
@@ -290,7 +307,14 @@ window.__ModuleLoader__.load({
                 const usePresentation = React.useCallback(selector => props.usePresentation(policy => selector({
                   ...policy, foldCompletedTurns: false, stepGrouping: 'none'
                 })), [props.usePresentation])
-                return React.createElement(entry.component, { ...props, flowSlotName: bridgedChatChildren['conversation.chat.flow'], renderSlot, usePresentation, presentTurnNavigation })
+                const flowProps = { ...props, flowSlotName: bridgedChatChildren['conversation.chat.flow'], renderSlot, usePresentation, presentTurnNavigation }
+                if (source === 'conversation.chat.flow') {
+                  const Window = React.useSyncExternalStore(subscribeWindow, readWindow)
+                  if (Window && ctx.slots.entriesOfSlot(target).some(slot => slot.component === ConversationSeatEntry)) {
+                    return React.createElement(Window, { ...flowProps, NativeFlow: entry.component, key: props.sessionId })
+                  }
+                }
+                return React.createElement(entry.component, flowProps)
               }
               const { component, ...props } = ownerProps
               const renderSlot = React.useCallback((name, owner) => name === 'conversation.trajectory.images'

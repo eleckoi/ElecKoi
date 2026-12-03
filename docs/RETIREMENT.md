@@ -239,6 +239,11 @@ Host 启动不再逐个修复旧请求上下文标记、补写旧角色聊天输
 
 ## 临时接口与平台适配
 
+- **[角色聊天虚拟滚动插件](../packages/client/features/dsh-client-roleplay-window/src/client.js)、[角色聊天接入](../packages/client/features/dsh-client-roleplay/src/client.js)**
+  - PC 和安卓默认随角色聊天启用。插件在已加载的历史中挂载屏幕内和上下各约一屏的正文，屏外用占位保留原顺序和锚点。停用后恢复当前 DSH 的正文渲染。聊天记录、分页和发送仍沿官方路径。
+  - **退役条件**　锁定的 DSH `ChatFlow` 在 ElecKoi 角色聊天路径提供正文窗口化，并通过安卓标准版与兼容版的长历史翻页、轮次跳转、流式输出及倒序回看验证。
+  - **清理范围**　移除该插件包、角色组合中的插件行及依赖、角色正文接入、锁文件关联项和专项回归（角色客户端与 PC 包启动校验）。早期自行安装独立版的用户可在插件中心停用或卸载独立版。
+
 - **[Linux `.deb` 安装结果适配](../apps/desktop/src/main/modules/updates/LinuxDebUpdater.ts)**
   - 在 Linux 用户确认安装后，用系统 APT 的事务结果判断成功，避免锁定的 `DebUpdater` 在安装失败后把依赖修复当成安装成功。适配只影响已校验安装包的系统交接，不转换应用数据。
   - **退役条件**　锁定上游可正确报告安装失败、授权取消和成功重启，并通过 Mint 覆盖更新及失败重试后。

@@ -54,6 +54,7 @@
     "@deepseek-ai/dsh-spill-local": "0.2.2-rc.5",
     "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@eleckoi/dsh-client-roleplay-window": "workspace:*",
     "@eleckoi/dsh-product-api": "workspace:*",
     "@eleckoi/dsh-product-data": "workspace:*",
     "ejs": "3.1.10",

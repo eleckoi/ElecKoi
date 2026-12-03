@@ -188,7 +188,7 @@ function defineRoleplayReply(agent, roster, allowFrames, readOutput) {
     speaker_1: speakerNames.length === 1 ? speakerNames[0] : 'ELIGIBLE_SPEAKER_NAME',
     content_1: 'Your complete reply text here.',
   })
-  const pairInstruction = 'Write the top-level JSON fields in order: speaker_1 first, then content_1. For additional replies, use consecutive numbers in speaking order: speaker_2, then content_2, and so on. Always write speaker_N before content_N. Put the exact eligible name in speaker_N and the full reply in content_N.'
+  const pairInstruction = `Important: When calling ${ROLEPLAY_REPLY_TOOL}, write the top-level JSON fields in this order: speaker_1 first, then content_1. Finish writing the full speaker name before starting the matching content field. For each additional reply, use consecutive numbers in speaking order: speaker_2, then content_2, and so on. Put the exact eligible name in speaker_N and the full reply in content_N.`
   const eligible = `Eligible speakers for this turn: ${JSON.stringify(speakerNames)}.`
   const parameters = {
     ...Object.fromEntries(pairs.flatMap(({ speaker, content }, index) => [
@@ -228,7 +228,7 @@ function defineRoleplayReply(agent, roster, allowFrames, readOutput) {
         '角色回复必须从当前对话直接调用。', { what: '直接调用角色回复工具' })
       const frames = allowFrames ? args.frames : undefined
       const invalidReply = detail => productFailure(ELECKOI_FAILURE_CODES.inputInvalid,
-        ['请在至少一个角色字段填写正文。', detail, `Retry ${ROLEPLAY_REPLY_TOOL}. ${pairInstruction}`,
+        ['请在至少一个角色字段填写正文。', detail, `Retry with these arguments. ${pairInstruction}`,
           eligible, `One-speaker example: ${singleSpeakerExample}`].join('\n'), { field: '角色正文' })
       const unknown = Object.keys(args).find(field => !Object.hasOwn(parameters, field))
       if (unknown !== undefined) throw invalidReply(`Unexpected field ${JSON.stringify(unknown)}.`)

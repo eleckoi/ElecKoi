@@ -188,6 +188,10 @@ const probe = `
         && row.value?.entries?.some(entry => entry.id === '@eleckoi/dsh-client-roleplay'))) {
         throw new Error('Packaged plugin Host did not load the ElecKoi roleplay view.')
       }
+      if (!ready.injections.some(row => row?.kind === 'global' && row?.name === '__DSH_BOOT__'
+        && row.value?.entries?.some(entry => entry.id === '@eleckoi/dsh-client-roleplay-window'))) {
+        throw new Error('Packaged plugin Host did not load the temporary roleplay windowing plugin.')
+      }
       if (await pluginHost.updateTasks('inspect') !== false) {
         throw new Error('Packaged plugin Host reported unexpected active tasks.')
       }
