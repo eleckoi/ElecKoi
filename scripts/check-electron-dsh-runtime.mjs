@@ -18,6 +18,8 @@ if (result.status !== 0) {
 
 process.stdout.write(result.stdout)
 
+if (process.argv.includes('--startup-only')) process.exit(0)
+
 const pluginHost = spawnSync(executable, [join(process.cwd(), 'scripts', 'probe-dsh-desktop-plugin-host.mjs')], {
   cwd: process.cwd(),
   env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },

@@ -88,7 +88,7 @@ jobs:
         run: pnpm check:electron-sqlite
 
       - name: Verify Electron DSH runtime
-        run: pnpm check:electron-dsh
+        run: pnpm check:electron-dsh --startup-only
 
       - name: Assemble Windows application
         env:
@@ -291,13 +291,23 @@ jobs:
         id: test_types
         run: pnpm typecheck
 
+      - name: Check full Electron Host scenarios after publishing
+        if: ${{ !cancelled() && steps.test_dependencies.outcome == 'success' }}
+        id: electron_scenarios
+        run: |
+          pnpm rebuild:electron
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm check:electron-dsh
+
       - name: Report the independent regression result
         if: always()
         env:
           TEST_OUTCOME: ${{ steps.tests.outcome }}
           TEST_TYPES_OUTCOME: ${{ steps.test_types.outcome }}
+          ELECTRON_SCENARIOS_OUTCOME: ${{ steps.electron_scenarios.outcome }}
         run: |
           "Test type-check outcome: $env:TEST_TYPES_OUTCOME." >> $env:GITHUB_STEP_SUMMARY
+          "Electron Host scenarios outcome: $env:ELECTRON_SCENARIOS_OUTCOME." >> $env:GITHUB_STEP_SUMMARY
           if ($env:TEST_OUTCOME -eq 'success') {
             'Regression tests passed after Windows publishing.' >> $env:GITHUB_STEP_SUMMARY
           }

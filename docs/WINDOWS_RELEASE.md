@@ -18,6 +18,7 @@
 - 不入包的更新 UI 探针在独立 `update_ui_check` 任务中运行；它依赖 `release`，所以发布先完成，检查随后开始。
 - 完整回归在独立 `functional_check` 任务中运行，同样依赖 `release` 且不阻塞发布。
 - `pnpm build` 检查正式源码和公开类型合同，独立回归任务使用 `pnpm typecheck` 一并检查测试源码。
+- 发布构建用 `pnpm check:electron-dsh --startup-only` 校验 Electron Host 握手。包内 Host 和实际安装启动仍按各平台工作流验证。完整导入、会话和作者能力由独立回归中的 `pnpm check:electron-dsh` 检查。
 - `release` 不得依赖任何功能或 UI 测试任务，也不得把此类探针重新放回发布步骤。
 - 独立检查失败时，GitHub 任务须显示失败，日志和摘要须保留原因。安装包在检查开始前已发布。
 - 已发布的包不因测试脚本修正而重新打包。正式代码发生必要修正后，才按用户授权重新出包。

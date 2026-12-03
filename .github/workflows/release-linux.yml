@@ -83,7 +83,7 @@ jobs:
         run: |
           pnpm rebuild:electron
           pnpm check:electron-sqlite
-          pnpm check:electron-dsh
+          pnpm check:electron-dsh --startup-only
 
       - name: Build the Debian installer
         run: pnpm exec electron-builder --projectDir apps/desktop --config electron-builder.config.mjs --linux deb --x64 --publish never
