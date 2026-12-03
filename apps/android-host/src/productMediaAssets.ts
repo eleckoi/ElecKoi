@@ -1,6 +1,7 @@
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { extname } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-connection'
 import { LocalMediaThumbnails, LOCAL_MEDIA_CACHE_CONTROL } from '@eleckoi/dsh-product-data/media'
 import type {} from '@eleckoi/dsh-product-api'
 import type {} from '@deepseek-ai/dsh-host-webserver'
