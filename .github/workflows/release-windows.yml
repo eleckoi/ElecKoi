@@ -276,6 +276,7 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
 
       - name: Install locked test dependencies
+        id: test_dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Install Python image dependency
@@ -285,11 +286,18 @@ jobs:
         id: tests
         run: pnpm test
 
+      - name: Type-check tests and production source
+        if: ${{ !cancelled() && steps.test_dependencies.outcome == 'success' }}
+        id: test_types
+        run: pnpm typecheck
+
       - name: Report the independent regression result
         if: always()
         env:
           TEST_OUTCOME: ${{ steps.tests.outcome }}
+          TEST_TYPES_OUTCOME: ${{ steps.test_types.outcome }}
         run: |
+          "Test type-check outcome: $env:TEST_TYPES_OUTCOME." >> $env:GITHUB_STEP_SUMMARY
           if ($env:TEST_OUTCOME -eq 'success') {
             'Regression tests passed after Windows publishing.' >> $env:GITHUB_STEP_SUMMARY
           }

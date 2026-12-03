@@ -17,6 +17,7 @@
 - `.github/workflows/release-windows.yml` 的 `release` 任务负责构建、包内资源、安装启动及发布。
 - 不入包的更新 UI 探针在独立 `update_ui_check` 任务中运行；它依赖 `release`，所以发布先完成，检查随后开始。
 - 完整回归在独立 `functional_check` 任务中运行，同样依赖 `release` 且不阻塞发布。
+- `pnpm build` 检查正式源码和公开类型合同，独立回归任务使用 `pnpm typecheck` 一并检查测试源码。
 - `release` 不得依赖任何功能或 UI 测试任务，也不得把此类探针重新放回发布步骤。
 - 独立检查失败时，GitHub 任务须显示失败，日志和摘要须保留原因。安装包在检查开始前已发布。
 - 已发布的包不因测试脚本修正而重新打包。正式代码发生必要修正后，才按用户授权重新出包。

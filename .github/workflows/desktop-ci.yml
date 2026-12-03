@@ -50,6 +50,9 @@ jobs:
       - name: Check architecture and build all Electron processes
         run: pnpm build
 
+      - name: Type-check tests and production source
+        run: pnpm typecheck
+
       - name: Verify Electron native SQLite ABI
         run: |
           pnpm rebuild:electron
