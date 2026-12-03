@@ -18,8 +18,8 @@
   <br>
   <a href="https://github.com/eleckoi/ElecKoi/releases/download/v0.3.14/ElecKoi-0.3.14-x64-setup.exe"><img src="https://img.shields.io/badge/Windows%20x64-v0.3.14-C24E11?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D" alt="下载 Windows x64 安装包"></a>
   <a href="https://github.com/eleckoi/ElecKoi/releases/download/v0.3.14/eleckoi_0.3.14_amd64.deb"><img src="https://img.shields.io/badge/Linux%20.deb-v0.3.14-C24E11?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=linux" alt="下载 Linux amd64 .deb 安装包"></a>
-  <a href="https://github.com/eleckoi/ElecKoi/releases/download/v0.3.13/ElecKoi-0.3.13-android-arm64-standard.apk"><img src="https://img.shields.io/badge/%E5%AE%89%E5%8D%93%E6%A0%87%E5%87%86%E7%89%88-v0.3.13-C24E11?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=android" alt="下载安卓标准版 ARM64 APK"></a>
-  <a href="https://github.com/eleckoi/ElecKoi/releases/download/v0.3.13/ElecKoi-0.3.13-android-arm64-compat.apk"><img src="https://img.shields.io/badge/%E5%AE%89%E5%8D%93%E5%85%BC%E5%AE%B9%E7%89%88-v0.3.13-C24E11?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=android" alt="下载安卓兼容版 ARM64 APK"></a>
+  <a href="https://github.com/eleckoi/ElecKoi/releases/download/v0.3.14/ElecKoi-0.3.14-android-arm64-standard.apk"><img src="https://img.shields.io/badge/%E5%AE%89%E5%8D%93%E6%A0%87%E5%87%86%E7%89%88-v0.3.14-C24E11?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=android" alt="下载安卓标准版 ARM64 APK"></a>
+  <a href="https://github.com/eleckoi/ElecKoi/releases/download/v0.3.14/ElecKoi-0.3.14-android-arm64-compat.apk"><img src="https://img.shields.io/badge/%E5%AE%89%E5%8D%93%E5%85%BC%E5%AE%B9%E7%89%88-v0.3.14-C24E11?style=flat-square&amp;labelColor=000000&amp;logoColor=white&amp;logo=android" alt="下载安卓兼容版 ARM64 APK"></a>
   <br>
   <a href="https://github.com/eleckoi/ElecKoi/releases">所有版本</a>
 </p>
