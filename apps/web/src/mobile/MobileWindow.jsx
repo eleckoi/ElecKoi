@@ -17,6 +17,7 @@ import { BugReportDialog } from '../app/windows/shell/components/BugReportDialog
 import { useReportProblem } from '../app/windows/shell/hooks/useReportProblem.js';
 import { MobileHomeSearch } from './MobileHomeSearch.jsx';
 import { MobileRouteMotion } from './MobileRouteMotion.jsx';
+import { StartupReady } from '../app/services/StartupReady.jsx';
 import './mobile.css';
 
 const ROOT_TABS = [ ['messages', '消息'], ['character', '角色'], ['creatorStudio', 'AI创作'], ['presets', '预设'], ['model', '模型'] ];
@@ -263,6 +264,7 @@ export function MobileWindow(props) {
           {props.nativeFrame}
           <MobileRouteMotion seat={pageRef} routes={routes} panel={selectedPanel} settingsPage={selectedPanel === 'settings' ? settingsPage : null}
             drawerOpen={drawerOpen} searchOpen={searchOpen} routeBusy={routeBusy} isRootTab={isRootTab} />
+          <StartupReady onReady={props.onStartupReady} />
         </Suspense>
       </section>
       {isRootTab && <nav className="mobile-bottom-nav" aria-label={tUi("主导航")} inert={drawerOpen || searchOpen ? true : undefined} aria-hidden={searchOpen || undefined} style={searchOpen ? { visibility: 'hidden' } : undefined}>

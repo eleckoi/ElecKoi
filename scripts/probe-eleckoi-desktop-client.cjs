@@ -44,6 +44,10 @@ const nativeAuthorMode = process.argv.includes('--native-author')
 const pluginCreationMode = process.argv.includes('--plugin-creation-check')
 const chatOnlyMode = process.argv.includes('--chat-only')
 const agentMessageEditMode = process.argv.includes('--agent-message-edit-check')
+const branchMode = process.argv.includes('--chat-branch-check')
+const androidBranchMode = branchMode && process.argv.includes('--android-client')
+const startupHandoffMode = process.argv.includes('--startup-handoff-check')
+const androidStartupHandoff = startupHandoffMode && process.argv.includes('--android-client')
 const processDialogMode = process.argv.includes('--process-dialog-check')
 const roleplayToolMode = process.argv.includes('--roleplay-tools-check')
 const toolScenario = roleplayToolMode ? require('./probe-roleplay-tool-results.cjs') : null
@@ -115,7 +119,7 @@ async function main() {
       response.end(events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''))
       return
     }
-    if (workspaceIsolationSetup || nativeAuthorMode || subagentNavigationMode || agentMessageEditMode || modelRequests > 1) {
+    if (workspaceIsolationSetup || nativeAuthorMode || subagentNavigationMode || agentMessageEditMode || branchMode || modelRequests > 1) {
       response.writeHead(200, { 'content-type': 'text/event-stream' })
       let text = nativeAuthorMode ? 'Synthetic native reply' : modelRequests === 2 ? 'Synthetic recovered reply' : `Synthetic regenerated reply ${modelRequests}`
       if (agentMessageEditMode) text = '<FINAL>' + '这是用来检查原样编辑和自动换行的合成长消息。'.repeat(24) + '</FINAL>'
@@ -145,6 +149,23 @@ async function main() {
   })
   await new Promise(resolve => modelServer.listen(0, '127.0.0.1', resolve))
   const endpoint = `http://127.0.0.1:${modelServer.address().port}/v1`
+  const modelSettings = [
+    { id: 'llm-pi-ai', config: { providers: { 'synthetic-native': { api: 'openai-responses', baseURL: endpoint,
+      apiKeyEnv: 'ELECKOI_SYNTHETIC_PROBE_KEY', models: [{ id: 'example-model', contextWindow: 65536, maxTokens: 8192 }] } } } },
+    { id: 'agent-default-model', config: { provider: 'synthetic-native', model: 'example-model' } },
+  ]
+  if (androidBranchMode || androidStartupHandoff) {
+    const branchProbe = require('./probe-chat-branch.cjs')
+    host = await branchProbe.startAndroidHost({ root, modelSettings, initProfile, PROFILE_TEMPLATES })
+    window = new BrowserWindow({ show: false, width: 390, height: 840,
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: true, backgroundThrottling: false } })
+    window.webContents.on('console-message', ({ level, message }) => { if (level === 'error') errors.push(message) })
+    if (androidStartupHandoff) {
+      await require('./probe-startup-handoff.cjs')({ window, url: host.url, android: true })
+    } else await branchProbe.verifyAndroidWindow({ host, window })
+    if (errors.length) throw new Error(errors.join('\n'))
+    return
+  }
   if (nativeAuthorMode || chatOnlyMode || pluginCreationMode) {
     const profile = join(root, 'home', 'profiles', 'desktop')
     initProfile(profile, [...PROFILE_TEMPLATES.web.bundles, ...ELECKOI_DESKTOP_BUNDLES])
@@ -153,9 +174,7 @@ async function main() {
     writeProfileBundles(profile, manifest, manifest.dsh.profile.bundles.filter(name =>
       !nativeAuthorMode || name !== '@eleckoi/dsh-client-html-resources'))
     writeFileSync(join(profile, 'cordis.patch.yml'), JSON.stringify([
-      { id: 'llm-pi-ai', config: { providers: { 'synthetic-native': { api: 'openai-responses', baseURL: endpoint,
-        apiKeyEnv: 'ELECKOI_SYNTHETIC_PROBE_KEY', models: [{ id: 'example-model', contextWindow: 65536, maxTokens: 8192 }] } } } },
-      { id: 'agent-default-model', config: { provider: 'synthetic-native', model: 'example-model' } },
+      ...modelSettings,
       ...(pluginCreationMode ? [{ id: 'session-query-sqlite', config: { path: ':memory:', openAt: 'first-search' } }] : []),
     ]))
     process.env.ELECKOI_SYNTHETIC_PROBE_KEY = 'synthetic-probe-key'
@@ -170,6 +189,7 @@ async function main() {
   host = new DshDesktopPluginHost(hostOptions)
   let ready = await host.start()
   let cookie = await document.authenticateDshClientHost(ready.url)
+  let branched = false
   protocol.handle('dsh-app', async request => {
     const url = new URL(request.url)
     if (url.hostname === 'shell') {
@@ -180,6 +200,8 @@ async function main() {
       return new Response(readFileSync(resolve('apps/desktop/resources/shell', name)), { headers: { 'content-type': types[name] } })
     }
     if (document.isDshClientAsset(url.pathname)) return document.serveDshClientAsset(request, resolveDshWebFrontendDirectory())
+    if (branchMode && url.pathname === '/api/eleckoiConversations/fork') branched = true
+    if (branched && url.pathname === '/api/eleckoiConversations/list') await new Promise(resolve => setTimeout(resolve, 1200))
     return document.forwardDshClientRequest(request, ready.url, cookie)
   })
   ipcMain.handle('eleckoi:dsh-client-boot', () => ({ injections: ready.injections, streamBaseUrl: new URL(ready.url).origin }))
@@ -229,6 +251,11 @@ async function main() {
     if (nativeAuthorMode && code === -3 && !isMainFrame && url === 'about:srcdoc') retiredAuthorNavigations.push(inspect)
     else setImmediate(inspect)
   })
+  if (startupHandoffMode) {
+    await require('./probe-startup-handoff.cjs')({ window, url: 'dsh-app://app/', android: false })
+    if (errors.length) throw new Error(errors.join('\n'))
+    return
+  }
   await window.loadURL('dsh-app://app/')
   const waitFor = async (expression, label) => {
     const deadline = Date.now() + 35_000
@@ -608,6 +635,11 @@ async function main() {
   await waitFor(`Array.from(document.querySelectorAll('.conversation-main b')).some(node => node.innerText === ${JSON.stringify(conversationLabel)})`, 'Synthetic conversation did not appear')
   await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('.conversation-main b')).find(node => node.innerText === ${JSON.stringify(conversationLabel)}).click()`)
   await waitFor(`document.querySelector('[data-composer-input][contenteditable="true"]') !== null`, 'Synthetic conversation did not open')
+  if (branchMode) {
+    await require('./probe-chat-branch.cjs')({ window, waitFor, remoteCall, sourceId: created.conversation.id })
+    if (errors.length) throw new Error(errors.join('\n'))
+    return
+  }
   if (agentMessageEditMode) {
     await require('./probe-agent-message-edit.cjs')({ window, waitFor, remoteCall, nativeTheme, conversationId: created.conversation.id })
     return
@@ -1102,7 +1134,7 @@ main().catch(error => { process.stderr.write(`${error.stack || error}\n`); faile
     disposeMedia?.()
     modelServer?.closeAllConnections()
     if (modelServer) await new Promise(resolve => modelServer.close(resolve))
-    protocol.unhandle('dsh-app')
+    if (await protocol.isProtocolHandled('dsh-app')) protocol.unhandle('dsh-app')
   } finally {
     const cleaner = spawn(process.execPath, ['-e', `(${cleanupAfterExit.toString()})()`, String(process.pid), root], {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, detached: true, windowsHide: true, stdio: 'ignore',

@@ -283,6 +283,11 @@ Host 启动不再逐个修复旧请求上下文标记、补写旧角色聊天输
 
 升级依赖时按登记核对各段。移除已退役的段后更新锁文件。补丁全部退役后移除补丁文件及其登记。仍验证产品功能的回归继续使用。构建器依赖收集修正来自 [electron-builder 官方修复 #10323](https://github.com/electron-userland/electron-builder/pull/10323)。
 
+- **[产品首屏启动交接](../patches/@deepseek-ai__dsh-client-ui-renderer@0.2.2-rc.5.patch)**
+  - 桌面和 Android 主页面进入 ElecKoi 时，在首屏实际提交前保留同一个 DSH 启动节点。壁纸开机动画以该节点消失为退场信号。
+  - **退役条件**　锁定版本提供等价的首屏提交接口，并通过两端资源延迟与壁纸动画交接回归。
+  - **清理范围**　切换到官方接口，删除临时首屏信号、补丁、工作区登记和锁哈希。保留启动结果和插件交接回归。
+
 原始错误记录补丁 `@deepseek-ai__dsh-api-gateway@0.2.2-rc.5.patch` 不修改 Session、数据库或 Remote 协议，只将折叠前的调用／流失败送入官方 Logger。上游提供原始异常与 endpoint 的等价记录、两种正式 profile 诊断回归通过后，删除该补丁、`pnpm-workspace.yaml` 登记及锁哈希；共用 Host exporter 和两端已有持久诊断仍保留。
 
 - **[角色聊天压缩计量适配](../packages/client/features/dsh-client-roleplay/src/host/conversation-context.mjs)**

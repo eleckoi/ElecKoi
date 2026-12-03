@@ -64,7 +64,10 @@ describe('Android startup admission', () => {
       const { window } = page
       await paint(window)
       expect(ready).toEqual([])
-      window.document.body.innerHTML = '<div id="eleckoi-root"><main class="main-window-shell"></main></div>'
+      window.document.body.insertAdjacentHTML('beforeend', '<div id="eleckoi-root"><main class="main-window-shell"></main></div>')
+      await paint(window)
+      expect(ready).toEqual([])
+      window.document.querySelector('[data-dsh-boot]').remove()
       await new Promise(resolve => setTimeout(resolve, 60))
       expect(ready).toEqual(['http://127.0.0.1:12345/'])
       window.eval(facade)
@@ -74,10 +77,10 @@ describe('Android startup admission', () => {
       expect(failures).toEqual([])
     } finally { page.window.close() }
   })
-  it('reports the real root failure instead of hiding it behind an endless animation', async () => {
+  it.each(['data-slot-error="root"', 'data-eleckoi-startup-error'])('reports %s instead of hiding it behind an endless animation', async marker => {
     const { page, ready, failures } = clientPage()
     try {
-      page.window.document.body.innerHTML = '<div data-slot-error="root">Required client service is unavailable</div>'
+      page.window.document.body.insertAdjacentHTML('beforeend', `<div ${marker}>Required client service is unavailable</div>`)
       await paint(page.window)
       expect(ready).toEqual([])
       expect(failures).toEqual([{ url: 'http://127.0.0.1:12345/', message: 'Required client service is unavailable' }])

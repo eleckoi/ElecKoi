@@ -193,6 +193,10 @@ Linux 更新回归检查 GitHub 发布与 `latest-linux.yml` 对应的 amd64 包
 
 右侧栏生命周期改动使用同一探针的 `--chat-only --rightbar-check --handoff-check`：核对首次打开、插件页往返、冷启动、连续重新生成及聊天切换后的正式右侧栏开合，并检查引用归属错误。`--studio-rightbar-check` 单独覆盖创作工作室连续新建对话后的开合。两种场景都使用隔离数据，不操作用户聊天。
 
+聊天分支使用同一探针的 `--chat-only --chat-branch-check`。在慢目录刷新下，从角色扮演和 Agent 两种布局的旧回复实际点分支，核对产品导航、正文和输入区，再通过聊天记录删除分支并回到原对话。追加 `--android-client` 使用正式安卓 Host 与移动网页，在窄屏浏览器里以触摸事件走同一流程。安卓内核和 APK 的真机验收分别记录。
+
+启动交接使用同一探针的 `--startup-handoff-check`，延迟正式样式或 Android 首页模块，检查同一个 DSH 启动节点留到首页就绪，期间逐帧检查空白和旧文字占位。追加 `--android-client` 检查安卓 Host 和移动网页。截图和帧采样保存在 `build/startup-handoff/`。
+
 角色聊天的并发与切换由 `chat-session-isolation.test.jsx`、`mobile-navigation.test.jsx` 和会话目录 Client 回归覆盖：A 发送或重新生成时进入 B 并发送、切回 A 后单独停止、后台完成／取消／失败不覆盖当前消息和草稿；目录层分别在准备、提交与执行阶段切换，核对各自官方 Session 引用和最终结果归属。继续保留原重新生成、取消、失败重试和 Session 交接用例，不能只移除导航禁用条件。模拟移动导航通过不代表安卓真机并发验收。
 
 ## 文件归属

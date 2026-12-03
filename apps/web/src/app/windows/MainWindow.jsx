@@ -18,6 +18,7 @@ import { FailureReportContext } from '../../ui/ui/FailureReportContext.js';
 import { WindowControls } from "./shell/components/TitleBar.jsx";
 import { AppUpdateController, useAppUpdates } from "../../modules/updates/index.js";
 import { MainPageContext } from "./MainPageContext.jsx";
+import { StartupReady } from "../services/StartupReady.jsx";
 
 const emptySidebarSnapshot = { shown: false };
 const emptySidebar = { subscribe: () => () => {}, getSnapshot: () => emptySidebarSnapshot };
@@ -38,7 +39,7 @@ function openPluginWindow(id, instanceId, options) {
  */
 let bugReportDraftPrompted = false;
 
-class MainPageErrorBoundary extends Component {
+export class MainPageErrorBoundary extends Component {
   state = { error: null };
 
   static getDerivedStateFromError(error) {
@@ -54,7 +55,7 @@ class MainPageErrorBoundary extends Component {
   }
 }
 
-export function MainWindow({ nativeFrame, conversations, characters, characterConfiguration, models, persona, presets, creatorStudio, renderCreatorStudioConversation, settingsSections = [], navigation, rightbar, renderSettingsSection, renderLanguageSettings, renderTypographySettings, renderUserProfileEditor, renderCharacterPageSection, renderConversationList, renderPresetEditorSection, renderRoleplay }) {
+export function MainWindow({ nativeFrame, onStartupReady, conversations, characters, characterConfiguration, models, persona, presets, creatorStudio, renderCreatorStudioConversation, settingsSections = [], navigation, rightbar, renderSettingsSection, renderLanguageSettings, renderTypographySettings, renderUserProfileEditor, renderCharacterPageSection, renderConversationList, renderPresetEditorSection, renderRoleplay }) {
   const tUi = useProductTranslation();
   const chat = useChatClient({ conversations, characters, models, persona, navigation });
   const appearance = useWindowAppearance({ notify: chat.notify });
@@ -214,11 +215,12 @@ export function MainWindow({ nativeFrame, conversations, characters, characterCo
             sidePanel: null,
             // 页面级失败也走唯一解析点：用户句按码给，码与参数化详情一起可见。
             // 直接显示 `error.message` 会把开发者诊断丢给用户，还把码丢掉。
-            mainPanel: <FailureAlert failure={error} context={tUi("页面加载失败")} className="chat-empty-guide" />,
+            mainPanel: <><FailureAlert failure={error} context={tUi("页面加载失败")} className="chat-empty-guide" /><StartupReady onReady={onStartupReady} /></>,
           })}
         >
           <Suspense fallback={renderWindowLayout({ sidePanel: null, mainPanel: null })}>
             {nativeFrame}
+            <StartupReady onReady={onStartupReady} />
           </Suspense>
         </MainPageErrorBoundary>
       </div>

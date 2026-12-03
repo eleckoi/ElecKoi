@@ -149,6 +149,7 @@ window.__ModuleLoader__.load({
     function RoleplayView({ matched, conversations, sessions, openMainSession, SessionProvider, renderSlot, renderFactorySlot }) {
       const renderConversationContent = React.useCallback(presentation => renderFactorySlot('eleckoi.conversation.frame', { presentation }), [renderFactorySlot])
       matched = { ...matched, props: { ...matched.props, renderConversationContent } }
+      const openSession = matched.openRoleplaySession ?? openMainSession
       const runtimeSessionId = matched.props.runtimeSessionId
       React.useSyncExternalStore(conversations.subscribeDetails, conversations.getDetailsSnapshot)
       const retained = React.useRef(null)
@@ -166,11 +167,11 @@ window.__ModuleLoader__.load({
         if (previous && previous.reference.binding === ready.binding) return
         // Workspace navigation owns the single foreground mainView on every platform.
         // A second mainView leaves uiSession following the previous Workspace.
-        openMainSession?.(ready.sessionId)
+        openSession?.(ready.sessionId)
         retained.current = { conversationId: matched.props.conversationId,
-          reference: sessions.retain(ready.sessionId, { source: openMainSession ? 'eleckoiRoleplayView' : 'mainView' }) }
+          reference: sessions.retain(ready.sessionId, { source: openSession ? 'eleckoiRoleplayView' : 'mainView' }) }
         previous?.reference.release()
-      }, [ready, sessions, openMainSession, matched.props.conversationId])
+      }, [ready, sessions, openSession, matched.props.conversationId])
       React.useLayoutEffect(() => () => { retained.current?.reference.release(); retained.current = null }, [])
       // A same-chat rewind retires the catalog binding before its successor is
       // ready. Keep the displayed scope until the ready replacement commits.

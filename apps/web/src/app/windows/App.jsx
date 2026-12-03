@@ -1,4 +1,4 @@
-import { MainWindow } from "./MainWindow.jsx";
+import { MainPageErrorBoundary, MainWindow } from "./MainWindow.jsx";
 import { ChatWindow } from "./ChatWindow.jsx";
 import { CharacterEditorWindow } from "./CharacterEditorWindow.jsx";
 import { CharacterManagerWindow } from "./CharacterManagerWindow.jsx";
@@ -17,9 +17,11 @@ import { installMainPluginNavigation } from '../services/pluginNavigation.js';
 import { TitleBar, WindowControls } from './shell/components/TitleBar.jsx';
 import { Avatar } from '../../ui/ui/Avatar.jsx';
 import { appWindow } from '../services/windowControls.js';
+import { StartupReady } from '../services/StartupReady.jsx';
+import { FailureAlert } from '../../ui/ui/FailureAlert.jsx';
 
 export default function App(props = {}) {
-  return <ProductLocaleProvider locale={props.locale}><OfficialMarkdownProvider component={props.markdownComponent}>
+  const content = <OfficialMarkdownProvider component={props.markdownComponent}>
     <AppearanceProvider model={props.appearance}>
     <DisplayPreferencesProvider model={props.displayPreferences}>
       <WebSearchProvider model={props.webSearch}>
@@ -33,7 +35,13 @@ export default function App(props = {}) {
       </WebSearchProvider>
     </DisplayPreferencesProvider>
     </AppearanceProvider>
-  </OfficialMarkdownProvider></ProductLocaleProvider>;
+  </OfficialMarkdownProvider>;
+  return <ProductLocaleProvider locale={props.locale}>
+    {props.onStartupReady ? <MainPageErrorBoundary fallback={error => <div data-eleckoi-startup-error="">
+      <FailureAlert failure={error} />
+      <StartupReady onReady={props.onStartupReady} />
+    </div>}>{content}</MainPageErrorBoundary> : content}
+  </ProductLocaleProvider>;
 }
 
 const subscribeNoProfile = () => () => {};
@@ -89,7 +97,7 @@ function AppContent({ renderWindow, ...windowProps } = {}) {
       renderCreatorStudioConversation={windowProps.renderCreatorStudioConversation} />;
   }
 
-  const fallback = <MainWindow nativeFrame={windowProps.nativeFrame} conversations={conversations} characters={characters} characterConfiguration={characterConfiguration} models={models} persona={persona} presets={presets}
+  const fallback = <MainWindow nativeFrame={windowProps.nativeFrame} onStartupReady={windowProps.onStartupReady} conversations={conversations} characters={characters} characterConfiguration={characterConfiguration} models={models} persona={persona} presets={presets}
     creatorStudio={creatorStudio} renderCreatorStudioConversation={windowProps.renderCreatorStudioConversation}
     settingsSections={settingsSections} navigation={navigation} rightbar={rightbar} renderSettingsSection={renderSettingsSection} renderLanguageSettings={renderLanguageSettings}
     renderTypographySettings={renderTypographySettings}

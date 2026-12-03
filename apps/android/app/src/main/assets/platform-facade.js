@@ -166,11 +166,11 @@
         const boot = document.querySelector('[data-dsh-boot]');
         // The locked BootPage replaces its marked spinner with its failure report.
         const bootFailure = boot && !boot.querySelector('[data-dsh-boot-spinner]') ? boot : null;
-        const failure = document.querySelector('[data-slot-error="root"]') || bootFailure;
+        const failure = document.querySelector('[data-slot-error="root"], [data-eleckoi-startup-error]') || bootFailure;
         if (failure) {
           settled = true; observer.disconnect();
           ElecKoiAndroid.clientFailed(location.href, failure.textContent.trim() || '应用界面加载失败');
-        } else if (document.querySelector('#eleckoi-root main.main-window-shell')) {
+        } else if (!boot && document.querySelector('#eleckoi-root main.main-window-shell')) {
           settled = true; observer.disconnect();
           requestAnimationFrame(() => requestAnimationFrame(() => ElecKoiAndroid.clientReady(location.href)));
         }

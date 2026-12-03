@@ -390,9 +390,8 @@ window.__ModuleLoader__.load({
     }
 
     let productAppLoading
+    let productStylesLoading
     function loadProductApp(tUi) {
-      const existing = readyProductApp()
-      if (existing) return Promise.resolve(existing)
       if (productAppLoading) return productAppLoading
       const assets = globalThis.__ELECKOI_CLIENT_ASSETS__
       if (!assets || typeof assets.script !== 'string') {
@@ -405,12 +404,20 @@ window.__ModuleLoader__.load({
         reactDomClient: require('react-dom/client'),
         primitives
       }
-      if (typeof assets.style === 'string' && !document.querySelector('link[data-eleckoi-styles]')) {
-        const style = document.createElement('link')
-        style.dataset.eleckoiStyles = ''
-        style.rel = 'stylesheet'
-        style.href = assets.style
-        document.head.append(style)
+      if (!productStylesLoading && typeof assets.style === 'string') {
+        productStylesLoading = new Promise((resolve, reject) => {
+          const style = document.createElement('link')
+          style.dataset.eleckoiStyles = ''
+          style.rel = 'stylesheet'
+          style.href = assets.style
+          style.onload = resolve
+          style.onerror = () => {
+            style.remove()
+            productStylesLoading = undefined
+            reject(new Error(tUi("ElecKoi 客户端资源未准备好。")))
+          }
+          document.head.append(style)
+        })
       }
       const app = new Promise((resolve, reject) => {
         const existingApp = globalThis.__ELECKOI_DSH_APP__
@@ -434,16 +441,24 @@ window.__ModuleLoader__.load({
         window.addEventListener('eleckoi:dsh-app-failed', failed)
         document.head.append(script)
       })
-      productAppLoading = app.catch(error => {
+      productAppLoading = Promise.all([app, productStylesLoading]).then(([component]) => component).catch(error => {
         productAppLoading = undefined
         throw error
       })
       return productAppLoading
     }
 
-    function ElecKoiRoot({ nativeFrame, layout, slots, subscribeSlots, frontendConnection, locale, theme, subscribeTheme, conversations, characters, characterConfiguration, creatorStudio, models, persona, presets, webSearch, displayPreferences, sidebarRight, renderSlot, renderSlotChain }) {
+    function ProductLoadFailure({ message, onStartupReady }) {
+      React.useLayoutEffect(() => { onStartupReady?.() }, [onStartupReady])
+      return React.createElement('div', {
+        role: 'alert', 'data-eleckoi-startup-error': '',
+        style: { height: '100%', display: 'grid', placeItems: 'center', color: 'var(--dsw-alias-label-secondary)' },
+      }, message)
+    }
+
+    function ElecKoiRoot({ nativeFrame, layout, onStartupReady, openRoleplaySession, slots, subscribeSlots, frontendConnection, locale, theme, subscribeTheme, conversations, characters, characterConfiguration, creatorStudio, models, persona, presets, webSearch, displayPreferences, sidebarRight, renderSlot, renderSlotChain }) {
       const tUi = locale.bind('eleckoi.ui')
-      const [ProductApp, setProductApp] = React.useState(readyProductApp)
+      const [ProductApp, setProductApp] = React.useState(null)
       const [loadError, setLoadError] = React.useState('')
       const settingsVersion = React.useSyncExternalStore(
         listener => slots.subscribe('settings.section', listener),
@@ -671,7 +686,6 @@ window.__ModuleLoader__.load({
       }, [layout, slots])
 
       React.useEffect(() => {
-        if (ProductApp) return
         let disposed = false
         loadProductApp(tUi).then(app => {
           if (!disposed) setProductApp(() => app)
@@ -686,7 +700,7 @@ window.__ModuleLoader__.load({
           id: 'eleckoi-root',
           style: { position: 'fixed', inset: 0, overflow: 'hidden', pointerEvents: 'auto' }
         }, ProductApp ? React.createElement(ProductApp, {
-          markdownComponent: MarkdownText, locale, nativeFrame,
+          markdownComponent: MarkdownText, locale, nativeFrame, onStartupReady,
           slots, subscribeSlots, frontendConnection,
           conversations, characters, characterConfiguration, creatorStudio, models, persona, presets, webSearch, displayPreferences, appearance, settingsSections, rightbar,
           navigation: {
@@ -731,23 +745,35 @@ window.__ModuleLoader__.load({
           renderPresetEditorSection: (section, owner, fallback) => renderSlotChain(`eleckoi.preset.editor.${section}`, { ...owner, fallback }, { fallback }),
           renderPresetManager: (owner, fallback) => renderSlotChain('eleckoi.preset.manager', { ...owner, fallback }, { fallback }),
           renderCreatorStudioConversation: owner => renderSlot('eleckoi.creator-studio.conversation', owner),
-          renderRoleplay: owner => renderSlotChain('eleckoi.roleplay', owner, {
+          renderRoleplay: owner => renderSlotChain('eleckoi.roleplay', { ...owner, openRoleplaySession }, {
             fallback: React.createElement('section', {
               className: 'chat-panel chat-panel-empty-state',
               'aria-label': tUi("角色聊天插件未启用")
             }, React.createElement('div', { className: 'chat-empty-guide' },
               React.createElement('strong', null, tUi("角色聊天插件未启用"))))
           })
-        }) : !loadError && document.querySelector('[data-eleckoi-window-spinner]')
-          ? React.createElement('span', { hidden: true, 'data-eleckoi-window-pending': '' })
-          : React.createElement('div', {
-            role: loadError ? 'alert' : 'status',
-            style: { height: '100%', display: 'grid', placeItems: 'center', color: 'var(--dsw-alias-label-secondary)' },
-          }, loadError || locale.bind('common')('loading')))
+        }) : loadError ? React.createElement(ProductLoadFailure, { message: loadError, onStartupReady })
+          : document.querySelector('[data-eleckoi-window-spinner]')
+            ? React.createElement('span', { hidden: true, 'data-eleckoi-window-pending': '' })
+            : null)
       )
     }
 
     function apply(ctx) {
+      let onStartupReady
+      if (typeof document !== 'undefined' && document.querySelector('#root > [data-dsh-boot] [data-dsh-boot-spinner]')
+        && !document.querySelector('[data-eleckoi-window-spinner]')) {
+        // RETIRE WHEN: the official renderer supports waiting for an application paint
+        // before removing its boot marker. Use that contract and remove this gate and patch.
+        const firstPaint = Promise.withResolvers()
+        globalThis.__ELECKOI_FIRST_PAINT__ = firstPaint.promise
+        let scheduled = false
+        onStartupReady = () => {
+          if (scheduled) return
+          scheduled = true
+          requestAnimationFrame(() => requestAnimationFrame(firstPaint.resolve))
+        }
+      }
       const subscribeSlots = listener => ctx.on('slots/changed', listener)
       const conversationPanels = createConversationPanelInfo(ctx)
       ctx.effect(() => installNativeConversationContent(ctx, conversationPanels), 'eleckoi: native Conversation factories')
@@ -790,6 +816,13 @@ window.__ModuleLoader__.load({
         apply(scope) {
           let nativeLayout
           let conversationPanelInfo
+          let pendingRoleplayPanel
+          const openRoleplaySession = id => {
+            const previous = pendingRoleplayPanel
+            pendingRoleplayPanel = nativeLayout.panelInfo.getSnapshot().activePanelId
+            try { scope.get('uiWorkspace').openSession(id) }
+            finally { pendingRoleplayPanel = previous }
+          }
           const slots = scope.slots
           const scopedSlots = new Proxy(slots, {
             get(target, name) {
@@ -915,7 +948,7 @@ window.__ModuleLoader__.load({
             'eleckoi.roleplay': { kind: 'chain', scope: 'root' },
             'eleckoi.creator-studio.conversation': { kind: 'single', scope: 'root' }
                   },
-                  inject: (...args) => ({ ...options.inject?.(...args), layout, slots, subscribeSlots, frontendConnection, locale: scope.locale,
+                  inject: (...args) => ({ ...options.inject?.(...args), layout, openRoleplaySession, slots, subscribeSlots, frontendConnection, locale: scope.locale,
                     theme: scope.theme, subscribeTheme: listener => scope.on('theme/change', listener),
                     conversations: scope.get('eleckoiConversations'), characters: scope.eleckoiCharacters,
                     characterConfiguration: { openings: scope.eleckoiCharacterOpenings, settingLibraries: scope.eleckoiSettingLibraries, globalSettingLibraries: scope.eleckoiGlobalSettingLibraries,
@@ -941,7 +974,7 @@ window.__ModuleLoader__.load({
                     return React.createElement(React.Suspense, { fallback: null },
                        renderShellPart('OfficialFramePage', { panelId: id, mainPanel: content }) ?? content)
                   }, [props.renderSlot])
-                  return React.createElement(ElecKoiRoot, { ...props,
+                  return React.createElement(ElecKoiRoot, { ...props, onStartupReady,
                     nativeFrame: React.createElement(Frame, { ...props, usePanelInfo: useNativePanelInfo, renderSlot }) })
                 })
                 scope.effect(() => {
@@ -968,6 +1001,9 @@ window.__ModuleLoader__.load({
                   nativeLayout = value
                   value = new Proxy(value, { get(target, member) {
                     if (member === 'panelInfo') return conversationPanelInfo
+                    // Workspace.openSession binds mainView and synchronously reveals the native panel.
+                    // A roleplay page already owns the panel and only needs the new session binding.
+                    if (member === 'selectPanel') return id => target.selectPanel(id === null ? pendingRoleplayPanel ?? null : id)
                     const field = Reflect.get(target, member)
                     return typeof field === 'function' ? field.bind(target) : field
                   } })
