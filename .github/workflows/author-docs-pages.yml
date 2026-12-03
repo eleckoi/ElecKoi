@@ -2,6 +2,8 @@ name: ElecKoi Documentation
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '23 4 * * *'
 
 permissions:
   contents: read
@@ -31,6 +33,22 @@ jobs:
           node scripts/build-author-docs-site.mjs
           node scripts/generate-tutorial.mjs
           cp -R build/tutorial build/author-docs/tutorial
+      - name: Build installer download badge data
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Count installed package formats only, excluding metadata and blockmaps.
+          downloads=$(
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '[.[] | select(.draft | not) | .assets[] |
+                select(.state == "uploaded" and (.name | test("\\.(exe|apk|deb)$"; "i"))) |
+                .download_count] | add // 0' |
+              awk '{ total += $1 } END { printf "%.0f", total }'
+          )
+          jq -nc --arg message "$downloads" \
+            '{schemaVersion: 1, label: "Installer downloads", message: $message, color: "197ec3"}' \
+            > build/author-docs/installer-downloads.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
