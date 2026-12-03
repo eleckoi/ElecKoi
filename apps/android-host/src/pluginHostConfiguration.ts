@@ -99,6 +99,8 @@ export function preparePluginHost(paths: NodeHostConfiguration): PreparedPluginH
   const overlayPath = join(profileDirectory, 'eleckoi-android-host.patch.yml')
   writeFileSync(overlayPath, [
     '- id: agent-preset-registry', '  config:', '    default: standard',
+    // Let large file transfers use fewer round trips. This is the in-flight frame buffer.
+    '- id: typert-gateway', '  config:', `    streamInboxBytes: ${4 * 1024 * 1024}`,
     '- id: session-persistence-jsonl', '  config:', `    root: ${JSON.stringify(sessionRoot)}`, '    compression: none',
     '- id: session-query-sqlite', '  config:', `    path: ${JSON.stringify(join(paths.runtimeDataRoot, 'session-search.sqlite'))}`, '    openAt: first-search',
     '- id: workspace-controller', '  config:', `    documentsDirectory: ${JSON.stringify(paths.workspaceRoot)}`,

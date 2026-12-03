@@ -32,7 +32,7 @@ describe('large character-card setting libraries', () => {
     }));
     const card = { spec: 'chara_card_v3', spec_version: '3.0', data: { name: '合成大量条目角色', description: '', first_mes: '合成开场', character_book: { name: '合成大量条目库', entries } } };
     const f = await database(), data = f.ctx.eleckoiProductData;
-    const preview = data.prepareCharacterImports([{ displayName: 'synthetic-volume.json', mimeType: 'application/json', base64: Buffer.from(JSON.stringify(card)).toString('base64') }], 'sillytavern');
+    const preview = data.prepareCharacterImports([{ displayName: 'synthetic-volume.json', bytes: Buffer.from(JSON.stringify(card)) }], 'sillytavern');
     expect(preview.items[0].importable).toBe(true);
     expect(preview.items[0].warnings).toEqual([]);
     const committed = data.commitCharacterImports(preview.token);

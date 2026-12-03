@@ -703,10 +703,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: '操作结果，结构见返回类型；失败抛出错误。',
       },
       {
-        signature: '@Remote prepareImport(files: CharacterImportFile[], source: CharacterImportSource): CharacterImportPreview',
-        description: '读取角色卡并生成等待确认的预览，不立即保存角色。',
-        parameters: [{ name: 'files', description: '待导入文件的内容。' }, { name: 'source', description: '支持的导入格式。' }],
-        returns: '操作结果，结构见返回类型；失败抛出错误。',
+        signature: '@Remote({ mode: \'stream\' }) async *prepareImport(files: CharacterImportSelection[], source: CharacterImportSource, signal: AbortSignal): RemoteStream<CharacterImportFrame, string>',
+        description: '分段接收角色卡并生成等待确认的预览，不立即保存角色。',
+        parameters: [{ name: 'files', description: '待导入文件的名称和字节数。' }, { name: 'source', description: '支持的导入格式。' }, { name: 'signal', description: '取消本次传输。' }],
+        returns: '片段读取请求及最终导入预览。',
       },
       {
         signature: '@Remote commitImport(token: string): CharacterImportResult',
@@ -875,7 +875,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: '@Remote async fork(conversationId: string, atSeq: number | undefined, retainedTurnIds: string[], title: string): Promise<string>',
         description: '从指定官方 Session 事件创建聊天分支，复制保留的产品轮次和历史运行状态。',
-        parameters: [{ name: 'conversationId', description: '来源 ElecKoi 聊天编号。' }, { name: 'atSeq', description: '分支边界的官方事件序号；省略时创建同配置和开场白的空聊天。' }, { name: 'retainedTurnIds', description: '分支中需要保留的产品轮次编号；开场白轮次自动保留。' }, { name: 'title', description: '新聊天的标题。' }],
+        parameters: [{ name: 'conversationId', description: '来源 ElecKoi 聊天编号。' }, { name: 'atSeq', description: '官方轮次结尾或聊天消息的事件序号；省略时创建同配置和开场白的空聊天。' }, { name: 'retainedTurnIds', description: '额外保留的产品轮次编号；开场白和明确绑定的已继承轮次自动保留。' }, { name: 'title', description: '新聊天的标题。' }],
         returns: '新建分支的 ElecKoi 聊天编号；创建失败会清理分支并抛出错误。',
       },
       {
@@ -1371,8 +1371,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CharacterGroupAssignment {\n    characterId: string;\n    group: string;\n}',
   },
   {
-    name: 'CharacterImportFile',
-    declaration: 'export interface CharacterImportFile {\n    displayName: string;\n    mimeType: string;\n    base64: string;\n}',
+    name: 'CharacterImportFrame',
+    declaration: 'export type CharacterImportFrame = {\n    kind: \'read\';\n    fileIndex: number;\n    offset: number;\n    length: number;\n} | {\n    kind: \'end\';\n} | {\n    kind: \'preview\';\n    preview: CharacterImportPreview;\n};',
   },
   {
     name: 'CharacterImportPreview',
@@ -1385,6 +1385,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CharacterImportResult',
     declaration: 'export interface CharacterImportResult {\n    collection: CharacterCollection;\n    importedCharacterIds: string[];\n    failedMessages: string[];\n}',
+  },
+  {
+    name: 'CharacterImportSelection',
+    declaration: 'export interface CharacterImportSelection {\n    displayName: string;\n    size: number;\n}',
   },
   {
     name: 'CharacterImportSource',

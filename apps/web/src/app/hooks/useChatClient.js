@@ -236,6 +236,8 @@ export function useChatClient({ conversations, characters: characterCatalog, mod
     regenerateReply: chatSessions.regenerateReply,
     editMessage: chatSessions.editMessage,
     deleteMessagesFrom: chatSessions.deleteMessagesFrom,
+    branchFromMessage: chatSessions.branchFromMessage,
+    branching: chatSessions.branching,
     selectOpening: chatSessions.selectOpening,
     editOpening: chatSessions.editOpening,
     updateUserProfile,

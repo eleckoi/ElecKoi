@@ -34,6 +34,7 @@ export interface ConversationClientMessage extends Omit<ConversationMessageMetad
   sequence?: number
   productSequence?: number
   sessionEventSeq?: number
+  branchEventSeq?: number
   /** null 表示输入还没有进入正式轮次。 */
   dshTurn?: number | null
   requestId?: string
@@ -461,6 +462,14 @@ export interface ElecKoiConversations {
    * @returns 操作结果，字段见返回类型；异步失败会拒绝 Promise。
    */
   delete(conversationId: string): Promise<void>
+  /**
+   * 从已完成回复的 DSH 轮次结尾创建独立聊天。
+   * @param conversationId - 原聊天编号。
+   * @param atSeq - 要保留的轮次结尾事件序号。
+   * @param title - 新聊天标题。
+   * @returns 新聊天编号。
+   */
+  fork(conversationId: string, atSeq: number, title: string): Promise<string>
   /**
    * 读取页面中的模型选择。
    * @returns 当前页面保存的状态对象。

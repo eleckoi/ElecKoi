@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ModelConfigPanel } from '../../src/modules/models/components/ModelConfigPanel.jsx';
 import { MobileModelConfigDetail } from '../../src/mobile/MobileModelConfigDetail.jsx';
 import { CatalogSlotsContext } from '../../src/ui/ui/CatalogSlotsContext.jsx';
+import { DisplayPreferencesProvider } from '../../src/ui/state/DisplayPreferencesContext.jsx';
 import { initialConfigForProvider, modelParameterState } from '../../src/modules/models/model/modelConfigDraft.js';
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -40,14 +41,67 @@ async function change(element, value) {
     element.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
-async function mount(props, slots = null) {
+async function mount(props, slots = null, preferences = null) {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  await act(async () => root.render(<CatalogSlotsContext.Provider value={slots}>
-    <ModelConfigPanel config={draft()} configs={[]} renderLayout={layout} {...props} />
-  </CatalogSlotsContext.Provider>));
+  await act(async () => root.render(<DisplayPreferencesProvider model={preferences}>
+    <CatalogSlotsContext.Provider value={slots}>
+      <ModelConfigPanel config={draft()} configs={[]} renderLayout={layout} {...props} />
+    </CatalogSlotsContext.Provider>
+  </DisplayPreferencesProvider>));
 }
+
+it('drags saved configurations within a group, keeps the selection, and restores the saved order', async () => {
+  const first = { ...draft(), name: 'First' };
+  const second = { ...draft(), id: 'example-other', name: 'Second' };
+  const image = { ...draft(), id: 'example-image', provider: 'openai_image', name: 'Image' };
+  const added = { ...draft(), id: 'example-new', name: 'Added' };
+  let snapshot = { writable: true, ui: { pinned_chat_ids: ['synthetic-chat'] } };
+  const listeners = new Set();
+  const preferences = {
+    getSnapshot: () => snapshot,
+    subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn); },
+    updateUi: vi.fn(async update => {
+      snapshot = { ...snapshot, ui: update(snapshot.ui) };
+      listeners.forEach(listener => listener());
+    }),
+  };
+  const names = () => [...container.querySelectorAll('.model-config-provider b')].map(node => node.textContent);
+  const row = name => [...container.querySelectorAll('.model-config-provider')].find(node => node.querySelector('b').textContent === name);
+  const transfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' };
+  const drag = (name, type) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: transfer });
+    row(name).dispatchEvent(event);
+  };
+  const onSave = vi.fn();
+  await mount({ config: first, configs: [first, second, image], onSave }, null, preferences);
+  await act(async () => drag('First', 'dragstart'));
+  await act(async () => drag('Image', 'drop'));
+  expect(preferences.updateUi).not.toHaveBeenCalled();
+  await act(async () => drag('Second', 'dragover'));
+  expect(row('Second').dataset.dropPosition).toBe('after');
+  await act(async () => drag('Second', 'drop'));
+  expect(snapshot.ui).toEqual({ pinned_chat_ids: ['synthetic-chat'], model_config_order: [second.id, first.id, image.id] });
+  expect(names()).toEqual(['Second', 'First', 'Image']);
+  expect(row('First').classList.contains('active')).toBe(true);
+
+  const search = container.querySelector('[aria-label="搜索模型配置"]');
+  await change(search, 'First');
+  expect(row('First').draggable).toBe(false);
+  await act(async () => root.unmount()); container.remove();
+  await mount({ config: first, configs: [first, second, image, added], onSave }, null, preferences);
+  expect(names()).toEqual(['Second', 'First', 'Added', 'Image']);
+  preferences.updateUi.mockRejectedValueOnce(new Error('Synthetic order save failed'));
+  const move = () => row('First').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true }));
+  await act(async () => move());
+  expect(names()).toEqual(['Second', 'First', 'Added', 'Image']);
+  expect(container.querySelector('.model-config-sidebar [role="alert"]').textContent).toContain('Synthetic order save failed');
+  await act(async () => move());
+  expect(names()).toEqual(['First', 'Second', 'Added', 'Image']);
+  expect(onSave).not.toHaveBeenCalled();
+});
 
 it('replaces the model config list through its public slot and uses the original model actions', async () => {
   let owner;

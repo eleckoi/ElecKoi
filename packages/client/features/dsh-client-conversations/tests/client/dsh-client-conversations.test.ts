@@ -885,6 +885,8 @@ describe('DSH ElecKoi conversation client model', () => {
         { ...first, id: callId + ':1', kind: 'speech', text: '等一下。' },
       ])
       const oldRows = messages().slice(0, -1), liveId = messages().at(-1).id
+      expect(messages().at(-1).branchEventSeq).toBeUndefined()
+      expect(oldRows.find((row: any) => row.dshTurn === 3 && row.role === 'assistant')?.branchEventSeq).toBe(3 * 16 + 9)
       const oldTool = [...officialBinding.target('chat').getSnapshot().nodes.values()].find((node: any) =>
         node.kind === 'tool-call' && node.data.root.callId === 'reply-122') as any
       const readOldBody = vi.spyOn(oldTool.data.root.args, 'text')
@@ -910,7 +912,7 @@ describe('DSH ElecKoi conversation client model', () => {
       publish('append', reply(turn, seq + 4, prefix + opening + fragments.join('') + '"}',
         [{ ...second, field: 'content_1' }, { ...first, field: 'content_2' }], marker))
       const settled = messages().at(-1)
-      expect(settled).toMatchObject({ sessionEventSeq: seq + 8, status: 'complete', roleplayBlocks: [
+      expect(settled).toMatchObject({ sessionEventSeq: seq + 8, branchEventSeq: seq + 9, status: 'complete', roleplayBlocks: [
         { ...second, text: '先说点什么。"之后\n再补一句。' }, { ...first, text: '等一下。' },
       ] })
       publish('prepend', [...oldTurn(1), ...oldTurn(2)])

@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MainPageContext } from '../../src/app/windows/MainPageContext.jsx';
 import { MobileModelsPage } from '../../src/mobile/MobileModelsPage.jsx';
+import { DisplayPreferencesProvider } from '../../src/ui/state/DisplayPreferencesContext.jsx';
 import { blankConfigForProvider } from '../../src/modules/models/model/modelProviderCatalog.js';
 import { initialConfigForProvider } from '../../src/modules/models/model/modelConfigDraft.js';
 import projectLogo from '../../src/assets/eleckoi-app-icon.png';
@@ -47,7 +48,9 @@ async function mount(configs = [], route = { kind: 'root' }, save = async value 
     goBack: () => guardRef.current ? guardRef.current(leave) : leave(), leave,
     renderLayout: ({ mainPanel, overlays }) => <>{mainPanel}{overlays}</>,
   };
-  await act(async () => root.render(<MainPageContext.Provider value={view}><div className="mobile-shell"><MobileModelsPage /></div></MainPageContext.Provider>));
+  await act(async () => root.render(<DisplayPreferencesProvider model={options.displayPreferences}>
+    <MainPageContext.Provider value={view}><div className="mobile-shell"><MobileModelsPage /></div></MainPageContext.Provider>
+  </DisplayPreferencesProvider>));
 }
 afterEach(async () => {
   await act(async () => root?.unmount());
@@ -56,6 +59,52 @@ afterEach(async () => {
 });
 
 describe('Android model library and configuration actions', () => {
+  it('reorders models on a sustained touch and leaves a scroll or cancelled drag alone', async () => {
+    const first = config('custom', { id: 'example-a', name: 'Example A' });
+    const second = config('custom', { id: 'example-b', name: 'Example B' });
+    let saved = { writable: true, ui: {} };
+    const listeners = new Set();
+    const displayPreferences = {
+      getSnapshot: () => saved,
+      subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn); },
+      updateUi: vi.fn(async update => {
+        saved = { ...saved, ui: update(saved.ui) };
+        listeners.forEach(fn => fn());
+      }),
+    };
+    await mount([first, second], undefined, undefined, { displayPreferences });
+    const rows = () => [...container.querySelectorAll('.mobile-provider-row')];
+    rows().forEach((row, index) => vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({ top: 60 + index * 68, height: 68 }));
+    const touch = (target, type, y) => {
+      const point = { identifier: 1, clientX: 90, clientY: y };
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperties(event, { touches: { value: /end|cancel/.test(type) ? [] : [point] }, changedTouches: { value: [point] } });
+      target.dispatchEvent(event);
+    };
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        touch(rows()[0], 'touchstart', 80); touch(window, 'touchmove', 180);
+        vi.advanceTimersByTime(400); touch(window, 'touchend', 180);
+      });
+      expect(displayPreferences.updateUi).not.toHaveBeenCalled();
+      await act(async () => {
+        touch(rows()[0], 'touchstart', 80); vi.advanceTimersByTime(400); touch(window, 'touchmove', 180);
+      });
+      expect(rows()[1].dataset.dropPosition).toBe('after');
+      await act(async () => touch(window, 'touchcancel', 180));
+      expect(displayPreferences.updateUi).not.toHaveBeenCalled();
+      await act(async () => {
+        touch(rows()[0], 'touchstart', 80); vi.advanceTimersByTime(400);
+        touch(window, 'touchmove', 180); touch(window, 'touchend', 180);
+        rows()[0].click();
+      });
+      expect(view.pushRoute).not.toHaveBeenCalled();
+      expect(saved.ui.model_config_order).toEqual([second.id, first.id]);
+      expect(rows().map(row => row.querySelector('strong').textContent)).toEqual(['Example B', 'Example A']);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('lists only saved configurations with their names and IDs, and folds the general section', async () => {
     const custom = config('custom', { id: 'example-custom', name: 'Example gateway' });
     await mount([custom, config('deepseek', { name: 'DeepSeek' })]);

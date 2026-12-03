@@ -862,12 +862,13 @@ Source: [`packages/host/product-api/src/index.ts`](../../packages/host/product-a
 @Remote export(characterId: string, format: CharacterExportFormat): CharacterExportResult
 
 /**
- * 读取角色卡并生成等待确认的预览，不立即保存角色。
- * @param files - 待导入文件的内容。
+ * 分段接收角色卡并生成等待确认的预览，不立即保存角色。
+ * @param files - 待导入文件的名称和字节数。
  * @param source - 支持的导入格式。
- * @returns 操作结果，结构见返回类型；失败抛出错误。
+ * @param signal - 取消本次传输。
+ * @returns 片段读取请求及最终导入预览。
  */
-@Remote prepareImport(files: CharacterImportFile[], source: CharacterImportSource): CharacterImportPreview
+@Remote({ mode: 'stream' }) async *prepareImport(files: CharacterImportSelection[], source: CharacterImportSource, signal: AbortSignal): RemoteStream<CharacterImportFrame, string>
 
 /**
  * 确认导入预览并保存角色。
@@ -884,7 +885,7 @@ Source: [`packages/host/product-api/src/index.ts`](../../packages/host/product-a
 @Remote discardImport(token: string): void
 ```
 
-Types: [CharacterCollection](types-host.md#charactercollection) · [CharacterExportFormat](types-host.md#characterexportformat) · [CharacterExportResult](types-host.md#characterexportresult) · [CharacterGroupAssignment](types-host.md#charactergroupassignment) · [CharacterImportFile](types-host.md#characterimportfile) · [CharacterImportPreview](types-host.md#characterimportpreview) · [CharacterImportResult](types-host.md#characterimportresult) · [CharacterImportSource](types-host.md#characterimportsource) · [CharacterRecord](types-host.md#characterrecord) · [ProductRecordChange](types-host.md#productrecordchange)
+Types: [CharacterCollection](types-host.md#charactercollection) · [CharacterExportFormat](types-host.md#characterexportformat) · [CharacterExportResult](types-host.md#characterexportresult) · [CharacterGroupAssignment](types-host.md#charactergroupassignment) · [CharacterImportFrame](types-host.md#characterimportframe) · [CharacterImportResult](types-host.md#characterimportresult) · [CharacterImportSelection](types-host.md#characterimportselection) · [CharacterImportSource](types-host.md#characterimportsource) · [CharacterRecord](types-host.md#characterrecord) · [ProductRecordChange](types-host.md#productrecordchange)
 
 Source: [`packages/host/product-api/src/index.ts`](../../packages/host/product-api/src/index.ts)
 
@@ -1098,8 +1099,8 @@ Source: [`packages/host/product-api/src/index.ts`](../../packages/host/product-a
 /**
  * 从指定官方 Session 事件创建聊天分支，复制保留的产品轮次和历史运行状态。
  * @param conversationId - 来源 ElecKoi 聊天编号。
- * @param atSeq - 分支边界的官方事件序号；省略时创建同配置和开场白的空聊天。
- * @param retainedTurnIds - 分支中需要保留的产品轮次编号；开场白轮次自动保留。
+ * @param atSeq - 官方轮次结尾或聊天消息的事件序号；省略时创建同配置和开场白的空聊天。
+ * @param retainedTurnIds - 额外保留的产品轮次编号；开场白和明确绑定的已继承轮次自动保留。
  * @param title - 新聊天的标题。
  * @returns 新建分支的 ElecKoi 聊天编号；创建失败会清理分支并抛出错误。
  */

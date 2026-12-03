@@ -5,6 +5,65 @@ import { describe, expect, it, vi } from 'vitest'
 import { useChatSessions } from '../../src/modules/chat/hooks/useChatSessions.js'
 
 describe('conversation display ownership', () => {
+  it('opens a new branch once and returns to the original when the branch is deleted', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const original = { id: 'original', title: '合成对话', metadata: { characterId: 'synthetic-character' } }
+    const branch = { ...original, id: 'branch', title: '合成对话（分支）' }
+    const details = conversation => ({ conversation, metadata: conversation.metadata, runtimeSessionId: `session-${conversation.id}`,
+      messages: [{ id: 'reply', role: 'assistant', content: '原回复', conversationId: conversation.id, branchEventSeq: 12 }], hasMore: false })
+    const listeners = new Set()
+    let catalog = { status: 'ready', items: [original], error: '' }
+    let snapshot
+    function select(conversation) {
+      const id = conversation?.id || ''
+      snapshot = { details: { id, status: id ? 'ready' : 'idle', details: conversation ? details(conversation) : null }, stream: { id, status: 'idle' } }
+      for (const listener of listeners) listener()
+      return snapshot.details.details
+    }
+    select(original)
+    let finishFork
+    const model = {
+      getSnapshot: () => catalog, subscribe: () => () => {},
+      getChatSnapshot: () => snapshot, getDetailsSnapshot: () => snapshot.details,
+      subscribeChat: listener => { listeners.add(listener); return () => listeners.delete(listener) },
+      refresh: async () => catalog.items, readModelSelection: async () => ({}),
+      fork: vi.fn(() => new Promise(resolve => { finishFork = resolve })),
+      open: vi.fn(async id => select(catalog.items.find(item => item.id === id))),
+      delete: vi.fn(async id => {
+        catalog = { ...catalog, items: catalog.items.filter(item => item.id !== id) }
+        select(null)
+      }),
+    }
+    let chat, pending
+    const props = { conversations: model, characters: [], modelConfigs: [], setStatus: () => {}, setActiveSectionState: () => {} }
+    function Probe() {
+      chat = useChatSessions(props)
+      return null
+    }
+    const host = document.createElement('div'); document.body.append(host)
+    const root = createRoot(host)
+    try {
+      await act(async () => root.render(<Probe />))
+      const message = chat.messages[0]
+      await act(async () => {
+        pending = chat.branchFromMessage(message)
+        void chat.branchFromMessage(message)
+      })
+      expect(model.fork).toHaveBeenCalledExactlyOnceWith(original.id, 12, branch.title)
+      expect(chat.branching).toBe(true)
+      await act(async () => {
+        catalog = { ...catalog, items: [original, branch] }
+        finishFork(branch.id)
+        await pending
+      })
+      expect(chat.sessionId).toBe(branch.id)
+      await act(async () => chat.removeHistoryChat(branch.id))
+      expect(model.delete).toHaveBeenCalledExactlyOnceWith(branch.id)
+      expect(chat.sessionId).toBe(original.id)
+      expect(chat.messages[0]).toMatchObject({ content: '原回复', conversationId: original.id })
+    } finally { await act(() => root.unmount()); host.remove(); vi.unstubAllGlobals() }
+  })
+
   it.each([false, true])('retains character ownership during local history deletion (next open fails=%s)', async fails => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     const records = ['a', 'b'].map(key => ({ id: `history-${key}`, title: `Synthetic ${key}`,

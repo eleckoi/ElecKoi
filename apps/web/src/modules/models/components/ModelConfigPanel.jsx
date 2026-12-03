@@ -21,6 +21,7 @@ import {
   removeUserAddedModel,
 } from "../model/modelConfigDraft.js";
 import { useModelCapabilities } from "../hooks/useModelCapabilities.js";
+import { useModelConfigOrder } from "../hooks/useModelConfigOrder.js";
 import { ModelConfigDetail } from "./ModelConfigDetail.jsx";
 import { ModelProviderDeleteDialog } from "./ModelProviderDeleteDialog.jsx";
 import { ModelProviderSidebar } from "./ModelProviderSidebar.jsx";
@@ -133,14 +134,15 @@ export const ModelConfigPanel = forwardRef(function ModelConfigPanel({
   const isImageProvider = activeProvider.section === "image";
   const createProviderItems = useMemo(() => addableProviderItems(providers, tUi), [providers, tUi]);
   const configItems = useMemo(() => normalizedConfigs(configs), [configs]);
+  const { orderedConfigs, reorder, error: sortError } = useModelConfigOrder(configItems);
   const allConfigs = useMemo(() => {
-    const items = [...configItems, ...draftConfigs.filter(draft => !configItems.some(item => item.id === draft.id))];
+    const items = [...orderedConfigs, ...draftConfigs.filter(draft => !orderedConfigs.some(item => item.id === draft.id))];
     const key = form.draftKey;
     const index = items.findIndex(item => key ? item.draftKey === key : item.id === form.id);
     if (index >= 0) items[index] = form;
     else if (form.id) items.push(form);
     return items;
-  }, [configItems, draftConfigs, form]);
+  }, [orderedConfigs, draftConfigs, form]);
   const providerItems = useMemo(() => configurationItems(allConfigs, providers, tUi), [allConfigs, providers, tUi]);
 
   useEffect(() => {
@@ -518,6 +520,9 @@ export const ModelConfigPanel = forwardRef(function ModelConfigPanel({
       onSelect={selectConfigId}
       onCreate={createConfigPlaceholder}
       onRequestDelete={(item, trigger) => requestDelete(item.config, trigger)}
+      reorderableIds={configItems.map(item => item.id)}
+      onReorder={reorder}
+      sortError={sortError}
       builtinProviders={providers}
     />
   );

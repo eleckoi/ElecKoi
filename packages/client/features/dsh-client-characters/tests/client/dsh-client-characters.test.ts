@@ -46,6 +46,7 @@ describe('DSH ElecKoi character client model', () => {
     const blobs: Blob[] = []
     const anchors: any[] = []
     const remoteExport = vi.fn()
+    const remotePrepare = vi.fn()
     const revoke = vi.fn()
     const timers: Array<() => void> = []
     const document = {
@@ -62,16 +63,64 @@ describe('DSH ElecKoi character client model', () => {
     }
     runInNewContext(source, {
       window: { ElecKoiPlatform: platform, __ModuleLoader__: { load: (item: any) => { registration = item } } },
-      document, URL: ExportUrl, Blob, Uint8Array, atob,
+      document, URL: ExportUrl, Blob, Uint8Array, atob, btoa,
       setTimeout: (callback: () => void) => { timers.push(callback) },
     })
     dshClientPlugin(registration).apply({
-      remote: { eleckoiCharacters: { export: remoteExport } },
+      remote: { eleckoiCharacters: { export: remoteExport, prepareImport: remotePrepare } },
       provide: (_name: string, value: any) => { catalog = value },
       effect: () => {},
     })
-    return { catalog, remoteExport, document, blobs, anchors, timers, revoke }
+    return { catalog, remoteExport, remotePrepare, document, blobs, anchors, timers, revoke }
   }
+
+  it('sends only requested card slices, including the final bytes and subsequent files, before accepting a preview', async () => {
+    const test = exportCatalog()
+    const first = new File([new Uint8Array([0, 7, 255, 3, 1])], 'first.png')
+    const second = new File(['中文'], 'second.json')
+    const slices = [vi.spyOn(first, 'slice'), vi.spyOn(second, 'slice')]
+    const preview = { token: 'synthetic-preview', items: [{ importable: true }, { importable: false }] }
+    const stream = {
+      send: vi.fn(), end: vi.fn(), dispose: vi.fn(),
+      async *[Symbol.asyncIterator]() {
+        yield { kind: 'read', fileIndex: 0, offset: 0, length: 4 }
+        expect(stream.send).toHaveBeenLastCalledWith('AAf/Aw==')
+        yield { kind: 'read', fileIndex: 0, offset: 4, length: 1 }
+        expect(stream.send).toHaveBeenLastCalledWith('AQ==')
+        yield { kind: 'read', fileIndex: 1, offset: 0, length: second.size }
+        expect(stream.send).toHaveBeenLastCalledWith(Buffer.from('中文').toString('base64'))
+        yield { kind: 'end' }
+        expect(stream.end).toHaveBeenCalledOnce()
+        yield { kind: 'preview', preview }
+      },
+    }
+    test.remotePrepare.mockReturnValue(stream)
+    const { signal } = new AbortController()
+    expect(await test.catalog.prepareImport('eleckoi', [first, second], signal)).toBe(preview)
+    expect(test.remotePrepare).toHaveBeenCalledExactlyOnceWith([
+      { displayName: first.name, size: first.size }, { displayName: second.name, size: second.size },
+    ], 'eleckoi', signal)
+    expect(slices[0].mock.calls).toEqual([[0, 4], [4, 5]])
+    expect(slices[1].mock.calls).toEqual([[0, second.size]])
+    expect(stream.dispose).toHaveBeenCalledOnce()
+  })
+
+  it('disposes a canceled card transfer without sending the bytes that were still being read', async () => {
+    const test = exportCatalog()
+    const stop = new AbortController()
+    const file = { name: 'card.png', size: 1, slice: () => ({ async arrayBuffer() {
+      stop.abort()
+      return new Uint8Array([1]).buffer
+    } }) }
+    const stream = {
+      send: vi.fn(), end: vi.fn(), dispose: vi.fn(),
+      async *[Symbol.asyncIterator]() { yield { kind: 'read', fileIndex: 0, offset: 0, length: 1 } },
+    }
+    test.remotePrepare.mockReturnValue(stream)
+    await expect(test.catalog.prepareImport('eleckoi', [file], stop.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    expect(stream.send).not.toHaveBeenCalled()
+    expect(stream.dispose).toHaveBeenCalledOnce()
+  })
 
   // 这条用例搬运 10001 条、每条 60 字符的合成二进制内容：base64 解码，再把
   // ArrayBuffer 逐字节比回来。Windows 上跑不完默认的 5 秒（CI 实测超时），所以显式给足时间；

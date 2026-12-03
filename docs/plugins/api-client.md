@@ -198,12 +198,13 @@ saveGroups(groups: string[], assignments?: CharacterGroupAssignment[]): Promise<
 delete(characterIds: string[]): Promise<CharacterCollection>
 
 /**
- * 读取角色卡，生成待确认的导入预览。
+ * 分段读取角色卡，生成待确认的导入预览。
  * @param source - 支持的导入格式。
- * @param files - 待导入文件的内容。
+ * @param files - 系统选择器交付的文件。
+ * @param signal - 取消读取和传输。
  * @returns 操作结果，字段见返回类型；异步失败会拒绝 Promise。
  */
-prepareImport(source: CharacterImportSource, files: CharacterImportFile[]): Promise<CharacterImportPreview>
+prepareImport(source: CharacterImportSource, files: File[], signal?: AbortSignal): Promise<CharacterImportPreview>
 
 /**
  * 确认并保存一次预览中的角色卡。
@@ -652,6 +653,15 @@ deleteMessagesFrom(conversationId: string, eventSeq: number, role: 'user' | 'ass
  * @returns 操作结果，字段见返回类型；异步失败会拒绝 Promise。
  */
 delete(conversationId: string): Promise<void>
+
+/**
+ * 从已完成回复的 DSH 轮次结尾创建独立聊天。
+ * @param conversationId - 原聊天编号。
+ * @param atSeq - 要保留的轮次结尾事件序号。
+ * @param title - 新聊天标题。
+ * @returns 新聊天编号。
+ */
+fork(conversationId: string, atSeq: number, title: string): Promise<string>
 
 /**
  * 读取页面中的模型选择。

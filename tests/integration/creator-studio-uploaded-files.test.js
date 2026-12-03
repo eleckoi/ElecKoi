@@ -267,7 +267,7 @@ describe('Creator studio uploaded-file composition', { timeout: 30_000 }, () => 
     const data = f.ctx.eleckoiProductData
     data.createCharacter({ id: 'synthetic-kept-character', name: '合成原有角色' })
     await f.service.selectCharacter(f.opened.sessionId, 'synthetic-kept-character')
-    const preview = data.prepareCharacterImports([{ displayName: '另一个预览.json', mimeType: 'application/json', base64: json.toString('base64') }], 'sillytavern')
+    const preview = data.prepareCharacterImports([{ displayName: '另一个预览.json', bytes: json }], 'sillytavern')
     const { agent } = await f.sendFile(f.opened.sessionId, { content: bytes, name: `合成角色.${format}`, text: '把附件转换成 ElecKoi 卡' })
     const events = agent.session.snapshotEvents()
     expect(f.requests, JSON.stringify(events.filter(event => event.type === 'turn/end' || event.type === 'tool/result').slice(-2))).toHaveLength(8)

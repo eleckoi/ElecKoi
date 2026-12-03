@@ -7,6 +7,7 @@ import {
   deleteChat,
   deleteChatMessagesFrom,
   editChatMessage,
+  forkChat,
   getChat,
   mapChatDetails,
   mapConversations,
@@ -116,6 +117,8 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
     updateRequests(revision => revision + 1);
   };
   const [historyOpen, setHistoryOpen] = useState(false);
+  const branchRequestRef = useRef(false);
+  const [branching, setBranching] = useState(false);
   const historyDeletionRef = useRef(null);
   const [chatCharacter, setChatCharacter] = useState(() => createEmptyChatCharacter());
 
@@ -300,6 +303,27 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
 
   function closeHistory() {
     setHistoryOpen(false);
+  }
+
+  async function branchFromMessage(message) {
+    if (branchRequestRef.current || chatBusy || !sessionId || message.conversationId !== sessionId
+      || !Number.isSafeInteger(message.branchEventSeq)) return;
+    const generation = loadGenerationRef.current;
+    branchRequestRef.current = true;
+    setBranching(true);
+    let branchId;
+    try {
+      const sourceTitle = sessions.find(item => item.id === sessionId)?.title || currentTitle || tUi("新对话");
+      branchId = await forkChat(sessionId, message.branchEventSeq, tUi("{title}（分支）", { title: sourceTitle }), { model: conversations });
+      if (generation === loadGenerationRef.current) await loadChat(branchId);
+    } catch (error) {
+      const message = getErrorMessage(error, tUi(branchId ? "无法打开新对话" : "创建聊天分支失败。"));
+      setStatus(message);
+      notifyRef.current?.("error", message);
+    } finally {
+      branchRequestRef.current = false;
+      setBranching(false);
+    }
   }
 
   async function loadChat(sessionIdToLoad, options = {}) {
@@ -766,6 +790,8 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
     regenerateReply,
     editMessage,
     deleteMessagesFrom,
+    branchFromMessage,
+    branching,
     togglePinChat,
     hideCharacterEntry,
     restoreCharacterEntry,

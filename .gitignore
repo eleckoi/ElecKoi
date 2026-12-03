@@ -6,6 +6,10 @@ knowledge-base-private/
 # Local spec / issue 草稿（见 docs/agents/issue-tracker.md）
 .scratch/
 
+# 本地设计稿、预览和配套素材
+/docs/design/drafts/
+/docs/design/dsh-multiplayer/
+
 # Local secrets
 .env
 .env.*

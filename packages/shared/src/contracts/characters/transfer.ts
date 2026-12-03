@@ -6,8 +6,7 @@ export const characterExportFormatSchema = z.enum(['png', 'zip'])
 
 export const characterImportFileSchema = z.object({
   displayName: z.string().min(1),
-  mimeType: z.string(),
-  base64: z.string().min(1)
+  bytes: z.instanceof(Uint8Array)
 }).strict()
 
 export const characterImportPreviewItemSchema = z.object({

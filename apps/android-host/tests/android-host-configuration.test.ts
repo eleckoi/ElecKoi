@@ -86,6 +86,13 @@ async function workspaceHost(storageRoot: string, config: { documentsDirectory?:
 }
 
 describe('Android Host resource admission', () => {
+  it('allows larger in-flight Remote file frames through the official Android gateway', () => {
+    const { entries } = preparedWorkspace()
+    const gateway = entries.filter(entry => entry.id === 'typert-gateway')
+    expect(gateway).toHaveLength(1)
+    expect(gateway[0]).toMatchObject({ name: '@deepseek-ai/dsh-api-gateway', config: { streamInboxBytes: 4 * 1024 * 1024 } })
+  })
+
   it('uses the official Standard work details in the Android profile composition', () => {
     const { entries } = preparedWorkspace()
     const chat = entries.filter(entry => entry.id === 'ui-chat')

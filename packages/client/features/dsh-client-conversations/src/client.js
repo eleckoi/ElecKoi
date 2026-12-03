@@ -663,13 +663,18 @@ window.__ModuleLoader__.load({
       const nodes = entries.map(entry => entry.node)
       const assistantEntriesByTurn = new Map()
       const userTurns = new Map()
+      const lastInputSeqByTurn = new Map()
       let nextTailTurn
       // Unstamped inputs belong to the next completed tail in the loaded window.
       // Resolve every boundary in one reverse pass, including queued inputs.
       for (let index = entries.length - 1; index >= 0; index -= 1) {
         const entry = entries[index], node = entry.node
         if (node.kind === 'turn-tail' && nodeTurn(node) !== undefined) nextTailTurn = nodeTurn(node)
-        if (node.kind === 'user' || node.kind === 'steering') userTurns.set(node, nodeTurn(node) ?? nextTailTurn)
+        if (node.kind === 'user' || node.kind === 'steering') {
+          const turn = nodeTurn(node) ?? nextTailTurn
+          userTurns.set(node, turn)
+          if (!lastInputSeqByTurn.has(turn)) lastInputSeqByTurn.set(turn, node.data.seq)
+        }
         if (node.kind === 'assistant-step') {
           const turn = nodeTurn(node), current = assistantEntriesByTurn.get(turn) || []
           current.push(entry); assistantEntriesByTurn.set(turn, current)
@@ -789,6 +794,10 @@ window.__ModuleLoader__.load({
         return [{
           role: 'assistant', seq: reply.seq, time: reply.time, content: reply.content,
           displayContent: reply.displayContent,
+          branchEventSeq: !reply.interrupted && !aborted.has(tail.turn) && reply.content.trim()
+            && node.location?.turn?.end?.data.reason.kind === 'completed'
+            && (lastInputSeqByTurn.get(tail.turn) ?? -1) <= (reply.anchorSeq ?? reply.seq)
+            && (!tail.branchUnavailable || output?.toolBacked) ? tail.seq : undefined,
           roleplayBlocks: output?.blocks,
           dshMessageId: reply.messageId || '', interrupted: aborted.has(tail.turn) || reply.interrupted === true,
           usage: reply.usage, turnUsage: tail.tokenUsage, sessionEventSeq: reply.seq, dshTurn: tail.turn,
@@ -864,6 +873,7 @@ window.__ModuleLoader__.load({
           ...(Number.isInteger(source?.productSequence ?? source?.sequence) ? { productSequence: source.productSequence ?? source.sequence } : {}),
           runtimeSessionId, dshMessageId: item.dshMessageId || source?.dshMessageId || '',
           sessionEventSeq: item.sessionEventSeq,
+          branchEventSeq: item.branchEventSeq,
           ...(item.requestId ? { requestId: item.requestId } : {}),
           ...(Object.prototype.hasOwnProperty.call(item, 'dshTurn') ? { dshTurn: item.dshTurn } : {}),
           ...(item.role === 'assistant' ? { inputEventSeq } : {}),
@@ -1659,6 +1669,14 @@ window.__ModuleLoader__.load({
         if (this.detailsSnapshot.id === conversationId) this.activate('')
         if (this.timelineSnapshot.id === conversationId) this.closeTimeline(conversationId)
         await Promise.all([this.refresh(), this.sessions.refresh()])
+      }
+
+      async fork(conversationId, atSeq, title) {
+        const id = this.unwrap(await this.remote.eleckoiConversations.fork(conversationId, atSeq, [], title), '创建聊天分支失败。')
+        if (typeof id !== 'string' || !id) throw productFailure(ELECKOI_FAILURE_CODES.dataShapeInvalid, '聊天分支缺少编号。', { what: '新聊天分支的编号' })
+        // The branch is already committed. A catalog refresh failure must not turn it into a retryable write.
+        void this.refresh().catch(failureAlreadyPublished)
+        return id
       }
 
       async readVariableConfiguration(conversationId) {

@@ -119,6 +119,7 @@
           "editMessage",
           "deleteMessagesFrom",
           "delete",
+          "fork",
           "getModelSelectionSnapshot",
           "subscribeModelSelection"
         ]

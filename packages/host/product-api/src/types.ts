@@ -480,9 +480,18 @@ export type CharacterExportFormat = 'png' | 'zip'
 
 export interface CharacterImportFile {
   displayName: string
-  mimeType: string
-  base64: string
+  bytes: Uint8Array
 }
+
+export interface CharacterImportSelection {
+  displayName: string
+  size: number
+}
+
+export type CharacterImportFrame =
+  | { kind: 'read'; fileIndex: number; offset: number; length: number }
+  | { kind: 'end' }
+  | { kind: 'preview'; preview: CharacterImportPreview }
 
 export interface CharacterImportPreviewItem {
   id: string

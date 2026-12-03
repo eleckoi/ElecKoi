@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import React from "react";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MessageBubble } from "../helpers/officialMarkdown.jsx";
 
 globalThis.React = React;
@@ -14,6 +15,35 @@ const message = {
 };
 
 describe("roleplay message metadata", () => {
+  it.each([['roleplay', '复制'], ['agent', '编辑']])('puts Branch beside the requested action in %s layout', async (layoutMode, adjacent) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const response = { ...message, branchEventSeq: 12 };
+    const onBranch = vi.fn();
+    const render = props => act(() => root.render(<MessageBubble message={response} layoutMode={layoutMode} onBranch={onBranch} {...props} />));
+    const action = label => container.querySelector(`button[aria-label="${label}"]`);
+    try {
+      await render();
+      if (layoutMode === 'roleplay') {
+        expect(action('在新对话中分支')).toBeNull();
+        await act(() => action('更多').click());
+        expect(action(adjacent).nextElementSibling).toBe(action('在新对话中分支'));
+      } else expect(action(adjacent).previousElementSibling).toBe(action('在新对话中分支'));
+      await act(() => action('在新对话中分支').click());
+      expect(onBranch).toHaveBeenCalledExactlyOnceWith(response);
+      await render({ branchDisabled: true });
+      expect(action('在新对话中分支').disabled).toBe(true);
+      await render({ message: { ...response, pending: true } });
+      expect(action('在新对话中分支')).toBeNull();
+    } finally {
+      await act(() => root.unmount());
+      container.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("places completed turn usage before edit in the agent toolbar", () => {
     const response = { ...message, turnUsage: { uncachedInputTokens: 100, outputTokens: 20, totalTokens: 170 } };
     const html = renderToStaticMarkup(React.createElement(MessageBubble, { message: response, layoutMode: "agent" }));

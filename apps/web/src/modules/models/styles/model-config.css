@@ -226,6 +226,20 @@ button.model-group-row:hover {
   background: var(--active);
 }
 
+.model-config-provider[draggable="true"] { cursor: grab; }
+:is(.model-config-provider, .mobile-provider-row)[data-sorting] { opacity: .6; }
+:is(.model-config-provider, .mobile-provider-row)[data-drop-position] { position: relative; }
+:is(.model-config-provider, .mobile-provider-row)[data-drop-position]::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  background: var(--dsw-alias-state-business-primary, var(--blue));
+  pointer-events: none;
+}
+:is(.model-config-provider, .mobile-provider-row)[data-drop-position="before"]::after { inset-block-start: 0; }
+:is(.model-config-provider, .mobile-provider-row)[data-drop-position="after"]::after { inset-block-end: 0; }
+
 .model-provider-logo {
   display: grid;
   place-items: center;

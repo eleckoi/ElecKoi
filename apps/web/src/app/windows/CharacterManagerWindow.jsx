@@ -97,7 +97,7 @@ export function CharacterManagerWindow({ characterCatalog, personaModel, renderC
     onSaveGroups: persistGroups,
     onDeleteCharacters: removeCharacters,
     onImportCharacters: importCharacters,
-    onPrepareImports: (source, files) => characterCatalog.prepareImport(source, files),
+    onPrepareImports: (source, files, signal) => characterCatalog.prepareImport(source, files, signal),
     onDiscardImports: (token) => characterCatalog.discardImport(token),
     onExportCharacters: exportCharacters,
     onDuplicateCharacter: (id) => characterCatalog.duplicate(id),
@@ -108,7 +108,7 @@ export function CharacterManagerWindow({ characterCatalog, personaModel, renderC
     onSaveGroups={persistGroups}
     onDeleteCharacters={removeCharacters}
     onImportCharacters={importCharacters}
-    onPrepareImports={(source, files) => characterCatalog.prepareImport(source, files)}
+    onPrepareImports={(source, files, signal) => characterCatalog.prepareImport(source, files, signal)}
     onDiscardImports={(token) => characterCatalog.discardImport(token)}
     onExportCharacters={exportCharacters}
     onDuplicateCharacter={(id) => characterCatalog.duplicate(id)}

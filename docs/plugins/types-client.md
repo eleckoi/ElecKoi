@@ -155,7 +155,7 @@ export interface ConversationCatalogSnapshot {
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:59](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L59)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:60](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L60)
 
 ## ConversationChatSnapshot
 
@@ -166,7 +166,7 @@ export interface ConversationChatSnapshot {
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:74](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L74)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:75](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L75)
 
 ## ConversationClientDetails
 
@@ -177,7 +177,7 @@ export interface ConversationClientDetails extends Omit<ConversationDetailsMetad
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:58](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L58)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:59](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L59)
 
 ## ConversationClientMessage
 
@@ -193,6 +193,7 @@ export interface ConversationClientMessage extends Omit<ConversationMessageMetad
     sequence?: number;
     productSequence?: number;
     sessionEventSeq?: number;
+    branchEventSeq?: number;
     dshTurn?: number | null;
     requestId?: string;
     nativeVariableStateJson?: string;
@@ -225,7 +226,7 @@ export interface ConversationDetailsSnapshot {
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:60](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L60)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:61](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L61)
 
 ## ConversationGeneratedImage
 
@@ -256,7 +257,7 @@ export interface ConversationGenerationChange {
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:64](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L64)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:65](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L65)
 
 ## ConversationGenerationEvent
 
@@ -264,7 +265,7 @@ export interface ConversationGenerationChange {
 export type ConversationGenerationEvent = Extract<SessionEventLike, { type: 'turn/start' | 'turn/end' | 'assistant/message'; }>;
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:62](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L62)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:63](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L63)
 
 ## ConversationGenerationReply
 
@@ -272,7 +273,7 @@ export type ConversationGenerationEvent = Extract<SessionEventLike, { type: 'tur
 export type ConversationGenerationReply = { status: 'pending'; } | { status: 'ready'; message: ConversationClientMessage | null; } | { status: 'unavailable'; reason: string; };
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:71](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L71)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:72](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L72)
 
 ## ConversationMessageRegenerationFailure
 
@@ -280,7 +281,7 @@ export type ConversationGenerationReply = { status: 'pending'; } | { status: 're
 export type ConversationMessageRegenerationFailure = 'chat-not-ready' | 'invalid-target' | 'missing-target' | 'missing-input' | 'unpersisted-input';
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:95](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L95)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:96](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L96)
 
 ## ConversationMessageRegenerationInput
 
@@ -291,7 +292,7 @@ export interface ConversationMessageRegenerationInput extends Omit<ConversationR
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:91](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L91)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:92](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L92)
 
 ## ConversationMessageRegenerationResult
 
@@ -299,7 +300,7 @@ export interface ConversationMessageRegenerationInput extends Omit<ConversationR
 export type ConversationMessageRegenerationResult = { kind: 'rejected'; reason: ConversationMessageRegenerationFailure; } | (ConversationRunResult & { kind: 'run'; runtimeSessionId: string; inputEventSeq: number; });
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:96](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L96)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:97](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L97)
 
 ## ConversationPendingFile
 
@@ -360,7 +361,7 @@ export interface ConversationRegenerateInput {
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:89](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L89)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:90](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L90)
 
 ## ConversationRunResult
 
@@ -371,7 +372,7 @@ export interface ConversationRunResult {
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:90](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L90)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:91](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L91)
 
 ## ConversationSelection
 
@@ -382,7 +383,7 @@ export interface ConversationSelection {
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:86](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L86)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:87](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L87)
 
 ## ConversationSendInput
 
@@ -398,7 +399,7 @@ export interface ConversationSendInput {
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:88](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L88)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:89](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L89)
 
 ## ConversationStatsSnapshot
 
@@ -409,7 +410,7 @@ export interface ConversationStatsSnapshot {
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:76](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L76)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:77](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L77)
 
 ## ConversationStreamSnapshot
 
@@ -430,7 +431,7 @@ export interface ConversationStreamSnapshot {
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:61](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L61)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:62](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L62)
 
 ## ConversationTimelineSnapshot
 
@@ -443,7 +444,7 @@ export interface ConversationTimelineSnapshot {
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:85](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L85)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:86](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L86)
 
 ## ConversationUploadedFile
 
@@ -457,7 +458,7 @@ export interface ConversationUploadedFile {
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:87](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L87)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:88](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L88)
 
 ## CreatorStudioConversationSnapshot
 

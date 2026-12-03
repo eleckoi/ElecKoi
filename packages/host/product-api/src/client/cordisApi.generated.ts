@@ -230,9 +230,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: '操作结果，字段见返回类型；异步失败会拒绝 Promise。',
       },
       {
-        signature: 'prepareImport(source: CharacterImportSource, files: CharacterImportFile[]): Promise<CharacterImportPreview>',
-        description: '读取角色卡，生成待确认的导入预览。',
-        parameters: [{ name: 'source', description: '支持的导入格式。' }, { name: 'files', description: '待导入文件的内容。' }],
+        signature: 'prepareImport(source: CharacterImportSource, files: File[], signal?: AbortSignal): Promise<CharacterImportPreview>',
+        description: '分段读取角色卡，生成待确认的导入预览。',
+        parameters: [{ name: 'source', description: '支持的导入格式。' }, { name: 'files', description: '系统选择器交付的文件。' }, { name: 'signal', description: '取消读取和传输。' }],
         returns: '操作结果，字段见返回类型；异步失败会拒绝 Promise。',
       },
       {
@@ -595,6 +595,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: '删除聊天及对应 Session，刷新目录。',
         parameters: [{ name: 'conversationId', description: 'ElecKoi 聊天编号。' }],
         returns: '操作结果，字段见返回类型；异步失败会拒绝 Promise。',
+      },
+      {
+        signature: 'fork(conversationId: string, atSeq: number, title: string): Promise<string>',
+        description: '从已完成回复的 DSH 轮次结尾创建独立聊天。',
+        parameters: [{ name: 'conversationId', description: '原聊天编号。' }, { name: 'atSeq', description: '要保留的轮次结尾事件序号。' }, { name: 'title', description: '新聊天标题。' }],
+        returns: '新聊天编号。',
       },
       {
         signature: 'getModelSelectionSnapshot(): ConversationModelSelection',
@@ -1325,7 +1331,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ConversationClientMessage',
-    declaration: 'export interface ConversationClientMessage extends Omit<ConversationMessageMetadata, \'dshTurn\'> {\n    content?: string;\n    displayContent?: string;\n    roleplayReply?: true;\n    roleplayBlocks?: ConversationMessageDisplayInput[\'roleplayBlocks\'];\n    roleplayGroups?: ConversationMessageDisplayResult[\'roleplayGroups\'];\n    roleplayBodyNodeKeys?: string[];\n    status: \'complete\' | \'streaming\' | \'error\' | \'cancelled\';\n    sequence?: number;\n    productSequence?: number;\n    sessionEventSeq?: number;\n    dshTurn?: number | null;\n    requestId?: string;\n    nativeVariableStateJson?: string;\n    variableSnapshotAvailable?: boolean;\n    inputEventSeq?: number;\n    process?: ConversationProcessItem[];\n    processTiming?: {\n        startedAtMillis?: number;\n        completedAtMillis?: number;\n    };\n    dshMessageId?: string;\n    runtimeSessionId?: string;\n    renderKey?: string;\n    dshNodeKey?: string;\n    turnUsage?: TurnTailChatData[\'tokenUsage\'];\n    inputImageAttachments?: (ImageAttachmentRef | ConversationPendingImage)[];\n    generatedImageAttachments?: ConversationGeneratedImage[];\n    inputFileAttachments?: (FileAttachmentRef | ConversationPendingFile)[];\n}',
+    declaration: 'export interface ConversationClientMessage extends Omit<ConversationMessageMetadata, \'dshTurn\'> {\n    content?: string;\n    displayContent?: string;\n    roleplayReply?: true;\n    roleplayBlocks?: ConversationMessageDisplayInput[\'roleplayBlocks\'];\n    roleplayGroups?: ConversationMessageDisplayResult[\'roleplayGroups\'];\n    roleplayBodyNodeKeys?: string[];\n    status: \'complete\' | \'streaming\' | \'error\' | \'cancelled\';\n    sequence?: number;\n    productSequence?: number;\n    sessionEventSeq?: number;\n    branchEventSeq?: number;\n    dshTurn?: number | null;\n    requestId?: string;\n    nativeVariableStateJson?: string;\n    variableSnapshotAvailable?: boolean;\n    inputEventSeq?: number;\n    process?: ConversationProcessItem[];\n    processTiming?: {\n        startedAtMillis?: number;\n        completedAtMillis?: number;\n    };\n    dshMessageId?: string;\n    runtimeSessionId?: string;\n    renderKey?: string;\n    dshNodeKey?: string;\n    turnUsage?: TurnTailChatData[\'tokenUsage\'];\n    inputImageAttachments?: (ImageAttachmentRef | ConversationPendingImage)[];\n    generatedImageAttachments?: ConversationGeneratedImage[];\n    inputFileAttachments?: (FileAttachmentRef | ConversationPendingFile)[];\n}',
   },
   {
     name: 'ConversationDetailsSnapshot',

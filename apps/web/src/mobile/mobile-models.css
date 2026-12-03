@@ -1,4 +1,5 @@
 .mobile-model-list .mobile-provider-row { height: 68px; }
+.mobile-model-list .mobile-provider-row[data-reorder-id] { -webkit-touch-callout: none; user-select: none; }
 .mobile-model-list .mobile-provider-copy strong { line-height: 22px; }
 .mobile-model-list .mobile-provider-copy small { line-height: 18px; }
 .mobile-model-create-list { gap: 12px; }

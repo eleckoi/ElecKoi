@@ -70,6 +70,8 @@ export function MessagesPage({ headerLeading, submitOnEnter = true } = {}) {
       onRegenerate={chat.regenerateReply}
       onDeleteMessages={chat.deleteMessagesFrom}
       onEditMessage={chat.editMessage}
+      onBranchMessage={chat.branchFromMessage}
+      branching={chat.branching}
       onEditOpening={chat.editOpening}
       onSelectOpening={chat.selectOpening}
       onGoCharacterSettings={openCharacterSection}

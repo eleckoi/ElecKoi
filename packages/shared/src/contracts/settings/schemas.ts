@@ -21,6 +21,7 @@ export const appearanceUiPreferencesSchema = z.object({
   desktop_character_sidebar_order: z.array(z.string().min(1)).optional(),
   desktop_preset_sort: z.enum(['default', 'name']).optional(),
   desktop_preset_sidebar_sort: z.enum(['default', 'name']).optional(),
+  model_config_order: z.array(z.string().min(1)).optional(),
   mobile_character_sort: z.enum(['default', 'newest', 'oldest', 'edited', 'name']).optional(),
   sidebar_character_artwork: sidebarCharacterArtworkSchema.optional(),
   new_character_background: newCharacterBackgroundSchema.optional(),

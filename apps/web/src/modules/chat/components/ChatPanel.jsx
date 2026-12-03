@@ -96,6 +96,8 @@ export function ChatPanel({
   onRegenerate,
   onDeleteMessages,
   onEditMessage,
+  onBranchMessage,
+  branching,
   onEditOpening,
   onSelectOpening,
   onGoCharacterSettings,
@@ -412,7 +414,7 @@ export function ChatPanel({
     showRoleplayTimestamp: chatDisplay?.roleplay_timestamps_enabled !== false,
     showRoleplayFloor: chatDisplay?.roleplay_message_floors_enabled !== false,
     floorNumbers, latestAssistantIndex, deleteFromIndex,
-    onOpenProcess: setProcessMessage, onEditMessage,
+    onOpenProcess: setProcessMessage, onEditMessage, onBranchMessage, branchDisabled: branching || isSending,
     onEditOpening: isSending ? undefined : onEditOpening,
     onSelectOpening: isSending ? undefined : onSelectOpening,
     onRegenerate: regenerateFrom, deleteMode, deleteFromMessageId,
@@ -597,6 +599,8 @@ export function MessageList({
   deleteFromIndex: knownDeleteFromIndex,
   onOpenProcess,
   onEditMessage,
+  onBranchMessage,
+  branchDisabled,
   onEditOpening,
   onSelectOpening,
   onRegenerate,
@@ -674,6 +678,8 @@ export function MessageList({
           onPinAvatar={onPinAvatar}
           onEditCharacter={onEditCharacter}
           onEditMessage={onEditMessage}
+          onBranchMessage={onBranchMessage}
+          branchDisabled={branchDisabled}
           onEditOpening={onEditOpening}
           onSelectOpening={onSelectOpening}
           onRegenerate={regenerateMessage}
@@ -714,6 +720,8 @@ const MessageRow = memo(function MessageRow({
   onPinAvatar,
   onEditCharacter,
   onEditMessage,
+  onBranchMessage,
+  branchDisabled,
   onEditOpening,
   onSelectOpening,
   onRegenerate,
@@ -764,6 +772,8 @@ const MessageRow = memo(function MessageRow({
     onPinAvatar={onPinAvatar}
     onEditCharacter={deleteMode ? undefined : onEditCharacter}
     onEdit={deleteMode || !canMutate ? undefined : item.id === "opening" ? onEditOpening : onEditMessage}
+    onBranch={deleteMode || !Number.isSafeInteger(item.branchEventSeq) ? undefined : onBranchMessage}
+    branchDisabled={branchDisabled}
     onSelectOpening={deleteMode || !canMutate ? undefined : onSelectOpening}
     onRegenerate={deleteMode || !canMutate ? undefined : onRegenerate}
     pluginActions={pluginActions}

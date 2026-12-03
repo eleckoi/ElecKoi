@@ -15,6 +15,7 @@ function mapMessage(message) {
     dshNodeKey: message.dshNodeKey || '',
     requestId: message.requestId || '',
     sessionEventSeq: message.sessionEventSeq,
+    branchEventSeq: message.branchEventSeq,
     dshTurn: message.dshTurn,
     inputEventSeq: message.inputEventSeq,
     conversationId: message.conversationId,
@@ -111,6 +112,11 @@ export async function deleteChat(sessionId, { model } = {}) {
   if (!model) throw new DesktopError(ELECKOI_FAILURE_CODES.lifecycleNotReady, "DSH 聊天服务尚未就绪", { what: "聊天服务" });
   await model.delete(sessionId);
   return { ok: true };
+}
+
+export function forkChat(sessionId, atSeq, title, { model } = {}) {
+  if (!model) throw new DesktopError(ELECKOI_FAILURE_CODES.lifecycleNotReady, "DSH 聊天服务尚未就绪", { what: "聊天服务" });
+  return model.fork(sessionId, atSeq, title);
 }
 
 export async function exportChatHistory(sessionId, { model } = {}) {

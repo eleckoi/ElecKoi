@@ -46,8 +46,10 @@ import type {} from '@deepseek-ai/dsh-session-persistence'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { Remote, TypertRemoteService, type RemoteStream } from '@deepseek-ai/dsh-typert-protocol'
 import { CreatorWorkspaceFiles, type PublishWorkspaceEntry } from './creatorWorkspaceFiles.js'
+import { receiveCharacterImport } from './characterImportTransfer.js'
+import type { CharacterImportFrame, CharacterImportSelection } from './types.js'
 import type { WorkspaceFileEdit, WorkspaceFileEntry, WorkspaceFileExport, WorkspaceFileImport, WorkspaceFileSelection } from './types.js'
-import type { AgentPreset, AgentPresetCatalog, AgentPresetExportFormat, AgentPresetExportResult, AgentPresetImportDocument, AgentPresetImportResult, AgentPresetImportSource, AgentPresetPurpose, AuthorConversationState, CreateCreatorProjectInput, CreatorStudioRuntime, CreatorStudioSession, CreatorStudioSessionSummary, CreatorStudioMessage, CharacterCollection, CharacterExportFormat, CharacterExportResult, CharacterGroupAssignment, CharacterImportFile, CharacterImportPreview, CharacterImportResult, CharacterImportSource, CharacterRecord, CharacterConfigurationChange, ConversationChange, ConversationModelSelection, ConversationCreateInput, ConversationDetailsMetadata, ConversationRequestPreview, ConversationRequestPreviewSummary, ConversationMessageDisplayInput, ConversationMessageDisplayResult, ConversationSummary, CreatorProjectCollection, DisplayPreferencesSnapshot, DisplayPreferenceValue, ElecKoiHostStatus, ElecKoiProductDataStore, PersonaProfile, ProductRecordChange, RegexRule, RegexRuleCollection, RegexEditorTarget, RegexRuleEditorCollection, RegexRuleEditorImportResult, RegexRuleImportDocument, RegexRuleImportResult, RegexRuleScope, RegexRuleTarget, RegexRuleTestResult, CharacterOpenings, GlobalSettingLibraryCollection, CharacterOpeningMessage, SettingLibrary, SettingLibraryContent, SettingLibraryConversation, SettingLibraryEntry, SettingLibraryEntryUpdate, ScriptLibrary, ScriptLibraryScope, ScriptWorkspace, TavilyConnection, WebSearchMode, WebFetchMode, VariableConfig, VariableViewerTimeline, ConversationVariableConfiguration } from './types.js';
+import type { AgentPreset, AgentPresetCatalog, AgentPresetExportFormat, AgentPresetExportResult, AgentPresetImportDocument, AgentPresetImportResult, AgentPresetImportSource, AgentPresetPurpose, AuthorConversationState, CreateCreatorProjectInput, CreatorStudioRuntime, CreatorStudioSession, CreatorStudioSessionSummary, CreatorStudioMessage, CharacterCollection, CharacterExportFormat, CharacterExportResult, CharacterGroupAssignment, CharacterImportResult, CharacterImportSource, CharacterRecord, CharacterConfigurationChange, ConversationChange, ConversationModelSelection, ConversationCreateInput, ConversationDetailsMetadata, ConversationRequestPreview, ConversationRequestPreviewSummary, ConversationMessageDisplayInput, ConversationMessageDisplayResult, ConversationSummary, CreatorProjectCollection, DisplayPreferencesSnapshot, DisplayPreferenceValue, ElecKoiHostStatus, ElecKoiProductDataStore, PersonaProfile, ProductRecordChange, RegexRule, RegexRuleCollection, RegexEditorTarget, RegexRuleEditorCollection, RegexRuleEditorImportResult, RegexRuleImportDocument, RegexRuleImportResult, RegexRuleScope, RegexRuleTarget, RegexRuleTestResult, CharacterOpenings, GlobalSettingLibraryCollection, CharacterOpeningMessage, SettingLibrary, SettingLibraryContent, SettingLibraryConversation, SettingLibraryEntry, SettingLibraryEntryUpdate, ScriptLibrary, ScriptLibraryScope, ScriptWorkspace, TavilyConnection, WebSearchMode, WebFetchMode, VariableConfig, VariableViewerTimeline, ConversationVariableConfiguration } from './types.js';
 import { testTavilyConnection } from './tavily.js'
 import { ElecKoiVariableProcessing } from './variable-processing.js'
 import { ElecKoiAuthorVariablesApi } from './author-variables.js'
@@ -904,12 +906,14 @@ export class ElecKoiConversationsApi extends TypertRemoteService {
    */
   @Remote
   async delete(conversationId: string): Promise<void> {
-    const runtimeSessionId = this.productData.runtimeSessionId(conversationId)
-    await this.ownerContext.eleckoiSessionEditor.deleteSession(runtimeSessionId)
-    await this.ownerContext.eleckoiRoleplaySessions.removeArtifacts(conversationId, runtimeSessionId)
-    await this.productData.deleteConversation(conversationId)
-    this.ownerContext.eleckoiRequestPreviews.forget(runtimeSessionId)
-    this.changeFeed.publish({ kind: 'catalog', conversationId, reason: 'deleted' })
+    await this.ownerContext.eleckoiConversationLifecycle.exclusive(conversationId, async () => {
+      const runtimeSessionId = this.productData.runtimeSessionId(conversationId)
+      await this.ownerContext.eleckoiSessionEditor.deleteSession(runtimeSessionId)
+      await this.ownerContext.eleckoiRoleplaySessions.removeArtifacts(conversationId, runtimeSessionId)
+      await this.productData.deleteConversation(conversationId)
+      this.ownerContext.eleckoiRequestPreviews.forget(runtimeSessionId)
+      this.changeFeed.publish({ kind: 'catalog', conversationId, reason: 'deleted' })
+    })
   }
 
   /**
@@ -930,13 +934,19 @@ export class ElecKoiConversationsApi extends TypertRemoteService {
   /**
    * 从指定官方 Session 事件创建聊天分支，复制保留的产品轮次和历史运行状态。
    * @param conversationId - 来源 ElecKoi 聊天编号。
-   * @param atSeq - 分支边界的官方事件序号；省略时创建同配置和开场白的空聊天。
-   * @param retainedTurnIds - 分支中需要保留的产品轮次编号；开场白轮次自动保留。
+   * @param atSeq - 官方轮次结尾或聊天消息的事件序号；省略时创建同配置和开场白的空聊天。
+   * @param retainedTurnIds - 额外保留的产品轮次编号；开场白和明确绑定的已继承轮次自动保留。
    * @param title - 新聊天的标题。
    * @returns 新建分支的 ElecKoi 聊天编号；创建失败会清理分支并抛出错误。
    */
   @Remote
   async fork(conversationId: string, atSeq: number | undefined, retainedTurnIds: string[], title: string): Promise<string> {
+    return this.ownerContext.eleckoiConversationLifecycle.exclusive(conversationId,
+      () => this.forkConversation(conversationId, atSeq, retainedTurnIds, title))
+  }
+
+  private async forkConversation(conversationId: string, atSeq: number | undefined, retainedTurnIds: string[], title: string): Promise<string> {
+    await this.ownerContext.eleckoiConversationLifecycle.drain(conversationId)
     const original = this.productData.readConversationDetails(conversationId)
     if (atSeq === undefined) {
       const created = await this.create({ title, metadata: original.metadata })
@@ -944,44 +954,61 @@ export class ElecKoiConversationsApi extends TypertRemoteService {
       if (opening) this.productData.copyConversationOpeningForFork(created.conversation.id, { ...opening, content: opening.content ?? '' })
       return created.conversation.id
     }
-    const source = this.productData.runtimeSessionId(conversationId), inspection = await readSessionInspection(this.ownerContext, source as SessionId)
-    const targetIndex = inspection.events.findIndex(event => Number(event.seq) === atSeq)
-    if (targetIndex < 0) throw productFailure(ELECKOI_FAILURE_CODES.lookupNotFound, `Branch event does not exist: ${atSeq}`, { what: '分支边界的聊天消息' })
-    const sourceTurn = sessionMessageTurn(inspection.events, targetIndex), target = inspection.events[targetIndex]!
+    const source = original.runtimeSessionId
+    const { events } = await readSessionInspection(this.ownerContext, source as SessionId)
+    const boundaryIndex = events.findIndex(event => Number(event.seq) === atSeq)
+    const boundary = events[boundaryIndex]
+    if (!boundary) throw productFailure(ELECKOI_FAILURE_CODES.lookupNotFound, `Branch event does not exist: ${atSeq}`, { what: '分支边界的聊天消息' })
+    const visible = visibleSessionMessages(events)
+    const turnTail = boundary.type === 'turn/end' ? boundary : undefined
+    const selected = turnTail ? visible.findLast(message => message.seq < atSeq) : visible.find(message => message.seq === atSeq)
+    const targetIndex = selected ? events.findIndex(event => Number(event.seq) === selected.seq) : -1
+    const target = events[targetIndex]
+    const sourceTurn = target ? sessionMessageTurn(events, targetIndex) : 0
+    const assistant = selected?.role === 'assistant'
     const delegated = isDelegatedRoleplayReply(target) ? target : undefined
-    const assistant = target.type === 'assistant/message' || isToolBackedRoleplayReply(target) || delegated !== undefined
-    const roleplayReply = assistant ? roleplayReplyMessages(inspection.events).find(reply => reply.addressSeq === atSeq) : undefined
-    if (!visibleSessionMessages(inspection.events).some(message => message.seq === atSeq)
+    const roleplayReply = assistant ? roleplayReplyMessages(events).find(reply => reply.addressSeq === selected?.seq) : undefined
+    if (!target || (turnTail && (turnTail.data.reason.kind !== 'completed' || !assistant || sourceTurn !== turnTail.data.turn))
       || (assistant && !(delegated?.data.text ?? roleplayReply?.content ?? settledSessionReplyText(jsonRecord(target))).trim())) {
       throw productFailure(ELECKOI_FAILURE_CODES.statePrecondition, '只能从正式显示的聊天消息创建分支，不能把中间工具步骤当成完整回复状态。', { what: '选择一条正式显示的聊天消息' })
     }
     const replyBoundary = roleplayReply?.event.data.directReply
-      ? inspection.events.find(event => event.type === 'turn/end' && event.data.turn === sourceTurn)?.seq
+      ? events.find(event => event.type === 'turn/end' && event.data.turn === sourceTurn)?.seq
       : roleplayReply?.event.seq
-    const fork = await this.ownerContext.sessionController.fork({ sessionId: source as SessionId, atSeq: replyBoundary ?? atSeq })
+    const forkSeq = turnTail?.seq ?? replyBoundary ?? atSeq
+    const fork = await this.ownerContext.sessionController.fork({ sessionId: source as SessionId, atSeq: forkSeq })
     let id: string | undefined
     try {
+      const { title: branchTitle } = await this.ownerContext.sessionController.rename({ sessionId: fork.sessionId, title })
       const snapshot = this.productData.exportConversationArchive(conversationId), retained = new Set(retainedTurnIds)
-      for (const row of snapshot.tables.agent_openings ?? []) retained.add(String(row.turnId))
-      snapshot.tables.agent_turns = (snapshot.tables.agent_turns ?? []).filter(row => retained.has(String(row.id)))
-      snapshot.tables.agent_responses = (snapshot.tables.agent_responses ?? []).filter(row => retained.has(String(row.turnId))
-        && (row.runtimeThreadId !== source || row.dshTurn === null || Number(row.dshTurn) <= sourceTurn))
-      snapshot.tables.agent_branch_turns = (snapshot.tables.agent_branch_turns ?? []).filter(row => retained.has(String(row.turnId)))
-      const inputs = new Set(inspection.events.slice(0, targetIndex + 1).filter(event => event.type === 'user/message')
-        .map(event => String(jsonRecord(event.data).id ?? '')))
-      const stateHistory = snapshot.tables.conversation_state_snapshots
-      const retainedReplies = snapshot.tables.agent_responses
-      if (!stateHistory || !retainedReplies) throw productFailure(ELECKOI_FAILURE_CODES.dataShapeInvalid, '聊天归档缺少正式状态历史或消息关系。', { what: '聊天归档的状态历史或消息关系' })
-      snapshot.tables.conversation_state_snapshots = stateHistory.filter(row => {
-        if (row.runtimeSessionId !== source) return row.boundaryType === 'reply'
-          ? retainedReplies.some(reply => reply.id === row.boundaryId) : inputs.has(String(row.boundaryId))
-        if (row.turn === null) return row.boundaryType === 'opening' || inputs.has(String(row.boundaryId))
+      const tables = snapshot.tables
+      const { agent_openings: openings, agent_responses: responses, agent_turns: turns,
+        agent_branch_turns: placements, conversation_state_snapshots: history } = tables
+      if (!openings || !responses || !turns || !placements || !history) throw productFailure(ELECKOI_FAILURE_CODES.dataShapeInvalid,
+        '聊天归档缺少正式状态历史或消息关系。', { what: '聊天归档的状态历史或消息关系' })
+      for (const row of openings) retained.add(String(row.turnId))
+      for (const row of responses) {
+        if (row.runtimeThreadId === source && typeof row.dshTurn === 'number'
+          && (row.dshTurn < sourceTurn || (row.dshTurn === sourceTurn && assistant))) retained.add(String(row.turnId))
+      }
+      tables.agent_turns = turns.filter(row => retained.has(String(row.id)))
+      tables.agent_responses = responses.filter(row => retained.has(String(row.turnId))
+        && (row.runtimeThreadId !== source || row.dshTurn === null || Number(row.dshTurn) < sourceTurn
+          || (Number(row.dshTurn) === sourceTurn && assistant)))
+      tables.agent_branch_turns = placements.filter(row => retained.has(String(row.turnId)))
+      const inputs = new Set(retainedInputMessageIds(events.slice(0, Number(forkSeq) + 1)))
+      const retainedReplies = new Set(tables.agent_responses.map(row => row.id))
+      tables.conversation_state_snapshots = history.filter(row => {
+        if (row.boundaryType === 'opening') return true
+        if (row.boundaryType === 'reply') return retainedReplies.has(row.boundaryId)
+        if (row.boundaryType === 'input') return inputs.has(String(row.boundaryId)) || retained.has(String(row.boundaryId))
+        if (row.runtimeSessionId !== source || row.turn === null) return false
         return Number(row.turn) < sourceTurn || (Number(row.turn) === sourceTurn
           && (row.phase === 'before' || assistant))
       })
       const mappings = new Map(this.productData.conversationArchiveRuntimeSessionIds(snapshot).map(sessionId => [sessionId, sessionId === source ? fork.sessionId as string : sessionId]))
       id = this.productData.importConversationArchive(snapshot, snapshot.characterId, mappings, randomUUID())
-      this.productData.renameConversation(id, title)
+      this.productData.renameConversation(id, branchTitle)
       await this.ownerContext.eleckoiRoleplaySessions.adoptFork(id, conversationId, sourceTurn, assistant)
       this.changeFeed.publish({ kind: 'catalog', conversationId: id, reason: 'created' })
       return id
@@ -1839,14 +1866,21 @@ export class ElecKoiCharactersApi extends TypertRemoteService {
   }
 
   /**
-   * 读取角色卡并生成等待确认的预览，不立即保存角色。
-   * @param files - 待导入文件的内容。
+   * 分段接收角色卡并生成等待确认的预览，不立即保存角色。
+   * @param files - 待导入文件的名称和字节数。
    * @param source - 支持的导入格式。
-   * @returns 操作结果，结构见返回类型；失败抛出错误。
+   * @param signal - 取消本次传输。
+   * @returns 片段读取请求及最终导入预览。
    */
-  @Remote
-  prepareImport(files: CharacterImportFile[], source: CharacterImportSource): CharacterImportPreview {
-    return this.productData.prepareCharacterImports(files, source)
+  @Remote({ mode: 'stream' })
+  async *prepareImport(files: CharacterImportSelection[], source: CharacterImportSource, signal: AbortSignal): RemoteStream<CharacterImportFrame, string> {
+    const invocation = this.ctx.invocation
+    if (!invocation) throw productFailure(ELECKOI_FAILURE_CODES.lifecycleNotReady, '角色卡导入需要 Remote 输入流。', { what: '角色卡导入连接' })
+    const received = yield* receiveCharacterImport(files, invocation.uplink<string>(), signal, invocation.uplinkWindow)
+    signal.throwIfAborted()
+    const preview = this.productData.prepareCharacterImports(received, source)
+    try { yield { kind: 'preview', preview } }
+    finally { if (signal.aborted) this.productData.discardCharacterImports(preview.token) }
   }
 
   /**

@@ -127,7 +127,7 @@ it('serves registered modules and relative resources through the actual Host, Re
     for (const format of ['png', 'zip'] as const) {
       const exported = ctx.eleckoiProductData.exportCharacter('synthetic-character', format)
       const preview = ctx.eleckoiProductData.prepareCharacterImports([{ displayName: exported.fileName,
-        mimeType: exported.mimeType, base64: exported.base64 }], 'eleckoi')
+        bytes: Buffer.from(exported.base64, 'base64') }], 'eleckoi')
       const importedId = ctx.eleckoiProductData.commitCharacterImports(preview.token).importedCharacterIds[0]!
       const importedConversation = ctx.eleckoiProductData.createConversation({ metadata: { characterId: importedId } }).conversation.id
       const importedCatalog = await ctx.typertGateway.invoke({ peer: ownerPeer(ctx), namespace: 'eleckoiAuthorScripts',

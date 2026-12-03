@@ -156,7 +156,8 @@ export class CharacterTransferService {
     const items = files.map((file, index): PreparedItem => {
       let imageAvailable = false
       try {
-        const bytes = decodeInput(file.base64)
+        const { bytes } = file
+        if (!bytes.byteLength) throw new DesktopError(ELECKOI_FAILURE_CODES.inputInvalid, '角色卡文件为空', { field: 'file' })
         imageAvailable = isPng(bytes)
         const decoded = decodeCharacterCard(bytes, source)
         return { id: `card-${index + 1}`, displayName: file.displayName, decoded, errorMessage: '', imageAvailable }
@@ -349,14 +350,6 @@ function retargetLibrary(library: SettingLibrary, characterId: string): SettingL
 
 function retargetVariables(config: VariableConfig, characterId: string): VariableConfig {
   return { ...config, characterId }
-}
-
-function decodeInput(base64: string): Uint8Array {
-  const normalized = base64.trim()
-  if (!normalized) throw new DesktopError(ELECKOI_FAILURE_CODES.inputInvalid, '角色卡文件为空', { field: 'file' })
-  const bytes = Buffer.from(normalized, 'base64')
-  if (!bytes.length) throw new DesktopError(ELECKOI_FAILURE_CODES.inputInvalid, '角色卡文件为空', { field: 'file' })
-  return bytes
 }
 
 function assetUrl(assets: PortableAsset[], key: string): string {

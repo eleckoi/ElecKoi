@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import type { CharacterCollection, CharacterRecord, CharacterGroupAssignment, CharacterImportSource, CharacterImportFile, CharacterImportPreview, CharacterImportResult, CharacterExportFormat } from '@eleckoi/dsh-product-api/types'
+import type { CharacterCollection, CharacterRecord, CharacterGroupAssignment, CharacterImportSource, CharacterImportPreview, CharacterImportResult, CharacterExportFormat } from '@eleckoi/dsh-product-api/types'
 
 export interface CharacterCatalogSnapshot { status: 'loading' | 'ready' | 'error'; collection: CharacterCollection; error: string }
 export interface CharacterDownloadResult { canceled: boolean; directory: string; written: { characterId: string; fileName: string }[]; failures: { characterId: string; message: string }[] }
@@ -60,12 +60,13 @@ export interface ElecKoiCharacters {
    */
   delete(characterIds: string[]): Promise<CharacterCollection>
   /**
-   * 读取角色卡，生成待确认的导入预览。
+   * 分段读取角色卡，生成待确认的导入预览。
    * @param source - 支持的导入格式。
-   * @param files - 待导入文件的内容。
+   * @param files - 系统选择器交付的文件。
+   * @param signal - 取消读取和传输。
    * @returns 操作结果，字段见返回类型；异步失败会拒绝 Promise。
    */
-  prepareImport(source: CharacterImportSource, files: CharacterImportFile[]): Promise<CharacterImportPreview>
+  prepareImport(source: CharacterImportSource, files: File[], signal?: AbortSignal): Promise<CharacterImportPreview>
   /**
    * 确认并保存一次预览中的角色卡。
    * @param token - prepareImport 返回的预览编号。

@@ -3,7 +3,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     // 边界⑥ 的信封拆解只有一份实现（@eleckoi/dsh-product-api 的 client 面）。
-    const { unwrapOrFail, failureAlreadyPublished, productFailure, ELECKOI_FAILURE_CODES } = require('@eleckoi/dsh-product-api')
+    const { unwrapOrFail, failureAlreadyPublished, invalidResponseFailure, productFailure, ELECKOI_FAILURE_CODES } = require('@eleckoi/dsh-product-api')
     const CharacterPage = React.lazy(() => import(new URL('eleckoi-page-character.js', new URL(globalThis.__ELECKOI_CLIENT_ASSETS__.script, location.href)).href)
       .then(module => ({ default: module.CharacterPage })))
     class CharacterCatalog {
@@ -132,9 +132,38 @@ window.__ModuleLoader__.load({
         return this.mutate('delete', [characterIds || []], '删除角色失败。')
       }
 
-      async prepareImport(source, files) {
-        const result = await this.remote.eleckoiCharacters.prepareImport(files, source)
-        return unwrapOrFail(result, '角色卡无法读取。')
+      async prepareImport(source, files, signal) {
+        const selection = files.map(file => ({ displayName: file.name, size: file.size }))
+        const stream = this.remote.eleckoiCharacters.prepareImport(selection, source, signal)
+        const offsets = files.map(() => 0)
+        let ended = false
+        let preview
+        try {
+          for await (const frame of stream) {
+            signal?.throwIfAborted()
+            if (frame.kind === 'end' && !ended && files.every((file, index) => file.size === offsets[index])) {
+              stream.end()
+              ended = true
+              continue
+            }
+            if (frame.kind === 'preview' && ended && !preview && frame.preview?.token && frame.preview.items?.length === files.length) {
+              preview = frame.preview
+              continue
+            }
+            const file = files[frame.fileIndex]
+            if (ended || frame.kind !== 'read' || !file || frame.offset !== offsets[frame.fileIndex] ||
+                !Number.isSafeInteger(frame.length) || frame.length <= 0 || frame.length > file.size - frame.offset) {
+              throw invalidResponseFailure('角色卡传输收到无效的文件片段请求。', 'frame')
+            }
+            const nextOffset = frame.offset + frame.length
+            const bytes = await readImportChunk(file, frame.offset, nextOffset, signal)
+            stream.send(bytes)
+            offsets[frame.fileIndex] = nextOffset
+          }
+          signal?.throwIfAborted()
+          if (!preview) throw invalidResponseFailure('角色卡传输结束时没有收到预览。', 'preview')
+          return preview
+        } finally { stream.dispose() }
       }
 
       async commitImport(token) {
@@ -173,6 +202,25 @@ window.__ModuleLoader__.load({
         this.changeAbort = null
         this.listeners.clear()
       }
+    }
+
+    async function readImportChunk(file, start, end, signal) {
+      let bytes
+      try { bytes = new Uint8Array(await file.slice(start, end).arrayBuffer()) }
+      catch (error) {
+        signal?.throwIfAborted()
+        throw productFailure(ELECKOI_FAILURE_CODES.ioFailed, `角色卡片段读取失败：${String(error)}`, { path: file.name, operation: 'read' })
+      }
+      signal?.throwIfAborted()
+      if (bytes.length !== end - start) {
+        throw productFailure(ELECKOI_FAILURE_CODES.ioFailed, '角色卡片段读取长度不符。', { path: file.name, operation: 'read' })
+      }
+      if (typeof bytes.toBase64 === 'function') return bytes.toBase64()
+      let binary = ''
+      for (let offset = 0; offset < bytes.length; offset += 8192) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192))
+      }
+      return btoa(binary)
     }
 
     function apply(ctx) {

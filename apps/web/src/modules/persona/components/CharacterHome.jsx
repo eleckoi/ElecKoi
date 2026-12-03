@@ -4,6 +4,7 @@ import { Button, focusWithoutRing, Menu, Tooltip } from '@deepseek-ai/dsh-client
 import { useProductTranslation } from '../../../app/i18n/ProductLocaleContext.jsx';
 import { ChevronRightIcon, CopyIcon, ExportIcon, PencilIcon, TrashIcon } from '../../../ui/icons/index.jsx';
 import { useDshDisplayPreferences } from '../../../ui/state/DisplayPreferencesContext.jsx';
+import { applySidebarOrder } from '../../../ui/state/sidebarOrder.js';
 import { sortCharacters, useCharacterSort } from '../../../ui/hooks/useCharacterSort.js';
 import { useCatalogSlots } from '../../../ui/ui/CatalogSlotsContext.jsx';
 import { CharacterSortMenu } from '../../../ui/ui/CharacterSortMenu.jsx';
@@ -26,18 +27,6 @@ const EMPTY_PREFERENCES = { ui: {}, writable: false };
 const noSubscription = () => () => {};
 const emptyPreferences = () => EMPTY_PREFERENCES;
 const favoriteIds = ui => (Array.isArray(ui?.favorite_character_ids) ? ui.favorite_character_ids : []);
-
-function applySidebarOrder(items, order) {
-  if (!order?.length) return items;
-  const remaining = new Map(items.map(item => [item.id, item]));
-  const ordered = [];
-  for (const id of order) {
-    if (!remaining.has(id)) continue;
-    ordered.push(remaining.get(id));
-    remaining.delete(id);
-  }
-  return ordered.concat([...remaining.values()]);
-}
 
 function FavoriteStar({ character, saved, disabled, onToggle }) {
   const tUi = useProductTranslation();

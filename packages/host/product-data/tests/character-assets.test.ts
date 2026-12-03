@@ -188,7 +188,7 @@ describe('character asset library', () => {
       expect(Buffer.from(entries.get(video.file)!)).toEqual(bytes)
     }
     const target = await host()
-    const preview = target.data.prepareCharacterImports([{ displayName: exported.fileName, mimeType: exported.mimeType, base64: exported.base64 }], 'eleckoi')
+    const preview = target.data.prepareCharacterImports([{ displayName: exported.fileName, bytes: Buffer.from(exported.base64, 'base64') }], 'eleckoi')
     expect(preview.items[0]?.errorMessage).toBe(''); expect(preview.items[0]?.importable).toBe(true)
     const importedId = target.data.commitCharacterImports(preview.token).importedCharacterIds[0]!
     expect(importedId).not.toBe(characterId)
@@ -229,7 +229,7 @@ describe('character asset library', () => {
     const exported = f.data.exportCharacter('source', 'png'), root = characterExportRoot(exported)
     root.library_assets[0].hash = '0'.repeat(64)
     const before = f.data.readCharacters()
-    const preview = f.data.prepareCharacterImports([{ displayName: 'bad.json', mimeType: 'application/json', base64: Buffer.from(JSON.stringify(root)).toString('base64') }], 'eleckoi')
+    const preview = f.data.prepareCharacterImports([{ displayName: 'bad.json', bytes: Buffer.from(JSON.stringify(root)) }], 'eleckoi')
     expect(() => f.data.commitCharacterImports(preview.token)).toThrow('校验失败')
     expect(f.data.readCharacters()).toEqual(before)
     expect(existsSync(join(f.root, 'outside'))).toBe(false)
@@ -245,7 +245,7 @@ it('preserves an unselected frontend in a complete card and makes standalone ZIP
   const repository = source.data.frontendProjects(), owner = { scope: 'character' as const, characterId: 'source' };
   const created = repository.importProject(owner, { select: false, files: [{ path: 'index.html', content: `<meta name="eleckoi-author-api" content="0.1.0"><img src="asset://${asset.id}">` }] });
   const exported = source.data.exportCharacter('source', 'png'); const target = await host();
-  const preview = target.data.prepareCharacterImports([{ displayName: exported.fileName, mimeType: exported.mimeType, base64: exported.base64 }], 'eleckoi');
+  const preview = target.data.prepareCharacterImports([{ displayName: exported.fileName, bytes: Buffer.from(exported.base64, 'base64') }], 'eleckoi');
   const imported = target.data.commitCharacterImports(preview.token).importedCharacterIds[0]!;
   expect(target.data.frontendProjects().workspace({ scope: 'character', characterId: imported }).selectedProjectId).toBeNull();
   const zip = repository.exportProject(owner, created.projects[0]!.id);
@@ -266,7 +266,7 @@ it('rolls back an entire imported card and its first frontend if a later fronten
   const exported=source.data.exportCharacter('source', 'png'),root=characterExportRoot(exported);
   root.frontends.projects[1].files.push({path:'../escape.bin',content:'AA==',encoding:'base64'});
   const target=await host(),before=target.data.readCharacters(),projects=target.data.frontendProjects();
-  const preview=target.data.prepareCharacterImports([{displayName:'invalid.json',mimeType:'application/json',base64:Buffer.from(JSON.stringify(root)).toString('base64')}],'eleckoi');
+  const preview=target.data.prepareCharacterImports([{displayName:'invalid.json',bytes:Buffer.from(JSON.stringify(root))}],'eleckoi');
   expect(()=>target.data.commitCharacterImports(preview.token)).toThrow('Invalid frontend file path');
   expect(target.data.readCharacters()).toEqual(before);
   expect(existsSync(projects.root)?readdirSync(projects.root):[]).toEqual([]);
@@ -292,7 +292,7 @@ it('retains an empty-only folder hierarchy in PNG and standalone frontend ZIP ex
   assets.createFolder('empty-source', '结局', folder.id)
   const project = source.data.frontendProjects().importProject({ scope: 'character', characterId: 'empty-source' }, { files: [{ path: 'index.html', content: '<html>Empty library</html>' }] })
   const png = source.data.exportCharacter('empty-source', 'png'), target = await host()
-  const preview = target.data.prepareCharacterImports([{ displayName: png.fileName, mimeType: png.mimeType, base64: png.base64 }], 'eleckoi')
+  const preview = target.data.prepareCharacterImports([{ displayName: png.fileName, bytes: Buffer.from(png.base64, 'base64') }], 'eleckoi')
   const id = target.data.commitCharacterImports(preview.token).importedCharacterIds[0]!
   expect(target.data.characterAssets().list(id).folders).toEqual(assets.list('empty-source').folders)
   const zip = source.data.frontendProjects().exportProject({ scope: 'character', characterId: 'empty-source' }, project.selectedProjectId!)

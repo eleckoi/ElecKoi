@@ -211,9 +211,9 @@ export function usePersonaCharacters({ characterCatalog, personaModel, setStatus
     return result;
   }
 
-  function prepareCharacterImports(source, files) {
+  function prepareCharacterImports(source, files, signal) {
     if (!characterCatalog) throw new DesktopError(ELECKOI_FAILURE_CODES.lifecycleNotReady, "角色目录服务未装载。", { what: "角色目录服务" });
-    return characterCatalog.prepareImport(source, files);
+    return characterCatalog.prepareImport(source, files, signal);
   }
 
   function discardCharacterImports(token) {

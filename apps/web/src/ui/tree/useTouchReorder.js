@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 
 // 长按后在同级节点间排序；跨文件夹移动由底栏的选择与粘贴操作完成。
-export function useTouchReorder({ enabled, onSelect, onMove }) {
-  const optionsRef = useRef({ enabled, onSelect, onMove });
-  optionsRef.current = { enabled, onSelect, onMove };
+export function useTouchReorder({ enabled, onSelect, onMove, scrollSelector = '.editor-sidebar-directory' }) {
+  const optionsRef = useRef({ enabled, onSelect, onMove, scrollSelector });
+  optionsRef.current = { enabled, onSelect, onMove, scrollSelector };
   const gestureRef = useRef(null);
   const suppressClickUntil = useRef(0);
   const [preview, setPreview] = useState(null);
@@ -39,7 +39,7 @@ export function useTouchReorder({ enabled, onSelect, onMove }) {
 
   function scrollFrame(gesture) {
     if (gestureRef.current !== gesture || !gesture.active) return;
-    const scroller = gesture.root.closest('.editor-sidebar-directory');
+    const scroller = gesture.root.closest(optionsRef.current.scrollSelector);
     if (scroller) {
       const rect = scroller.getBoundingClientRect();
       const delta = gesture.y < rect.top + 32 ? -8 : gesture.y > rect.bottom - 32 ? 8 : 0;

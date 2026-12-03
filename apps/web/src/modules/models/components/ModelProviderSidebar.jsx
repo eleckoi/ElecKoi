@@ -7,6 +7,8 @@ import { SidebarSectionHeader } from "../../../ui/ui/SidebarSectionHeader.jsx";
 import { SidebarScrollArea } from "../../../ui/ui/SidebarScrollArea.jsx";
 import { useCatalogSlots } from "../../../ui/ui/CatalogSlotsContext.jsx";
 import { useSidebarGroupCollapse } from "../../../ui/hooks/useSidebarGroupCollapse.js";
+import { useSidebarGroupDrag } from "../../../ui/hooks/useSidebarGroupDrag.js";
+import { FailureAlert } from "../../../ui/ui/FailureAlert.jsx";
 import { builtinProviderItems, filterProviderItems, modelProviderSections } from "../model/modelProviderCatalog.js";
 import { ProviderLogo } from "./ProviderLogo.jsx";
 
@@ -20,6 +22,9 @@ export function ModelProviderSidebar({
   onSelect,
   onCreate,
   onRequestDelete,
+  reorderableIds = [],
+  onReorder,
+  sortError,
   builtinProviders = [],
 }) {
   const tUi = useProductTranslation();
@@ -112,6 +117,7 @@ export function ModelProviderSidebar({
             ))}
           </div>
         ) : null}
+        <FailureAlert failure={sortError} context={tUi("保存显示偏好失败。")} className="model-parameter-error" />
       </div>
       <SidebarScrollArea className="model-config-list">
         {collapseStateReady ? visibleGroups.map((section) => {
@@ -132,33 +138,9 @@ export function ModelProviderSidebar({
                 <em>{section.items.length}</em>
               </button>
               {showProviderList ? (
-                <div className="model-provider-list">
-                  {section.items.map((item) => (
-                    <button
-                      key={item.id}
-                      className={`model-config-provider ${activeProviderId === item.id ? "active" : ""}`}
-                      type="button"
-                      onClick={() => {
-                        setProviderMenu(null);
-                        onSelect(item.id);
-                      }}
-                      onContextMenu={(event) => openProviderMenu(event, item)}
-                      onKeyDown={(event) => {
-                        if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
-                          openProviderMenu(event, item);
-                        }
-                      }}
-                    >
-                      <span className="model-provider-logo">
-                        <ProviderLogo provider={item} className="model-provider-icon" />
-                      </span>
-                      <span className="model-provider-copy">
-                        <b>{item.label}</b>
-                        <em>{item.summary}</em>
-                      </span>
-                    </button>
-                  ))}
-                </div>
+                <ModelProviderRows items={section.items} activeProviderId={activeProviderId}
+                  reorderableIds={reorderableIds} onReorder={query.trim() ? undefined : onReorder}
+                  onSelect={id => { setProviderMenu(null); onSelect(id); }} onContextMenu={openProviderMenu} />
               ) : null}
             </div>
           );
@@ -200,6 +182,27 @@ export function ModelProviderSidebar({
       if (item) onRequestDelete?.(item, trigger);
     },
   }, fallback);
+}
+
+function ModelProviderRows({ items, activeProviderId, reorderableIds, onReorder, onSelect, onContextMenu }) {
+  const tUi = useProductTranslation();
+  const savedIds = new Set(reorderableIds);
+  const sortableIds = onReorder ? items.filter(item => !item.config.draftKey && savedIds.has(item.id)).map(item => item.id) : [];
+  const dragFor = useSidebarGroupDrag(sortableIds, sortableIds.length > 1 ? onReorder : undefined);
+  return <div className="model-provider-list">{items.map(item => {
+    const { dragging, props: { onKeyDown, ...dragProps } } = dragFor(item.id);
+    return <button key={item.id} type="button"
+      className={`model-config-provider ${activeProviderId === item.id ? "active" : ""}`}
+      {...dragProps} data-sorting={dragging || undefined} title={dragProps.draggable ? tUi("拖动排序") : undefined}
+      onClick={() => onSelect(item.id)} onContextMenu={event => onContextMenu(event, item)}
+      onKeyDown={event => {
+        onKeyDown?.(event);
+        if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) onContextMenu(event, item);
+      }}>
+      <span className="model-provider-logo"><ProviderLogo provider={item} className="model-provider-icon" /></span>
+      <span className="model-provider-copy"><b>{item.label}</b><em>{item.summary}</em></span>
+    </button>;
+  })}</div>;
 }
 
 function ModelProviderContextMenu({ menu, onClose, onDelete }) {

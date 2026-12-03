@@ -1,7 +1,7 @@
 import { productLocaleTag } from '../../app/i18n/productCopy.js';
 import { sourceText } from "../../app/i18n/productCopy.js";
 import { useProductTranslation } from "../../app/i18n/ProductLocaleContext.jsx";
-import { Button, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives';
+import { Button, IconBranchOutlineRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives';
 import '../styles/product-dialogs.css';
 import { useRegexEjsDisplay } from '../../modules/regex/index.js';
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -219,7 +219,7 @@ function SettledRichPresentation({ message, presentation, renderMarkdown, fallba
     })}</div>;
 }
 
-function MessageBubbleComponent({ message = {}, avatar, pinSrc, name, openingCharacter, layoutMode = "roleplay", avatarShape = "portrait", spacingAfter, floorNumber, showRoleplayTimestamp = true, showRoleplayFloor = true, isLatestAssistant = true, onOpenProcess, onPinAvatar, onEditCharacter, onSelectOpening, onEdit, onRegenerate, onRegenerateImage, onOpenFile, pluginActions, pluginAfter, renderMessageContent, renderMessageEditor, loadImage }) {
+function MessageBubbleComponent({ message = {}, avatar, pinSrc, name, openingCharacter, layoutMode = "roleplay", avatarShape = "portrait", spacingAfter, floorNumber, showRoleplayTimestamp = true, showRoleplayFloor = true, isLatestAssistant = true, onOpenProcess, onPinAvatar, onEditCharacter, onSelectOpening, onEdit, onBranch, branchDisabled, onRegenerate, onRegenerateImage, onOpenFile, pluginActions, pluginAfter, renderMessageContent, renderMessageEditor, loadImage }) {
   const tUi = useProductTranslation();
   const { role, content, pending = false } = message;
   const renderedDisplay = useRegexEjsDisplay(message, message.displayContent ?? content ?? '');
@@ -442,6 +442,10 @@ function MessageBubbleComponent({ message = {}, avatar, pinSrc, name, openingCha
     <button type="button" className="opening-pager-next" disabled={!openingEnabled || openingSwitching || pagerSelectedIndex >= options.length - 1} onClick={() => { void selectOpeningAt(selectedIndex + 1); }} aria-label={tUi("下一条开场白")}><FontAwesomeIcon icon={faChevronRight} /></button>
     <button ref={jumpTriggerRef} type="button" className="opening-pager-index" disabled={!openingEnabled || openingSwitching} onClick={() => { setPageInput(String(pagerSelectedIndex + 1)); setJumpOpen(true); }} aria-label={tUi("第 {value0} 条，共 {value1} 条开场白，点击跳转", {value0: pagerSelectedIndex + 1, value1: options.length})}>{pagerSelectedIndex + 1}/{options.length}</button>
   </div> : null;
+  const branchAction = onBranch && !isUser && message.id !== 'opening' && !editing ? <button type="button"
+    onClick={() => onBranch(message)} aria-label={tUi("在新对话中分支")} title={tUi("在新对话中分支")} disabled={branchDisabled}>
+    <IconBranchOutlineRegular className="message-action-wide-glyph" />
+  </button> : null;
   const messageTools = !pending && layoutMode !== "agent" ? <div className={`message-tools${toolbar.presentedExpanded ? ' expanded' : ''}${toolbar.swapping ? ' swapping' : ''}`} ref={toolsRef}>
     <div className="message-tools-leading">
       {pluginActions}
@@ -449,6 +453,7 @@ function MessageBubbleComponent({ message = {}, avatar, pinSrc, name, openingCha
         {!isUser && message.process?.length ? <button type="button" onClick={openProcess} aria-label={tUi("查看过程")} title={tUi("查看过程")}><ViewProcessIcon /></button> : null}
         {!isUser ? <TurnUsage usage={message.turnUsage} compact /> : null}
         <button type="button" onClick={() => navigator.clipboard?.writeText(displayContent || '')} aria-label={tUi("复制")} title={tUi("复制")}><CopyIcon emphasized={layoutMode === 'roleplay'} /></button>
+        {branchAction}
         {!isUser && message.id !== 'opening' ? <button type="button" onClick={() => onRegenerate?.(message)} aria-label={tUi("重新生成")} title={tUi("重新生成")}><RefreshMessageIcon emphasized={layoutMode === 'roleplay'} /></button> : null}
       </div> : null}
       {!mobileRoleplay || !toolbar.presentedExpanded ? <button type="button" onClick={() => setExpanded((value) => !value)} aria-label={tUi("更多")} aria-expanded={expanded} title={tUi("更多")}><MoreDotsIcon /></button> : null}
@@ -462,6 +467,7 @@ function MessageBubbleComponent({ message = {}, avatar, pinSrc, name, openingCha
       {message.id !== "opening" ? <button type="button" onClick={() => onRegenerate?.(message)} aria-label={tUi("重新生成")} title={tUi("重新生成")} disabled={!onRegenerate}><AgentMessageActionIcon action="refresh" /></button> : null}
       {message.process?.length ? <button type="button" onClick={openProcess} aria-label={tUi("查看过程")} title={tUi("查看过程")}><ViewProcessIcon /></button> : null}
       <TurnUsage usage={message.turnUsage} compact emphasized />
+      {branchAction}
       <button type="button" onClick={beginEdit} aria-label={tUi("编辑")} title={tUi("编辑")} disabled={!editingEnabled}><AgentMessageActionIcon action="edit" /></button>
     </div>
   </div> : null;

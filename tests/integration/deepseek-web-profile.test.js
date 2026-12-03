@@ -116,7 +116,17 @@ it.each(['desktop', 'android'])('%s sends preset custom positions while regenera
     const userIndex = request.findLastIndex(message => message.source.kind === 'user')
     expect(request[userIndex + 1]).toMatchObject(hiddenPrompt)
   }
+  const initialState = data.snapshotConversationRuntime(conversationId)
+  const historicalSetting = { ...emptyEntry('branch-setting'), content: '分支时保留的设定' }
+  const historicalSettings = JSON.stringify([{ targetType: 'entry', targetId: historicalSetting.id, operation: 'upsert',
+    payloadJson: JSON.stringify(historicalSetting), updatedAt: historicalSetting.updatedAt }])
+  data.restoreConversationRuntime(conversationId, { ...initialState, settingLibraryStateJson: historicalSettings })
+  data.replaceConversationVariableState(conversationId, '{"branch_score":7}')
   await send(first)
+  const selectedState = data.runtimeStateAt(conversationId, sessionId, 1, 'after')
+  expect(JSON.parse(selectedState.variableStateJson)).toEqual({ branch_score: 7 })
+  expect(JSON.parse(selectedState.settingLibraryStateJson)).toEqual(JSON.parse(historicalSettings))
+  data.restoreConversationRuntime(conversationId, initialState)
   verifyRequest(first)
   activePrompt = '合成共享提示词'
   const editedPreset = data.readAgentPreset(preset.id)
@@ -151,6 +161,24 @@ it.each(['desktop', 'android'])('%s sends preset custom positions while regenera
     expect(requests.at(-1).filter(message => removed.has(message.id))).toEqual([])
   }
   const beforeRegeneration = await inspect()
+  const firstTail = beforeRegeneration.find(event => event.type === 'turn/end' && event.data.turn === 1)
+  const sourceState = data.snapshotConversationRuntime(conversationId)
+
+  const branchId = await invoke('fork', { atSeq: firstTail.seq, retainedTurnIds: [], title: '合成历史分支' })
+  const branchSessionId = data.runtimeSessionId(branchId)
+  const branchInspection = await readSessionInspection(f.ctx, branchSessionId)
+  expect(branchSessionId).not.toBe(sessionId)
+  expect(branchInspection.events.slice(0, firstTail.seq + 1)).toEqual(beforeRegeneration.slice(0, firstTail.seq + 1))
+  expect(branchInspection.events.filter(event => event.type === 'turn/end').map(event => event.data.turn)).toEqual([1])
+  expect(data.snapshotConversationRuntime(branchId)).toEqual(selectedState)
+  expect(data.runtimeStateAt(branchId, branchSessionId, 1, 'after')).toEqual(selectedState)
+  expect(data.readConversationCatalog()).toEqual(expect.arrayContaining([expect.objectContaining({ id: branchId, title: '合成历史分支' })]))
+  data.replaceConversationVariableState(branchId, '{"branch_score":10}')
+  expect(data.snapshotConversationRuntime(conversationId)).toEqual(sourceState)
+  await f.ctx.typertGateway.invoke({ peer: ownerPeer(f.ctx), namespace: 'eleckoiConversations', method: 'delete', args: { conversationId: branchId } })
+  expect(data.readConversationCatalog().some(item => item.id === branchId)).toBe(false)
+  await expect(readSessionInspection(f.ctx, branchSessionId)).rejects.toBeDefined()
+  expect(await inspect()).toEqual(beforeRegeneration)
   const earlierProcess = nativeProcess(beforeRegeneration, 1)
   const replacedProcess = nativeProcess(beforeRegeneration, 2)
   expectProcess(earlierProcess)

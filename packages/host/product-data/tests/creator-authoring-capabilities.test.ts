@@ -322,7 +322,7 @@ describe('Creator authoring matches the native setting, schema, script and regex
     card.character_openings = JSON.stringify({ ...saved, openingMessages: saved.openingMessages.map((message: object) => ({ ...message,
       initialVariableStateJson: '{"discarded":99}', futureFileMetadata: 'ignored',
     })) })
-    const preview = f.data.prepareCharacterImports([{ displayName: 'synthetic-card.json', mimeType: 'application/json', base64: Buffer.from(JSON.stringify(card)).toString('base64') }], 'eleckoi')
+    const preview = f.data.prepareCharacterImports([{ displayName: 'synthetic-card.json', bytes: Buffer.from(JSON.stringify(card)) }], 'eleckoi')
     const id = f.data.commitCharacterImports(preview.token).importedCharacterIds[0]!
     expect(f.data.readCharacterOpenings(id).openingMessages).toEqual(saved.openingMessages)
     const exported = characterExportRoot(f.data.exportCharacter(id, 'png'))
@@ -353,7 +353,7 @@ describe('Creator authoring matches the native setting, schema, script and regex
     expect(chat.messages[0]!.openingOptions).toHaveLength(desired.length);
     for (const format of ['png', 'zip'] as const) {
       const exported = f.data.exportCharacter(f.characterId, format);
-      const preview = f.data.prepareCharacterImports([{ displayName: exported.fileName, mimeType: exported.mimeType, base64: exported.base64 }], 'eleckoi');
+      const preview = f.data.prepareCharacterImports([{ displayName: exported.fileName, bytes: Buffer.from(exported.base64, 'base64') }], 'eleckoi');
       const imported = f.data.commitCharacterImports(preview.token).importedCharacterIds[0]!;
       expect(f.data.readCharacterOpenings(imported).openingMessages).toEqual(desired);
     }
@@ -362,8 +362,7 @@ describe('Creator authoring matches the native setting, schema, script and regex
       openingMessages: desired.map(message => ({ ...message, initialVariableStateJson: '' })), defaultOpeningMessageId: updated.defaultOpeningMessageId, createdAt: '', updatedAt: '' };
     earlyCard.character_openings = JSON.stringify({ ...updated, openingMessages: oldSnapshot.openingMessages, activeVersionId: oldSnapshot.id, name: oldSnapshot.name,
       versions: [oldSnapshot, { ...oldSnapshot, id: 'synthetic-early-other', openingMessages: [{ ...desired[0]!, initialVariableStateJson: '', content: '合成早期文件中的另一条正文' }], defaultOpeningMessageId: desired[0]!.id }] });
-    const earlyPreview = f.data.prepareCharacterImports([{ displayName: 'synthetic-early-card.json', mimeType: 'application/json',
-      base64: Buffer.from(JSON.stringify(earlyCard)).toString('base64') }], 'eleckoi');
+    const earlyPreview = f.data.prepareCharacterImports([{ displayName: 'synthetic-early-card.json', bytes: Buffer.from(JSON.stringify(earlyCard)) }], 'eleckoi');
     const earlyId = f.data.commitCharacterImports(earlyPreview.token).importedCharacterIds[0]!;
     const recovered = f.data.readCharacterOpenings(earlyId);
     expect(recovered.openingMessages.slice(0, desired.length)).toEqual(desired);

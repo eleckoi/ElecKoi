@@ -1,7 +1,5 @@
 import { useProductTranslation } from "../../../app/i18n/ProductLocaleContext.jsx";
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives';
-import { ELECKOI_FAILURE_CODES } from "@shared/contracts/errors/codes";
-import { DesktopError } from "@shared/foundation/DesktopError";
 import '../../../ui/styles/product-dialogs.css';
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle, WarningCircle } from "../../../ui/icons/interfaceIcons.jsx";
@@ -20,6 +18,7 @@ export function CharacterImportDialog({ onClose, onImported, onPrepare, onDiscar
   const tUi = useProductTranslation();
   const inputRef = useRef(null);
   const sourceRef = useRef("");
+  const readAbort = useRef(null);
   const [preview, setPreview] = useState(null);
   const [files, setFiles] = useState([]);
   const [previewUrls, setPreviewUrls] = useState([]);
@@ -38,6 +37,8 @@ export function CharacterImportDialog({ onClose, onImported, onPrepare, onDiscar
     return () => urls.filter(Boolean).forEach(URL.revokeObjectURL);
   }, [files]);
 
+  useEffect(() => () => readAbort.current?.abort(), []);
+
   function chooseSource(source) {
     sourceRef.current = source;
     setError("");
@@ -47,23 +48,25 @@ export function CharacterImportDialog({ onClose, onImported, onPrepare, onDiscar
   async function onFilesPicked(event) {
     const selected = [...(event.target.files || [])];
     event.target.value = "";
-    if (!selected.length) return;
+    if (!selected.length || readAbort.current) return;
     const source = sourceRef.current;
+    const controller = new AbortController();
+    readAbort.current = controller;
     setReadingFiles(selected);
     setError("");
     try {
-      const payloads = await Promise.all(selected.map(async (file) => ({
-        displayName: file.name,
-        mimeType: file.type,
-        base64: await fileBase64(file),
-      })));
-      const next = await onPrepare(source, payloads);
+      const next = await onPrepare(source, selected, controller.signal);
+      if (controller.signal.aborted) {
+        await onDiscard(next.token).catch(bestEffort);
+        return;
+      }
       setFiles(selected);
       setPreview(next);
     } catch (caught) {
-      setError(resolveFailure(caught, { fallback: tUi("角色卡无法读取") }).text);
+      if (!controller.signal.aborted) setError(resolveFailure(caught, { fallback: tUi("角色卡无法读取") }).text);
     } finally {
-      setReadingFiles(null);
+      readAbort.current = null;
+      if (!controller.signal.aborted) setReadingFiles(null);
     }
   }
 
@@ -117,13 +120,4 @@ export function CharacterImportDialog({ onClose, onImported, onPrepare, onDiscar
         <input ref={inputRef} type="file" accept="image/png,application/json,application/zip,.png,.json,.zip" multiple hidden onChange={onFilesPicked} />
     </Modal>
   );
-}
-
-function fileBase64(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || "").split(",", 2)[1] || "");
-    reader.onerror = () => reject(new DesktopError(ELECKOI_FAILURE_CODES.ioFailed, `${file.name} 无法读取`, { operation: "read", path: file.name }));
-    reader.readAsDataURL(file);
-  });
 }
