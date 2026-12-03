@@ -295,6 +295,8 @@ jobs:
         if: ${{ !cancelled() && steps.test_dependencies.outcome == 'success' }}
         id: electron_scenarios
         run: |
+          pnpm build:dsh-renderer
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pnpm rebuild:electron
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pnpm check:electron-dsh
