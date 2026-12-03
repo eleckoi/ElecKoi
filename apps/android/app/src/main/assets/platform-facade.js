@@ -238,10 +238,11 @@
       // Canvas serializes CSS Color 4 as color(...); the native contract requires #RRGGBB.
       const bytes = painter.getImageData(0, 0, 1, 1).data;
       const surface = '#' + [...bytes.slice(0, 3)].map(value => value.toString(16).padStart(2, '0')).join('');
-      const signature = `${mode}:${surface}`;
+      const source = root.dataset.appearanceMode;
+      const signature = `${mode}:${surface}:${source}`;
       if (signature === lastAppearance) return true;
       lastAppearance = signature;
-      ElecKoiAndroid.appearance(mode, surface);
+      ElecKoiAndroid.appearance(mode, surface, source);
       return true;
     };
     const syncAppearance = () => { if (updateAppearance()) mountObserver.disconnect(); };
@@ -320,7 +321,7 @@
     const watchPortals = () => { portalObserver.observe(document.body, { childList: true }); syncPortals(); };
     if (document.body) watchPortals();
     else document.addEventListener('DOMContentLoaded', watchPortals, { once: true });
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style'] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-appearance-mode', 'style'] });
     if (!updateAppearance()) mountObserver.observe(document.documentElement, { childList: true, subtree: true });
   }
   // Preserve download names before WebView reduces blob downloads to a URL callback.

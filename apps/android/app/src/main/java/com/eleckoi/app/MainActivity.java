@@ -3,11 +3,12 @@ package com.eleckoi.app;
 import android.Manifest;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
-import android.animation.AnimatorSet;
+import android.animation.ValueAnimator;
 import android.animation.ObjectAnimator;
 import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -52,12 +53,9 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
     private FrameLayout page;
     private TextView status;
     private LinearLayout runtimePanel;
-    private LinearLayout startupProgressPanel;
-    private FrameLayout startupProgressOverlay;
-    private TextView startupProgressLabel, firstInstallationNotice;
-    private StartupLoadingBar startupProgressBar;
-    private StartupMascotView startupMascot;
-    private AnimatorSet startupExit;
+    private StartupScreen startupScreen;
+    private ObjectAnimator startupExit;
+    private boolean startupActive;
     private volatile String loadedUrl = "";
     private boolean appearanceDark;
     private int appearanceBackground = Color.rgb(245, 245, 245);
@@ -141,34 +139,12 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
         LinearLayout.LayoutParams recoveryLayout = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
         recoveryLayout.topMargin = dp(6); recover.setLayoutParams(recoveryLayout);
         runtimePanel.addView(recover);
-        startupProgressPanel = new LinearLayout(this); startupProgressPanel.setOrientation(LinearLayout.VERTICAL);
-        startupProgressOverlay = new FrameLayout(this);
-        startupProgressOverlay.setClickable(true);
-        startupProgressPanel.setClipChildren(false);
-        startupProgressPanel.setPadding(dp(8), dp(16), dp(8), dp(16));
-        firstInstallationNotice = new TextView(this);
-        firstInstallationNotice.setText(R.string.first_runtime_installation); firstInstallationNotice.setTextSize(14);
-        firstInstallationNotice.setGravity(Gravity.CENTER); firstInstallationNotice.setPadding(0, dp(16), 0, 0);
-        firstInstallationNotice.setVisibility(View.GONE);
-        firstInstallationNotice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        startupProgressLabel = new TextView(this); startupProgressLabel.setTextSize(12); startupProgressLabel.setGravity(Gravity.CENTER);
-        startupProgressLabel.setLetterSpacing(.08f);
-        startupProgressLabel.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
-        startupProgressLabel.setId(R.id.runtime_startup_label);
-        startupProgressLabel.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        startupMascot = new StartupMascotView(this);
-        LinearLayout.LayoutParams mascotLayout = new LinearLayout.LayoutParams(dp(256), dp(194));
-        mascotLayout.gravity = Gravity.CENTER_HORIZONTAL; mascotLayout.bottomMargin = dp(1);
-        startupProgressPanel.addView(startupMascot, mascotLayout);
-        startupProgressBar = new StartupLoadingBar(this);
-        startupProgressBar.setId(R.id.runtime_startup_progress);
-        LinearLayout.LayoutParams barLayout = new LinearLayout.LayoutParams(dp(264), dp(32));
-        barLayout.gravity = Gravity.CENTER_HORIZONTAL; barLayout.bottomMargin = dp(8);
-        startupProgressPanel.addView(startupProgressBar, barLayout);
-        startupProgressPanel.addView(startupProgressLabel);
-        startupProgressPanel.addView(firstInstallationNotice);
+        startupScreen = new StartupScreen(this);
         showStartupProgress(null, getString(R.string.runtime_starting));
-        applyAppearance(false, null);
+        String mode = getPreferences(MODE_PRIVATE).getString("startupAppearanceMode", "system");
+        boolean systemDark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        applyAppearance("system".equals(mode) ? systemDark : "dark".equals(mode), null);
         try (InputStream source = getAssets().open("platform-facade.js")) {
             platformSource = RuntimeInstaller.readText(source);
         } catch (IOException error) { throw new IllegalStateException("Packaged platform facade missing", error); }
@@ -198,29 +174,8 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
         web.setAppearance(appearanceDark, appearanceBackground);
         web.view().setId(R.id.browser_surface);
         page.addView(web.view(), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        FrameLayout.LayoutParams progressLayout = new FrameLayout.LayoutParams(dp(360), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        startupProgressOverlay.addView(startupProgressPanel, progressLayout);
-        // Keep one native indicator visible until the real Client is painted.
-        page.addView(startupProgressOverlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        page.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-            int available = right - left - page.getPaddingLeft() - page.getPaddingRight() - dp(32);
-            if (available <= 0) return;
-            FrameLayout.LayoutParams layout = (FrameLayout.LayoutParams) startupProgressPanel.getLayoutParams();
-            int width = Math.min(dp(360), available);
-            if (layout.width != width) { layout.width = width; startupProgressPanel.setLayoutParams(layout); }
-            LinearLayout.LayoutParams mascotLayoutParams = (LinearLayout.LayoutParams) startupMascot.getLayoutParams();
-            int mascotWidth = Math.min(dp(256), Math.max(1, width - dp(16)));
-            if (mascotLayoutParams.width != mascotWidth) {
-                mascotLayoutParams.width = mascotWidth;
-                mascotLayoutParams.height = Math.round(mascotWidth * 194f / 256);
-                startupMascot.setLayoutParams(mascotLayoutParams);
-            }
-            LinearLayout.LayoutParams barLayoutParams = (LinearLayout.LayoutParams) startupProgressBar.getLayoutParams();
-            int barWidth = Math.min(dp(264), Math.max(1, width - dp(16)));
-            if (barLayoutParams.width != barWidth) {
-                barLayoutParams.width = barWidth; startupProgressBar.setLayoutParams(barLayoutParams);
-            }
-        });
+        // The native startup surface covers both the installation and the first real Client paint.
+        page.addView(startupScreen, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         page.addView(runtimePanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
         setContentView(page);
         if(getIntent().getBooleanExtra("eleckoi.diagnostics",false)) ui.post(this::showDiagnostics);
@@ -364,7 +319,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
             recreate(); return;
         }
         runtimePanel.setVisibility(View.GONE);
-        startupProgressBar.resetProgress();
+        startupScreen.progressBar.resetProgress();
         showStartupProgress(null, getString(R.string.runtime_starting));
         if (runtime != null && runtime.snapshot().phase.equals("ready")) loadHostPage(runtime.snapshot().url);
         else startRuntime(HostRuntimeService.RESTART);
@@ -378,7 +333,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
                 loadedUrl = ""; clientReadyUrl = ""; pageLoadGeneration++;
                 if (pageTimeout != null) ui.removeCallbacks(pageTimeout);
                 runtimePanel.setVisibility(View.GONE);
-                startupProgressBar.resetProgress();
+                startupScreen.progressBar.resetProgress();
                 showStartupProgress(null, getString(R.string.runtime_starting));
                 startRuntime(HostRuntimeService.RECOVER_PLUGINS);
             }).create();
@@ -398,56 +353,39 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
         } else if (!value.phase.equals("ready")) {
             runtimePanel.setVisibility(View.GONE);
             showStartupProgress(value.installationProgress, getString(R.string.runtime_starting));
-            if (value.phase.equals("starting")) startupProgressBar.runtimePrepared();
+            if (value.phase.equals("starting")) startupScreen.progressBar.runtimePrepared();
         }
     }
     private void showStartupProgress(RuntimeInstallProgress progress, String message) {
         cancelStartupExit();
-        startupProgressOverlay.setAlpha(1f);
-        startupProgressLabel.setAlpha(1f);
-        startupProgressPanel.setTranslationY(0f); startupProgressPanel.setScaleX(1f); startupProgressPanel.setScaleY(1f);
-        boolean indeterminate = progress == null || progress.indeterminate();
-        startupProgressBar.setProgress(progress);
-        String label = progress == null ? message : progress.message();
-        startupProgressLabel.setText(indeterminate ? label : label + "  " + progress.percent() + "%");
-        startupProgressBar.setContentDescription(label);
-        firstInstallationNotice.setVisibility(progress == null ? View.GONE : View.VISIBLE);
-        startupProgressOverlay.setVisibility(View.VISIBLE);
-        startupMascot.showLoading();
-        startupProgressBar.showLoading();
+        startupScreen.showProgress(progress, message);
     }
     private void cancelStartupExit() {
         if (startupExit == null) return;
-        AnimatorSet exit = startupExit; startupExit = null;
-        exit.removeAllListeners(); exit.cancel();
+        startupExit.removeAllListeners();
+        startupExit.cancel();
+        startupExit = null;
     }
     private void hideStartupProgress() {
         cancelStartupExit();
-        startupMascot.stopLoading();
-        startupProgressBar.stopLoading();
-        startupProgressOverlay.setVisibility(View.GONE);
+        startupScreen.hide();
     }
     private void completeStartupProgress() {
-        startupMascot.stopLoading();
-        startupProgressBar.complete();
-        if (!startupMascot.canAnimate()) {
-            hideStartupProgress(); return;
-        }
         cancelStartupExit();
-        ObjectAnimator fade = ObjectAnimator.ofFloat(startupProgressOverlay, View.ALPHA, 1f, 0f);
-        startupExit = new AnimatorSet();
-        startupExit.playTogether(fade,
-                ObjectAnimator.ofFloat(startupProgressPanel, View.TRANSLATION_Y, 0f, -dp(12)),
-                ObjectAnimator.ofFloat(startupProgressPanel, View.SCALE_X, 1f, .98f),
-                ObjectAnimator.ofFloat(startupProgressPanel, View.SCALE_Y, 1f, .98f));
-        startupExit.setDuration(360);
-        startupExit.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+        startupScreen.complete();
+        if (!startupScreen.isShown() || startupScreen.getWindowVisibility() != View.VISIBLE
+                || !startupActive || !ValueAnimator.areAnimatorsEnabled()) {
+            hideStartupProgress();
+            return;
+        }
+        startupExit = ObjectAnimator.ofFloat(startupScreen, View.ALPHA, 1f, 0f);
+        startupExit.setStartDelay(210);
+        startupExit.setDuration(180);
+        startupExit.setInterpolator(new android.view.animation.DecelerateInterpolator());
         startupExit.addListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(Animator animation) {
-                if (startupExit != animation) return;
                 startupExit = null;
-                startupProgressBar.stopLoading();
-                startupProgressOverlay.setVisibility(View.GONE);
+                startupScreen.hide();
             }
         });
         startupExit.start();
@@ -465,7 +403,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
         clientStartupDiagnostics.begin(web.identity(), web.userAgent());
         runtimePanel.setVisibility(View.GONE);
         showStartupProgress(null, getString(R.string.runtime_page_loading));
-        startupProgressBar.hostReady();
+        startupScreen.progressBar.hostReady();
         if (pageTimeout != null) ui.removeCallbacks(pageTimeout);
         pageTimeout = () -> { if (clientReadyUrl.isEmpty()) showFailure("页面启动超时，请重试或查看错误。"); };
         ui.postDelayed(pageTimeout, 120_000);
@@ -812,7 +750,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
                 case "updateStatus": return updateStatus();
                 case "checkUpdates": checkUpdates(a.getString(0)); return null;
                 case "downloadUpdate": downloadUpdate(a.getString(0)); return null;
-                case "appearance": appearance(a.getString(0), a.getString(1)); return null;
+                case "appearance": appearance(a.getString(0), a.getString(1), a.optString(2)); return null;
                 case "version": return version();
                 default: throw new IllegalArgumentException("Unsupported Android platform operation: " + method);
             }
@@ -879,7 +817,14 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
             try { startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(updates.downloadUrl()))); platformResult(id,true,new JSONObject(updates.status())); }
             catch(Exception error) { platformResult(id,false,error.toString()); }
         }); }
-        public void appearance(String mode, String surface) { runOnUiThread(() -> applyAppearance("dark".equals(mode), surface)); }
+        public void appearance(String mode, String surface, String source) { runOnUiThread(() -> {
+            if ("light".equals(source) || "dark".equals(source) || "system".equals(source)) {
+                SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+                if (!source.equals(prefs.getString("startupAppearanceMode", "system")))
+                    prefs.edit().putString("startupAppearanceMode", source).apply();
+            }
+            applyAppearance("dark".equals(mode), surface);
+        }); }
         public String version() { return "1"; }
     }
     @Override public boolean onCreateOptionsMenu(Menu menu) { menu.add("运行诊断").setOnMenuItemClickListener(item -> { showDiagnostics(); return true; }); return true; }
@@ -949,22 +894,17 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
         }
         runtimePanel.setBackgroundColor(background);
         themeNativeChildren(runtimePanel);
-        startupProgressPanel.setBackgroundColor(background);
-        startupProgressOverlay.setBackgroundColor(background);
-        themeNativeChildren(startupProgressPanel);
-        startupProgressBar.setDark(dark);
-        startupProgressLabel.setTextColor(dark ? Color.rgb(177,189,217) : Color.rgb(103,114,142));
+        startupScreen.setAppearance(dark, background, foreground);
         themeDiagnosticsDialog();
     }
     @Override protected void onResume() {
-        super.onResume(); diagnostics.visible(true); web.onResume(); startupMascot.setActive(true); startupProgressBar.setActive(true);
+        super.onResume(); diagnostics.visible(true); web.onResume(); startupActive = true; startupScreen.setActive(true);
         ReplyNotificationGroup.refresh(this);
         refreshBackgroundSettings();
     }
     @Override protected void onPause() {
         diagnostics.visible(false); diagnostics.flushSoon();
-        startupMascot.setActive(false);
-        startupProgressBar.setActive(false);
+        startupActive = false; startupScreen.setActive(false);
         if (startupExit != null) hideStartupProgress();
         web.onPause(); super.onPause();
     }

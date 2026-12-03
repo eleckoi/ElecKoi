@@ -114,6 +114,22 @@ describe('Android startup admission', () => {
       expect(appearances).toEqual([{ mode: 'light', surface: '#ffffff' }])
     } finally { page.window.close() }
   })
+  it('reports a change from fixed dark to system even when the visible color stays dark', async () => {
+    const { page } = clientPage()
+    try {
+      const { window } = page
+      const seen = []
+      window.ElecKoiAndroid.appearance = (...palette) => seen.push(palette)
+      mountSurface(window, '#232324')
+      const root = window.document.documentElement
+      root.dataset.theme = 'dark'
+      root.dataset.appearanceMode = 'dark'
+      await paint(window)
+      root.dataset.appearanceMode = 'system'
+      await paint(window)
+      expect(seen).toEqual([['dark', '#232324', 'dark'], ['dark', '#232324', 'system']])
+    } finally { page.window.close() }
+  })
   it('follows actual application theme changes and does not resend an unchanged palette', async () => {
     const { page, appearances } = clientPage()
     try {

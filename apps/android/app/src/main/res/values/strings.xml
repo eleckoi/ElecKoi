@@ -2,6 +2,8 @@
 <resources>
     <string name="first_runtime_installation">首次启动需要准备运行环境，耗时较长</string>
     <string name="runtime_starting">正在启动…</string>
+    <string name="runtime_startup_progress">启动进度</string>
+    <string name="runtime_startup_complete">加载完成</string>
     <string name="runtime_page_loading">正在加载界面…</string>
     <string name="app_name">ElecKoi</string>
     <!-- Bug 报告的飞书表单配置（ADR 0042 决定 12）：是发布配置不是 UI 文案，所以不翻译。
