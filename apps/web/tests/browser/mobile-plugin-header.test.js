@@ -33,7 +33,7 @@ it('uses the official mobile plugin header through scrolling, reentry and late s
     if(row.scrollTop===0){expect(row.fullyVisible,detail).toBe(true);expect(row.introInert,detail).toBe(false);expect(row.overlap,detail).toBe(false)}
     if(name==='rest'){
      const initial=actual.find(item=>item.phase==='initial'&&item.width===row.width&&item.dark===row.dark&&item.tabs===row.tabs);
-     for(const key of ['barHeight','headHeight','left','toolbarRight','introTop','introBottom','rest'])expect(row[key],'restored '+key+' '+detail).toBeCloseTo(initial[key],0);
+     for(const key of ['barHeight','headHeight','left','toolbarRight','introTop','introBottom','rest'])expect(row[key],'restored '+key+' '+detail+' initial '+JSON.stringify(initial)).toBeCloseTo(initial[key],0);
     }
     expect(row.enabled,detail).toBe(row.phase==='initial'?'false':'true');
    }

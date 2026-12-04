@@ -272,7 +272,8 @@ describe('Creator studio uploaded-file composition', { timeout: 30_000 }, () => 
     const events = agent.session.snapshotEvents()
     expect(f.requests, JSON.stringify(events.filter(event => event.type === 'turn/end' || event.type === 'tool/result').slice(-2))).toHaveLength(8)
     const delivered = events.find(event => event.type === 'deliverables/presented')?.data.files
-    expect(delivered?.map(file => realpathSync(file.path))).toEqual([realpathSync(exported.file_path)])
+    // Windows can spell the same temporary directory with either an 8.3 alias or its long name.
+    expect(delivered?.map(file => realpathSync.native(file.path))).toEqual([realpathSync.native(exported.file_path)])
     const decoded = decodeCharacterCard(readFileSync(exported.file_path), 'eleckoi')
     expect(decoded.packageData.character).toMatchObject({ name: card.data.name, authorName: card.data.creator })
     expect(decoded.packageData.scriptLibrary?.trees).toEqual([])

@@ -26,6 +26,8 @@ app.whenReady().then(async()=>{
   return {width:innerWidth,outer:!!document.querySelector('.mobile-header'),titleVisible:!!title.getClientRects().length,
    barTop:bar.top,barHeight:bar.height,headHeight:headBox.height,firstTop:rect(p.querySelector('[data-plugin-group]')).top,
    left:box.left,toolbarRight:rect(toolbar).right,overlap:box.right>rect(toolbar).left&&Math.min(box.bottom,rect(toolbar).bottom)>Math.max(box.top,rect(toolbar).top),
+   bodyRight:bodyBox.right,barRight:bar.right,headerRight:headBox.right,scrollbar:body.offsetWidth-body.clientWidth,
+   measuredScrollbar:Number.parseFloat(body.style.getPropertyValue('--plugin-page-scrollbar-width')),
    overflow:document.documentElement.scrollWidth>innerWidth+1,enabled:document.querySelector('[role=switch]').getAttribute('aria-checked'),
    scrollTop:body.scrollTop,visible,fullyVisible:visible&&top<=text.top+0.75&&bottom>=text.bottom-0.75&&text.left>=bodyBox.left&&text.right<=box.right+0.75,
    introInert:intro.inert,buttons,introTop:box.top,introBottom:box.bottom,clip,compact:b.hasAttribute('data-compact'),rest:Number.parseFloat(b.style.getPropertyValue('--plugin-header-rest-height'))};
