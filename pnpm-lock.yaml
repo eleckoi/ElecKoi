@@ -30,7 +30,7 @@ patchedDependencies:
     hash: 797348376091eab4d6b1c06fcb48b5ac08dcbd1e7ec89284fe2a3ca8404e6f00
     path: patches/@deepseek-ai__dsh-client-ui-chat@0.2.2-rc.5.patch
   '@deepseek-ai/dsh-client-ui-conversation@0.2.2-rc.5':
-    hash: e433e39bee465bf64743ec59015ea9eac951f0260d620e74f0798c7eea5e8fbe
+    hash: 2728e0a08f3eccd2a52c60f81e6544f8a7879f1dabef867f17af270577b3a679
     path: patches/@deepseek-ai__dsh-client-ui-conversation@0.2.2-rc.5.patch
   '@deepseek-ai/dsh-client-ui-layout@0.2.2-rc.5':
     hash: a4bf3ab111de5b126d5bbb12a56a84c60d9ce902ea9b9a23c03ba4291c869b19
@@ -324,7 +324,7 @@ importers:
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
       '@deepseek-ai/dsh-client-ui-conversation':
         specifier: 0.2.2-rc.5
-        version: 0.2.2-rc.5(patch_hash=e433e39bee465bf64743ec59015ea9eac951f0260d620e74f0798c7eea5e8fbe)(@deepseek-ai/cordis@4.1.0)
+        version: 0.2.2-rc.5(patch_hash=2728e0a08f3eccd2a52c60f81e6544f8a7879f1dabef867f17af270577b3a679)(@deepseek-ai/cordis@4.1.0)
       '@deepseek-ai/dsh-client-ui-cordis':
         specifier: 0.2.2-rc.5
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
@@ -1898,7 +1898,7 @@ importers:
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
       '@deepseek-ai/dsh-client-ui-conversation':
         specifier: 0.2.2-rc.5
-        version: 0.2.2-rc.5(patch_hash=e433e39bee465bf64743ec59015ea9eac951f0260d620e74f0798c7eea5e8fbe)(@deepseek-ai/cordis@4.1.0)
+        version: 0.2.2-rc.5(patch_hash=2728e0a08f3eccd2a52c60f81e6544f8a7879f1dabef867f17af270577b3a679)(@deepseek-ai/cordis@4.1.0)
       '@deepseek-ai/dsh-client-ui-cordis':
         specifier: 0.2.2-rc.5
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
@@ -3287,7 +3287,7 @@ importers:
         version: 0.2.2-rc.5(patch_hash=797348376091eab4d6b1c06fcb48b5ac08dcbd1e7ec89284fe2a3ca8404e6f00)(@deepseek-ai/cordis@4.1.0)
       '@deepseek-ai/dsh-client-ui-conversation':
         specifier: 0.2.2-rc.5
-        version: 0.2.2-rc.5(patch_hash=e433e39bee465bf64743ec59015ea9eac951f0260d620e74f0798c7eea5e8fbe)(@deepseek-ai/cordis@4.1.0)
+        version: 0.2.2-rc.5(patch_hash=2728e0a08f3eccd2a52c60f81e6544f8a7879f1dabef867f17af270577b3a679)(@deepseek-ai/cordis@4.1.0)
       '@deepseek-ai/dsh-client-ui-trajectory':
         specifier: 0.2.2-rc.5
         version: 0.2.2-rc.5(patch_hash=d08c6ec1a3758afed3c612b41fd6a0569f1dc778620fa288fbc4a8419fc07b02)(@deepseek-ai/cordis@4.1.0)
@@ -3323,7 +3323,7 @@ importers:
         version: 0.2.2-rc.5(patch_hash=8271b16071d332fdfbafec2b89a93d83c3e9975dfda4cd3add61136e818427f6)(78f1cb19bef87ebcbea25a1ea8812a85)
       '@deepseek-ai/dsh-client-ui-conversation':
         specifier: 0.2.2-rc.5
-        version: 0.2.2-rc.5(patch_hash=e433e39bee465bf64743ec59015ea9eac951f0260d620e74f0798c7eea5e8fbe)(@deepseek-ai/cordis@4.1.0)
+        version: 0.2.2-rc.5(patch_hash=2728e0a08f3eccd2a52c60f81e6544f8a7879f1dabef867f17af270577b3a679)(@deepseek-ai/cordis@4.1.0)
       '@deepseek-ai/dsh-client-ui-model-selection':
         specifier: 0.2.2-rc.5
         version: 0.2.2-rc.5(patch_hash=32d8d4d519e952408a986d18d8e1978006a062919ca66879b780ecfe5547c87f)(@deepseek-ai/cordis@4.1.0)
@@ -3459,7 +3459,7 @@ importers:
         version: 0.2.2-rc.5(patch_hash=797348376091eab4d6b1c06fcb48b5ac08dcbd1e7ec89284fe2a3ca8404e6f00)(@deepseek-ai/cordis@4.1.0)
       '@deepseek-ai/dsh-client-ui-conversation':
         specifier: 0.2.2-rc.5
-        version: 0.2.2-rc.5(patch_hash=e433e39bee465bf64743ec59015ea9eac951f0260d620e74f0798c7eea5e8fbe)(@deepseek-ai/cordis@4.1.0)
+        version: 0.2.2-rc.5(patch_hash=2728e0a08f3eccd2a52c60f81e6544f8a7879f1dabef867f17af270577b3a679)(@deepseek-ai/cordis@4.1.0)
       '@deepseek-ai/dsh-client-ui-model-selection':
         specifier: 0.2.2-rc.5
         version: 0.2.2-rc.5(patch_hash=32d8d4d519e952408a986d18d8e1978006a062919ca66879b780ecfe5547c87f)(@deepseek-ai/cordis@4.1.0)
@@ -3925,7 +3925,7 @@ importers:
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
       '@deepseek-ai/dsh-client-ui-conversation':
         specifier: 0.2.2-rc.5
-        version: 0.2.2-rc.5(patch_hash=e433e39bee465bf64743ec59015ea9eac951f0260d620e74f0798c7eea5e8fbe)(@deepseek-ai/cordis@4.1.0)
+        version: 0.2.2-rc.5(patch_hash=2728e0a08f3eccd2a52c60f81e6544f8a7879f1dabef867f17af270577b3a679)(@deepseek-ai/cordis@4.1.0)
       '@deepseek-ai/dsh-client-ui-cordis':
         specifier: 0.2.2-rc.5
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
@@ -14446,7 +14446,7 @@ snapshots:
     dependencies:
       '@deepseek-ai/cordis': 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
 
-  '@deepseek-ai/dsh-client-ui-conversation@0.2.2-rc.5(patch_hash=e433e39bee465bf64743ec59015ea9eac951f0260d620e74f0798c7eea5e8fbe)(@deepseek-ai/cordis@4.1.0)':
+  '@deepseek-ai/dsh-client-ui-conversation@0.2.2-rc.5(patch_hash=2728e0a08f3eccd2a52c60f81e6544f8a7879f1dabef867f17af270577b3a679)(@deepseek-ai/cordis@4.1.0)':
     dependencies:
       '@deepseek-ai/cordis': 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
       '@deepseek-ai/schemastery': 3.19.0
@@ -17208,7 +17208,7 @@ snapshots:
       '@deepseek-ai/dsh-client-ui-chat': 0.2.2-rc.5(patch_hash=797348376091eab4d6b1c06fcb48b5ac08dcbd1e7ec89284fe2a3ca8404e6f00)(@deepseek-ai/cordis@4.1.0)
       '@deepseek-ai/dsh-client-ui-commands': 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
       '@deepseek-ai/dsh-client-ui-context-menu': 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
-      '@deepseek-ai/dsh-client-ui-conversation': 0.2.2-rc.5(patch_hash=e433e39bee465bf64743ec59015ea9eac951f0260d620e74f0798c7eea5e8fbe)(@deepseek-ai/cordis@4.1.0)
+      '@deepseek-ai/dsh-client-ui-conversation': 0.2.2-rc.5(patch_hash=2728e0a08f3eccd2a52c60f81e6544f8a7879f1dabef867f17af270577b3a679)(@deepseek-ai/cordis@4.1.0)
       '@deepseek-ai/dsh-client-ui-cordis': 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
       '@deepseek-ai/dsh-client-ui-deliverables': 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
       '@deepseek-ai/dsh-client-ui-directory-picker-browse': 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)

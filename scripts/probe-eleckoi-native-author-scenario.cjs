@@ -247,6 +247,14 @@ exports.runNativeAuthorScenario = async ({ window, ready, cookie, waitFor, reque
   assert.equal(await window.webContents.executeJavaScript(`${settingsPage}.contentDocument.querySelector('#multiplier').value`), '3')
   const desktopShot = join(tmpdir(), 'eleckoi-native-script-panel-desktop.png'), mobileShot = join(tmpdir(), 'eleckoi-native-script-panel-mobile.png')
   writeFileSync(desktopShot, (await window.webContents.capturePage()).toPNG())
+  const composerFitsHistory = `(() => {
+    const seat = document.querySelector('[data-composer-seat]')
+    const history = seat?.parentElement.querySelector('[data-conversation-scroll]')
+    return !!history && Math.abs(seat.getBoundingClientRect().width - history.clientWidth) < 1
+      && history.style.getPropertyValue('--dsh-composer-height') === seat.offsetHeight + 'px'
+  })()`
+  window.setContentSize(900, 780)
+  await waitFor(`innerWidth>=900&&innerWidth<=920&&${composerFitsHistory}`, 'Composer did not align at the desktop minimum width')
   const compactPaint = new Promise((resolve, reject) => {
     const timer = setTimeout(() => { window.webContents.removeListener('paint', painted); reject(new Error('Compact script panel did not repaint')) }, 15000)
     const painted = (_event, _dirty, image) => {
@@ -258,9 +266,10 @@ exports.runNativeAuthorScenario = async ({ window, ready, cookie, waitFor, reque
   window.setContentSize(390, 780)
   window.webContents.invalidate()
   await waitFor(`window.innerWidth<=400&&window.innerHeight<=800&&document.querySelector('.native-script-modal').getBoundingClientRect().width<=window.innerWidth&&document.querySelector('.native-script-modal').getBoundingClientRect().height<=window.innerHeight`, 'Script panel exceeded the compact viewport')
+  await waitFor(composerFitsHistory, 'Composer did not follow the compact conversation width')
   writeFileSync(mobileShot, (await compactPaint).toPNG())
   window.setContentSize(1440, 1000)
-  await waitFor(`window.innerWidth>=1400`, 'Desktop viewport did not return')
+  await waitFor(`window.innerWidth>=1400&&${composerFitsHistory}`, 'Desktop composer did not realign after resizing')
   await window.webContents.executeJavaScript(`(() => {
     const doc=${settingsPage}.contentDocument;doc.querySelector('#multiplier').value='3';doc.querySelector('#save-settings').click();
   })()`)
