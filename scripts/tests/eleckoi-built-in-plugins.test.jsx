@@ -273,7 +273,7 @@ describe('ElecKoi built-in bundle details', () => {
             const layout = registration.factory(name => ({
                 'react': React, 'react/jsx-runtime': Jsx, '@deepseek-ai/dsh-client-store': Store,
             })[name]);
-            runInNewContext(readFileSync(resolve('packages/client/features/dsh-client-shell/src/client.js'), 'utf8'), { window, CustomEvent, AbortController });
+            runInNewContext(readFileSync(resolve('packages/client/features/dsh-client-shell/src/client.js'), 'utf8'), { window, document: window.document, CustomEvent, AbortController });
             const locale = { ...observable({ revision: 0 }), register: () => () => {}, bind: () => key => key };
             const theme = { getTheme: () => ({ active: { colorScheme: 'light', tokens: {} }, fontSizes: {}, fontFamilies: {} }) };
             registration.factory(name => name === 'react' ? react : name === '@deepseek-ai/dsh-client-ui-layout' ? layout : primitives).apply({

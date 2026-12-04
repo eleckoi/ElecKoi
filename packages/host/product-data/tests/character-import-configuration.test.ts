@@ -35,7 +35,7 @@ function setup() {
   const transfer = new CharacterTransferService(database, characters, settings, variables, regex, undefined, scripts, undefined, undefined, frontends())
   return { root, database, characters, scripts, presets, regex, settings, variables, frontends, transfer }
 }
-const input = (file: { fileName: string; mimeType: string; base64: string }) => ({ displayName: file.fileName, mimeType: file.mimeType, base64: file.base64 })
+const input = (file: { fileName: string; base64: string }) => ({ displayName: file.fileName, bytes: Buffer.from(file.base64, 'base64') })
 const rules = [true, false].map((enabled, index) => ({ id: `synthetic-regex-${index}`, name: `Synthetic regex ${index}`,
   pattern: index ? 'BETA' : 'ALPHA', replacement: index ? 'OFF' : 'ACTIVE', targets: ['AiOutput' as const], enabled,
   displayOnly: true, promptOnly: false, runOnEdit: true, order: index, trimStrings: [], minDepth: null, maxDepth: null, substituteRegex: 0 as const }))
@@ -107,7 +107,8 @@ it.each(['json', 'png'] as const)('preserves preset regex library switches throu
   for (const enabled of [false, true]) {
     const source = setup(), target = setup(), id = source.presets.create('Synthetic preset').id
     source.regex.saveEditor({ ...source.regex.readEditor({ scope: 'preset', ownerId: id }), agentPresetEnabled: enabled, agentPresetRules: rules })
-    const imported = target.presets.import(input(source.presets.export(id, format)), 'eleckoi').preset.id
+    const { fileName, mimeType, base64 } = source.presets.export(id, format)
+    const imported = target.presets.import({ displayName: fileName, mimeType, base64 }, 'eleckoi').preset.id
     const check = () => {
       expect(target.regex.scopeEnabled('preset', imported)).toBe(enabled)
       expect(target.regex.readScope('preset', imported).map(rule => rule.enabled)).toEqual([true, false])

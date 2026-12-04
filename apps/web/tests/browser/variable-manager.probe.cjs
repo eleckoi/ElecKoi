@@ -30,11 +30,21 @@ async function readLayout(width, theme) {
     result.fonts.selectedDirectory = font('.vm-directory-row.selected .vm-directory-select');
     const indicator = style('.vm-tabs > [aria-selected="true"]', '::after');
     const search = '.vm-toolbar-search';
+    const field = find(search);
     const input = find(`${search} input`);
+    const borderAfterFocusChange = async () => {
+      // Flush style so any focus transition is visible to getAnimations().
+      const computed = getComputedStyle(field);
+      const border = computed.borderTopColor;
+      const transitions = field.getAnimations().filter(animation => animation.transitionProperty?.startsWith('border-'));
+      if (!transitions.length) return border;
+      await Promise.all(transitions.map(animation => animation.finished));
+      return computed.borderTopColor;
+    };
     input.blur();
-    const searchBorder = style(search).borderTopColor;
+    const searchBorder = await borderAfterFocusChange();
     input.focus();
-    await new Promise(resolve => requestAnimationFrame(resolve));
+    const focusBorder = await borderAfterFocusChange();
     result.readability = {
       indicator: parseFloat(indicator.height) >= 2 && indicator.backgroundColor !== 'rgba(0, 0, 0, 0)',
       selectedDirectory: style('.vm-directory-row.selected').backgroundColor !== style('.vm-directory-row:not(.selected)').backgroundColor,
@@ -42,7 +52,7 @@ async function readLayout(width, theme) {
       tableBorder: borderVisible('.vm-browser', 'Top') && borderVisible('.vm-directory', 'Right'),
       versionBorder: borderVisible('.vm-config-trigger', 'Top'),
       searchBorder: borderVisible(search, 'Top'),
-      searchFocus: document.activeElement === input && style(search).borderTopColor !== searchBorder,
+      searchFocus: document.activeElement === input && field.matches(':focus-within') && focusBorder !== searchBorder,
       searchPlaceholder: style(`${search} input`, '::placeholder').color,
       searchBackground: style(search).backgroundColor,
     };

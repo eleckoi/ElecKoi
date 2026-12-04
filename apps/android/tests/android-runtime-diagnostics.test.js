@@ -24,7 +24,8 @@ it('keeps runtime error names and stacks after readiness, omits product objects 
 });
 it('correlates native back through extension and page while keeping command payloads out of diagnostics', async () => {
   const dom = setup(), { window } = dom, messages = []; let nativeCommand;
-  const port = { onMessage: { addListener: fn => nativeCommand = fn }, postMessage: entry => messages.push(entry) };
+  const port = { onMessage: { addListener: fn => nativeCommand = fn }, onDisconnect: { addListener: () => {} },
+    postMessage: entry => messages.push(entry) };
   try {
     window.browser = { runtime: { connectNative: () => port } };
     window.postMessage = data => queueMicrotask(() => window.dispatchEvent(new window.MessageEvent('message', { source: window, origin: window.location.origin, data })));

@@ -45,7 +45,7 @@ import Storage from '@deepseek-ai/dsh-storage'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import { creatorStudioProjection, CREATOR_STUDIO_EVENT } from '../../packages/client/features/dsh-client-creator-studio/src/host/projection.mjs'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, resolve } from 'node:path'
@@ -271,7 +271,8 @@ describe('Creator studio uploaded-file composition', { timeout: 30_000 }, () => 
     const { agent } = await f.sendFile(f.opened.sessionId, { content: bytes, name: `合成角色.${format}`, text: '把附件转换成 ElecKoi 卡' })
     const events = agent.session.snapshotEvents()
     expect(f.requests, JSON.stringify(events.filter(event => event.type === 'turn/end' || event.type === 'tool/result').slice(-2))).toHaveLength(8)
-    expect(events.find(event => event.type === 'deliverables/presented')?.data.files).toMatchObject([{ path: exported.file_path }])
+    const delivered = events.find(event => event.type === 'deliverables/presented')?.data.files
+    expect(delivered?.map(file => realpathSync(file.path))).toEqual([realpathSync(exported.file_path)])
     const decoded = decodeCharacterCard(readFileSync(exported.file_path), 'eleckoi')
     expect(decoded.packageData.character).toMatchObject({ name: card.data.name, authorName: card.data.creator })
     expect(decoded.packageData.scriptLibrary?.trees).toEqual([])

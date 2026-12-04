@@ -34,7 +34,7 @@ function setup() {
 }
 const extensions = { tavern_helper: { scripts: [{ type: 'script', id: 'synthetic-script', name: 'Synthetic script',
   enabled: true, content: 'throw new Error("Synthetic program must not run");' }], variables: { setting: 3 } } }
-const input = (value: unknown) => ({ displayName: 'synthetic.json', mimeType: 'application/json', base64: Buffer.from(JSON.stringify(value)).toString('base64') })
+const input = (value: unknown) => ({ displayName: 'synthetic.json', bytes: Buffer.from(JSON.stringify(value)) })
 
 describe('format imports do not install external script programs', () => {
   it('imports character fields and openings without creating an executable native script library', () => {
@@ -53,9 +53,10 @@ describe('format imports do not install external script programs', () => {
   it('imports preset entries without installing bundled external programs or changing global native scripts', () => {
     const f = setup()
     const global = f.scripts.save({ ...f.scripts.get('global', ''), variables: { nativeSetting: 5 } })
-    const imported = f.presets.import(input({ name: 'Synthetic preset',
+    const { displayName, bytes } = input({ name: 'Synthetic preset',
       prompts: [{ identifier: 'synthetic-prompt', name: 'Prompt', content: 'Synthetic instruction', role: 'system' }],
-      prompt_order: [{ character_id: 100001, order: [{ identifier: 'synthetic-prompt', enabled: true }] }], extensions }), 'sillytavern')
+      prompt_order: [{ character_id: 100001, order: [{ identifier: 'synthetic-prompt', enabled: true }] }], extensions })
+    const imported = f.presets.import({ displayName, mimeType: 'application/json', base64: bytes.toString('base64') }, 'sillytavern')
     expect(imported.preset).toMatchObject({ name: 'Synthetic preset' })
     expect(JSON.stringify(imported.preset)).toContain('Synthetic instruction')
     expect(f.scripts.exists('preset', imported.preset.id)).toBe(false)

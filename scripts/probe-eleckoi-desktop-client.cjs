@@ -227,7 +227,14 @@ async function main() {
     captionFill = color
   })
   disposeNative = installProbeDesktopNative({ window, root, getReady: () => ({ ...ready, cookie }), host, overlays: updateOverlays })
-  window.webContents.on('console-message', ({ level, message }) => {
+  window.webContents.on('console-message', ({ level, message, sourceId, lineNumber, frame }) => {
+    // Chromium may defer layout notifications while the author probe changes the viewport.
+    // Preserve the notice and keep checking the panel geometry and real script failures.
+    if (nativeAuthorMode && frame && frame === window.webContents.mainFrame && sourceId === frame.url && lineNumber === 0
+      && message === 'ResizeObserver loop completed with undelivered notifications.') {
+      process.stderr.write(`Native author layout diagnostic: ${message}\n`)
+      return
+    }
     if (level === 'error' || message.includes('initial Session restoration failed:')) errors.push(message)
   })
   const executeJavaScript = window.webContents.executeJavaScript.bind(window.webContents)

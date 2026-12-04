@@ -43,8 +43,12 @@ function files(path: string) {
   writeFileSync(join(path, 'assets', 'data.bin'), binary)
   writeFileSync(join(path, 'helpers', 'empty.json'), '')
 }
-function input(exported: { fileName: string; mimeType: string; base64: string }) {
-  return { displayName: exported.fileName, mimeType: exported.mimeType, base64: exported.base64 }
+function cardInput(exported: { fileName: string; base64: string }) {
+  return { displayName: exported.fileName, bytes: Buffer.from(exported.base64, 'base64') }
+}
+
+function presetInput({ fileName, mimeType, base64 }: { fileName: string; mimeType: string; base64: string }) {
+  return { displayName: fileName, mimeType, base64 }
 }
 
 it.each([['character', 'png'], ['character', 'zip'], ['preset', 'png'], ['preset', 'json']] as const)('persists EJS solely as regex replacement through %s %s round trips', (scope, format) => {
@@ -61,8 +65,8 @@ it.each([['character', 'png'], ['character', 'zip'], ['preset', 'png'], ['preset
     regex.saveEditor({ ...collection, [key]: [rule] })
     const exported = scope === 'character' ? source.transfer.export(ownerId, format) : source.presets.export(ownerId, format)
     const importedOwner = scope === 'character'
-      ? target.transfer.commit(target.transfer.prepare([input(exported)], 'eleckoi').token).importedCharacterIds[0]!
-      : target.presets.import(input(exported), 'eleckoi').preset.id
+      ? target.transfer.commit(target.transfer.prepare([cardInput(exported)], 'eleckoi').token).importedCharacterIds[0]!
+      : target.presets.import(presetInput(exported), 'eleckoi').preset.id
     const read = () => new RegexRuleRepository(target.database, target.presets).readEditor({ scope, ownerId: importedOwner })[key]
     const saved = read()
     expect(saved).toEqual([{ ...rule, id: scope === 'preset' ? expect.any(String) : rule.id }])
@@ -96,8 +100,8 @@ describe('native script file transfer', () => {
         ? source.transfer.export(ownerId, format)
         : source.presets.export(ownerId, format as 'json' | 'png')
       const importedId = scope === 'character'
-        ? target.transfer.commit(target.transfer.prepare([input(exported)], 'eleckoi').token).importedCharacterIds[0]!
-        : target.presets.import(input(exported), 'eleckoi').preset.id
+        ? target.transfer.commit(target.transfer.prepare([cardInput(exported)], 'eleckoi').token).importedCharacterIds[0]!
+        : target.presets.import(presetInput(exported), 'eleckoi').preset.id
       const expected = { enabled, trees: mixedTrees, variables: { librarySetting: 5 } }
       expect(target.scripts.get(scope, importedId)).toMatchObject(expected)
       target.database.close(); target.database.open()
@@ -110,7 +114,7 @@ describe('native script file transfer', () => {
     const f = setup()
     f.characters.create({ id: 'synthetic-source', name: 'Synthetic source', persona: { assistant_name: 'Synthetic source' } })
     const document = f.transfer.export('synthetic-source', 'png')
-    const preview = f.transfer.prepare(Array.from({ length: 101 }, (_, index) => ({ ...input(document), displayName: `synthetic-card-${index}.png` })), 'eleckoi')
+    const preview = f.transfer.prepare(Array.from({ length: 101 }, (_, index) => ({ ...cardInput(document), displayName: `synthetic-card-${index}.png` })), 'eleckoi')
     expect(preview.items).toHaveLength(101)
     expect(preview.items.every(item => item.importable)).toBe(true)
     const result = f.transfer.commit(preview.token)
@@ -131,7 +135,7 @@ describe('native script file transfer', () => {
     files(source.scripts.workspace('character', 'synthetic-character').path)
     source.scripts.save({ ...source.scripts.get('global', ''), trees: [{ ...script, id: 'synthetic-global', content: 'export const globalValue = 7;' }] })
     const exported = source.transfer.export('synthetic-character', format)
-    const preview = target.transfer.prepare([input(exported)], 'eleckoi')
+    const preview = target.transfer.prepare([cardInput(exported)], 'eleckoi')
     expect(preview.items[0]).toMatchObject({ importable: true, errorMessage: '' })
     const id = target.transfer.commit(preview.token).importedCharacterIds[0]!
     assertWorkspace(target.scripts, 'character', id)
@@ -147,7 +151,7 @@ describe('native script file transfer', () => {
     source.scripts.save({ ...source.scripts.get('preset', presetId), trees, enabled: true, variables: { librarySetting: 5 } })
     files(source.scripts.workspace('preset', presetId).path)
     const exported = source.presets.export(presetId, format)
-    const imported = target.presets.import(input(exported), 'eleckoi')
+    const imported = target.presets.import(presetInput(exported), 'eleckoi')
     assertWorkspace(target.scripts, 'preset', imported.preset.id)
     expect(target.scripts.get('global', '').trees).toEqual([])
     expect(target.characters.get().items).toEqual([])
@@ -173,8 +177,7 @@ describe('native script file transfer', () => {
     source.characters.create({ id: 'synthetic-character', name: 'Synthetic character' })
     const root = characterExportRoot(source.transfer.export('synthetic-character', 'png'))
     root.script_library.files = attachments
-    const preview = target.transfer.prepare([{ displayName: 'synthetic.json', mimeType: 'application/json',
-      base64: Buffer.from(JSON.stringify(root)).toString('base64') }], 'eleckoi')
+    const preview = target.transfer.prepare([{ displayName: 'synthetic.json', bytes: Buffer.from(JSON.stringify(root)) }], 'eleckoi')
     expect(preview.items[0]).toMatchObject({ importable: false, errorMessage: expect.any(String) })
     expect(preview.items[0]!.errorMessage.length).toBeGreaterThan(0)
     expect(target.characters.get().items).toEqual([])
@@ -189,8 +192,7 @@ describe('native script file transfer', () => {
     root.script_library.files = [{ path: source.scripts.workspace('character', 'synthetic-character').entries[0]!.file,
       data: Buffer.from('export const wrong = true;').toString('base64') }]
     const shared = target.scripts.save({ ...target.scripts.get('global', ''), trees })
-    const preview = target.transfer.prepare([{ displayName: 'synthetic.json', mimeType: 'application/json',
-      base64: Buffer.from(JSON.stringify(root)).toString('base64') }], 'eleckoi')
+    const preview = target.transfer.prepare([{ displayName: 'synthetic.json', bytes: Buffer.from(JSON.stringify(root)) }], 'eleckoi')
     expect(() => target.transfer.commit(preview.token)).toThrow('不能覆盖登记的入口')
     expect(target.characters.get().items).toEqual([])
     expect(target.scripts.get('global', '')).toEqual(shared)
@@ -208,7 +210,7 @@ describe('native script file transfer', () => {
       if (target.database.native.prepare('SELECT scope FROM script_libraries').get()) throw new Error('Synthetic commit failure')
       return result
     }))
-    expect(() => target.presets.import(input(exported), 'eleckoi')).toThrow('Synthetic commit failure')
+    expect(() => target.presets.import(presetInput(exported), 'eleckoi')).toThrow('Synthetic commit failure')
     failure.mockRestore()
     expect(target.presets.catalog()).toEqual(previous)
     expect(target.database.native.prepare('SELECT * FROM script_libraries').all()).toEqual([])

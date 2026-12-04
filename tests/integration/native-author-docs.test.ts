@@ -70,7 +70,7 @@ describe('native author developer documentation and examples', () => {
     const presets = new AgentPresetRepository(database, undefined, scripts)
     const transfer = new CharacterTransferService(database, characters, settings, configs, new RegexRuleRepository(database, presets), undefined, scripts)
     const document = (name: string) => ({ displayName: name, mimeType: 'application/json', base64: Buffer.from(read(name)).toString('base64') })
-    const preview = transfer.prepare([document('example.character.json')], 'eleckoi')
+    const preview = transfer.prepare([{ displayName: 'example.character.json', bytes: Buffer.from(read('example.character.json')) }], 'eleckoi')
     expect(preview.items[0]).toMatchObject({ importable: true, errorMessage: '' })
     const characterId = transfer.commit(preview.token).importedCharacterIds[0]!
     const library = scripts.get('character', characterId), workspace = scripts.workspace('character', characterId)
@@ -103,7 +103,7 @@ describe('native author developer documentation and examples', () => {
     nativeSettings.versions[0].entries.push({ id: 'synthetic-option', kind: 'normal', title: '合成选项', content: '合成条目正文', group_id: 'synthetic-folder',
       enabled: true, trigger_mode: 'always', position: 'instructions', prompt_position_id: 'synthetic-position', insert_role: 'system' })
     nativeRoot.setting_library = JSON.stringify(nativeSettings)
-    const nativeDocument = { displayName: 'synthetic-card.json', mimeType: 'application/json', base64: Buffer.from(JSON.stringify(nativeRoot)).toString('base64') }
+    const nativeDocument = { displayName: 'synthetic-card.json', bytes: Buffer.from(JSON.stringify(nativeRoot)) }
     const first = transfer.commit(transfer.prepare([nativeDocument], 'eleckoi').token).importedCharacterIds[0]!
     const second = transfer.commit(transfer.prepare([nativeDocument], 'eleckoi').token).importedCharacterIds[0]!
     expect(second).not.toBe(first)

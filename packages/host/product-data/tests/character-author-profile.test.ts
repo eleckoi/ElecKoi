@@ -54,7 +54,7 @@ it.each(['png', 'zip'] as const)('round trips author name and owned avatar in %s
   expect(decoded.packageData.character.authorName).toBe('原作者 ✨')
   expect(decoded.packageData.assets.find(asset => asset.key === 'author.avatar')?.bytes).toEqual(Buffer.from(image.split(',')[1]!, 'base64'))
   expect(JSON.stringify(decoded.packageData.character)).not.toContain('eleckoi-media:')
-  const preview = transfers.prepare([{ displayName: exported.fileName, mimeType: exported.mimeType, base64: exported.base64 }], 'eleckoi')
+  const preview = transfers.prepare([{ displayName: exported.fileName, bytes: Buffer.from(exported.base64, 'base64') }], 'eleckoi')
   const id = transfers.commit(preview.token).importedCharacterIds[0]!
   database.close(); database.open()
   const imported = characters.get().items.find(item => item.id === id)!
@@ -67,7 +67,7 @@ it.each(['png', 'zip'] as const)('round trips author name and owned avatar in %s
 it('reads Tavern creator as author and leaves older cards without authors empty', () => {
   const { transfers, characters } = harness()
   for (const creator of ['酒馆原作者', undefined]) {
-    const preview = transfers.prepare([{ displayName: 'card.json', mimeType: 'application/json', base64: Buffer.from(JSON.stringify({ spec: 'chara_card_v2', data: { name: '角色', creator, creator_notes: '这是说明，不是作者名' } })).toString('base64') }], 'sillytavern')
+    const preview = transfers.prepare([{ displayName: 'card.json', bytes: Buffer.from(JSON.stringify({ spec: 'chara_card_v2', data: { name: '角色', creator, creator_notes: '这是说明，不是作者名' } })) }], 'sillytavern')
     const id = transfers.commit(preview.token).importedCharacterIds[0]!
     expect(characters.get().items.find(item => item.id === id)).toMatchObject({ authorName: creator ?? '', authorAvatar: '' })
   }

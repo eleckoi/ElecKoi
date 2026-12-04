@@ -63,8 +63,7 @@ function setup() {
       extensions: { tavern_helper: { scripts: [{ type: 'script', enabled: true, content: sourceSchema }] } },
     },
   }
-  const preview = transfers.prepare([{ displayName: 'synthetic.json', mimeType: 'application/json',
-    base64: Buffer.from(JSON.stringify(card)).toString('base64') }], 'sillytavern')
+  const preview = transfers.prepare([{ displayName: 'synthetic.json', bytes: Buffer.from(JSON.stringify(card)) }], 'sillytavern')
   expect(preview.items[0]?.importable).toBe(true)
   const characterId = transfers.commit(preview.token).importedCharacterIds[0]!
   return { database, directory, libraries, variables, conversations, states, characterId, transfers }

@@ -200,10 +200,10 @@ describe('character card import', () => {
     const flat = { name: '合成空白 V1', description: '', first_mes: '' }
     const png = writePngText(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'),
       new Map([['chara', Buffer.from(jsonBytes({ name: '合成空白 PNG', creatorcomment: '合成旧版作者备注' })).toString('base64')]]))
-    const input = (displayName: string, bytes: Uint8Array, mimeType = 'application/json') => ({ displayName, mimeType, base64: Buffer.from(bytes).toString('base64') })
+    const input = (displayName: string, bytes: Uint8Array) => ({ displayName, bytes: Buffer.from(bytes) })
     const preview = transfers.prepare([
       input('flat.json', jsonBytes(flat)),
-      input('flat.png', png, 'image/png'),
+      input('flat.png', png),
       input('v2.json', jsonBytes({ spec: 'chara_card_v2', spec_version: '2.0', data: { name: '合成空白 V2' } })),
       input('v3.json', jsonBytes({ spec: 'chara_card_v3', spec_version: '3.0', data: { name: '合成空白 V3', description: '', first_mes: '' } })),
       input('broken.json', jsonBytes({ ...flat, spec: 'chara_card_v2', data: null })),
@@ -354,8 +354,7 @@ describe('character card import', () => {
 
     const preview = transfers.prepare([{
       displayName: zipExport.fileName,
-      mimeType: zipExport.mimeType,
-      base64: zipExport.base64
+      bytes: Buffer.from(zipExport.base64, 'base64')
     }], 'eleckoi')
     const imported = transfers.commit(preview.token)
     const importedId = imported.importedCharacterIds[0]!
@@ -394,8 +393,7 @@ describe('character card import', () => {
     )
     const preview = transfers.prepare([{
       displayName: 'synthetic-character.json',
-      mimeType: 'application/json',
-      base64: Buffer.from(JSON.stringify(card)).toString('base64')
+      bytes: Buffer.from(JSON.stringify(card))
     }], 'sillytavern')
 
     expect(preview.items[0]).toMatchObject({ name: '测试角色甲', importable: true, imageAvailable: false })
@@ -464,8 +462,7 @@ describe('character card import', () => {
     const transfers = new CharacterTransferService(database, characters, settingLibraries, variables, regexRules)
     const preview = transfers.prepare([{
       displayName: 'solid-background.json',
-      mimeType: 'application/json',
-      base64: Buffer.from(JSON.stringify(tavernCard('纯色背景角色'))).toString('base64')
+      bytes: Buffer.from(JSON.stringify(tavernCard('纯色背景角色')))
     }], 'sillytavern')
 
     const result = transfers.commit(preview.token)

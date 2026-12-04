@@ -161,7 +161,7 @@ describe('character cards exclude user grouping', () => {
       new Map([['eleckoi-card', gzipSync(Buffer.from(source)).toString('base64')]]))
     expect(decodeCharacterCard(bytes, 'eleckoi').packageData.character).not.toHaveProperty('group')
     const preview = transfers.prepare([{ displayName: `synthetic-old-card.${format}`,
-      mimeType: format === 'json' ? 'application/json' : 'image/png', base64: Buffer.from(bytes).toString('base64') }], 'eleckoi')
+      bytes: Buffer.from(bytes) }], 'eleckoi')
     expect(preview.items[0]!.errorMessage).toBe('')
     const imported = transfers.commit(preview.token)
     expect(imported.importedCharacterIds).toHaveLength(1)

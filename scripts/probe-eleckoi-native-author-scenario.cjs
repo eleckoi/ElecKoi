@@ -103,8 +103,8 @@ exports.runNativeAuthorScenario = async ({ window, ready, cookie, waitFor, reque
   await window.loadURL(`dsh-app://app/?view=character-editor&character=${characterId}`)
   await waitFor(`document.querySelector('#character-editor-navigation button[aria-label="前端"]')`, 'Character configuration frontend entry did not render')
   await window.webContents.executeJavaScript(`document.querySelector('#character-editor-navigation button[aria-label="前端"]').click()`)
-  const workbench = `document.querySelector('.character-frontend-editor')?.shadowRoot`
-  await waitFor(`${workbench}?.querySelector('[aria-label="角色前端包"] input[type="file"]')`, 'Native role package browser did not render')
+  const workbench = `document.querySelector('.character-frontend-editor [aria-label="角色前端包"]')`
+  await waitFor(`${workbench}?.querySelector('input[type="file"]')`, 'Native role package browser did not render')
   const { createRequire } = require('node:module')
   const { zipSync } = createRequire(require.resolve('@eleckoi/dsh-product-data'))('fflate')
   const files = {
@@ -407,11 +407,14 @@ exports.runNativeAuthorScenario = async ({ window, ready, cookie, waitFor, reque
   assert.deepEqual(errors, [], JSON.stringify(await window.webContents.executeJavaScript('window.__nativeDeletionFailures')))
   const examples = join(process.cwd(), 'packages', 'examples', 'native-author')
   process.stdout.write('Native author Client: scoped role deletion passed; importing published examples.\n')
-  const importDocument = name => ({ displayName: name, mimeType: 'application/json', base64: readFileSync(join(examples, name)).toString('base64') })
-  const preview = await call('eleckoiCharacters/prepareImport', { files: [importDocument('example.character.json')], source: 'eleckoi' })
+  const { prepareCharacterImport } = await import('./probe-character-import.mjs')
+  const cardName = 'example.character.json'
+  const preview = await prepareCharacterImport(ready, cookie, 'eleckoi', cardName, readFileSync(join(examples, cardName)))
   assert.equal(preview.items[0].importable, true)
   const exampleId = (await call('eleckoiCharacters/commitImport', { token: preview.token })).importedCharacterIds[0]
-  const examplePreset = (await call('eleckoiAgentPresets/import', { source: 'eleckoi', document: importDocument('example.preset.json'), purpose: 'roleplay' })).preset
+  const presetName = 'example.preset.json'
+  const document = { displayName: presetName, mimeType: 'application/json', base64: readFileSync(join(examples, presetName)).toString('base64') }
+  const examplePreset = (await call('eleckoiAgentPresets/import', { source: 'eleckoi', document, purpose: 'roleplay' })).preset
   assert.deepEqual(examplePreset.entries.filter(entry => entry.id.startsWith('example-')).map(entry => entry.id), ['example-brief', 'example-detailed'])
   await call('eleckoiAgentPresets/setActive', { presetId: examplePreset.id })
   const regex = await call('eleckoiCharacterConfiguration/readRegexRules', { characterId: exampleId })

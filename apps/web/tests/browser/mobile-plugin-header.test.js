@@ -28,12 +28,12 @@ it('uses the official mobile plugin header through scrolling, reentry and late s
     expect(row.outer,detail).toBe(false);expect(row.titleVisible,detail).toBe(true);
     expect(row.buttons,detail).toHaveLength(3);for(const button of row.buttons){expect(button.visible,detail).toBe(true);expect(button.clickable,detail).toBe(true)}
     expect(row.overflow,detail).toBe(false);expect(row.toolbarRight,detail).toBeLessThanOrEqual(row.width-19);
-    for(const key of ['barTop','barHeight','headHeight','firstTop','left','toolbarRight','textTop','textBottom','clip','rest'])expect(row[key],name+' '+key+' '+detail).toBeCloseTo(native[key],0);
+    for(const key of ['barTop','barHeight','headHeight','firstTop','left','toolbarRight','introTop','introBottom','clip','rest'])expect(row[key],name+' '+key+' '+detail).toBeCloseTo(native[key],0);
     expect(row.visible,detail).toBe(native.visible);expect(row.introInert,detail).toBe(native.introInert);
     if(row.scrollTop===0){expect(row.fullyVisible,detail).toBe(true);expect(row.introInert,detail).toBe(false);expect(row.overlap,detail).toBe(false)}
     if(name==='rest'){
      const initial=actual.find(item=>item.phase==='initial'&&item.width===row.width&&item.dark===row.dark&&item.tabs===row.tabs);
-     for(const key of ['barHeight','headHeight','left','toolbarRight','textTop','textBottom','rest'])expect(row[key],'restored '+key+' '+detail).toBeCloseTo(initial[key],0);
+     for(const key of ['barHeight','headHeight','left','toolbarRight','introTop','introBottom','rest'])expect(row[key],'restored '+key+' '+detail).toBeCloseTo(initial[key],0);
     }
     expect(row.enabled,detail).toBe(row.phase==='initial'?'false':'true');
    }

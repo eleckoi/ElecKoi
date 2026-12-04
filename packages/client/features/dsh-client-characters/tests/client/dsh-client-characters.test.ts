@@ -100,8 +100,7 @@ describe('DSH ElecKoi character client model', () => {
     expect(test.remotePrepare).toHaveBeenCalledExactlyOnceWith([
       { displayName: first.name, size: first.size }, { displayName: second.name, size: second.size },
     ], 'eleckoi', signal)
-    expect(slices[0].mock.calls).toEqual([[0, 4], [4, 5]])
-    expect(slices[1].mock.calls).toEqual([[0, second.size]])
+    expect(slices.map(slice => slice.mock.calls)).toEqual([[[0, 4], [4, 5]], [[0, second.size]]])
     expect(stream.dispose).toHaveBeenCalledOnce()
   })
 

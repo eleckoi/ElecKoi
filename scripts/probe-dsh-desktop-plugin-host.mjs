@@ -6,6 +6,7 @@ import { initProfile, readProfileManifest, writeProfileBundles } from '@deepseek
 import { PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
 import { DshDesktopPluginHost, ELECKOI_DESKTOP_BUNDLES } from '@eleckoi/desktop-host'
 import { readDshSessionLog } from '@eleckoi/dsh-runtime'
+import { prepareCharacterImport } from './probe-character-import.mjs'
 
 const require = createRequire(import.meta.url)
 // 设定库的 web 源用 @shared 别名（apps/web/vite.config.mjs），而本探针在 Electron 的 Node 里裸跑，
@@ -166,9 +167,7 @@ try {
     first_mes: 'Synthetic opening', character_book: { entries: [{ name: '[InitVar] Initial', enabled: false, content: '{"score":1}' }] },
     extensions: { tavern_helper: { scripts: [{ type: 'script', enabled: true,
       content: "import { registerMvuSchema } from 'https://testingcf.jsdelivr.net/gh/StageDog/tavern_resource/dist/util/mvu_zod.js'; const Schema = z.object({ score: z.number() }); eventOn('synthetic-event', () => Schema.parse({ score: 2 })); registerMvuSchema(Schema);" }] } } } }
-  const preview = await remoteCall(ready, cookie, 'eleckoiCharacters/prepareImport', { source: 'sillytavern', files: [{
-    displayName: 'synthetic-card.json', mimeType: 'application/json', base64: Buffer.from(JSON.stringify(card)).toString('base64'),
-  }] })
+  const preview = await prepareCharacterImport(ready, cookie, 'sillytavern', 'synthetic-card.json', Buffer.from(JSON.stringify(card)))
   if (!preview.items[0].importable || !preview.items[0].warnings.length) throw new Error('Variable rule warning blocked card import')
   const imported = await remoteCall(ready, cookie, 'eleckoiCharacters/commitImport', { token: preview.token })
   const importedCardId = imported.importedCharacterIds[0]

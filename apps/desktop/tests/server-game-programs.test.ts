@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -41,11 +41,12 @@ it.skipIf(!canCompile)('remembers a chosen EXE across launcher restarts and laun
   try {
     await writeFile(source, 'class TestGame { static void Main(string[] args) { System.IO.File.WriteAllText("started.txt", args.Length.ToString()); } }')
     await promisify(execFile)(compiler, ['/nologo', '/target:winexe', '/out:' + executable, source], { windowsHide: true })
-    await expect(new ServerGamePrograms(directory, errors).save(site, executable)).resolves.toBe(executable)
+    const canonicalExecutable = await realpath(executable)
+    await expect(new ServerGamePrograms(directory, errors).save(site, executable)).resolves.toBe(canonicalExecutable)
     const reopened = new ServerGamePrograms(directory, errors)
     await expect(reopened.read('https://other.example')).resolves.toBeUndefined()
     const selected = await reopened.read(site)
-    expect(selected).toBe(executable)
+    expect(selected).toBe(canonicalExecutable)
     await reopened.launch(selected!)
     await vi.waitFor(async () => {
       expect(await readFile(join(directory, 'started.txt'), 'utf8')).toBe('0')
