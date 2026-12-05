@@ -7,6 +7,10 @@
   "private": true,
   "type": "module",
   "main": "./out/main/main.js",
+  "imports": {
+    "#modules/diagnostics": "./src/main/modules/diagnostics/index.ts",
+    "#modules/updates": "./src/main/modules/updates/index.ts"
+  },
   "scripts": {
     "predev": "pnpm --dir ../.. prepare:desktop",
     "dev": "electron-vite dev",

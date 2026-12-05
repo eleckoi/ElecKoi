@@ -289,7 +289,7 @@ describe('opening configuration editor', () => {
     try {
       expect(editorText(view.container.querySelector('[role=textbox][aria-label="设定正文"]'))).toBe('body-first');
       await act(async () => view.root.render(component('second')));
-      expect(view.container.querySelector('input[aria-label="条目标题"]').value).toBe('second');
+      expect(view.container.querySelector('.setting-document-title h2').textContent).toBe('second');
       expect(editorText(view.container.querySelector('[role=textbox][aria-label="设定正文"]'))).toBe('body-second');
     } finally { await view.dispose(); }
   });

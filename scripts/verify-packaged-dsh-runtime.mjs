@@ -101,7 +101,8 @@ const probe = `
     await access(join(appAsar, 'node_modules', '@eleckoi', 'dsh-client-roleplay', 'src', 'index.js'))
     await access(join(appAsar, 'node_modules', '@eleckoi', 'dsh-client-roleplay', 'cordis.patch.yml'))
     for (const moduleName of [
-      'agent-preset-bridge.mjs', 'conversation-context.mjs', 'request-config.mjs',
+      'agent-preset-bridge.mjs', 'conversation-context.mjs', 'model-request-transforms.mjs', 'ordered-transforms.mjs',
+      'setting-selection-transforms.mjs', 'roleplay-reply-transforms.mjs', 'request-config.mjs',
       'session-snapshot.mjs', 'tool-policy.mjs', 'required-setting-cache.mjs'
     ]) {
       await access(join(appAsar, 'node_modules', '@eleckoi', 'dsh-client-roleplay', 'src', 'host', moduleName))

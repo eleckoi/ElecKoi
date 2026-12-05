@@ -46,7 +46,7 @@ app.whenReady().then(async () => {
       await wait('document.querySelectorAll(".setting-library-tree-row-content").length > 0');
       const closed = await evaluate(measure);
       await evaluate('document.querySelector(".setting-library-tree-label").click()');
-      await wait('Boolean(document.querySelector(".setting-document-title input"))');
+      await wait('Boolean(document.querySelector(".setting-document-title h2"))');
       await settleLayout();
       const open = await evaluate(measure);
       if (open.resizer) {
@@ -58,7 +58,7 @@ app.whenReady().then(async () => {
       await evaluate(`document.querySelector('.setting-library-tree-row-content [role=switch]').click()`);
       await wait(`document.querySelector('.setting-library-tree-row-content [role=switch]').getAttribute('aria-checked') !== ${JSON.stringify(wasChecked)}`);
       await evaluate('document.querySelectorAll(".setting-library-tree-label")[1].click()');
-      await wait('document.querySelector(".setting-document-title input").value === "合成提示词 2"');
+      await wait('document.querySelector(".setting-document-title h2").textContent === "合成提示词 2"');
       await evaluate(`document.querySelector('.setting-library-tree').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0}))`);
       await wait('Boolean(document.querySelector(".setting-document-empty"))');
       await settleLayout();
@@ -92,7 +92,7 @@ app.whenReady().then(async () => {
       for (const title of ['隐藏工具调用过程', '自动压缩摘要模板']) {
         await wait(`[...document.querySelectorAll('.setting-library-tree-label')].some(label => label.textContent === ${JSON.stringify(title)})`);
         await evaluate(`[...document.querySelectorAll('.setting-library-tree-label')].find(label => label.textContent === ${JSON.stringify(title)}).click()`);
-        await wait(`document.querySelector('.setting-document-title input')?.value === ${JSON.stringify(title)}`);
+        await wait(`document.querySelector('.setting-document-title h2')?.textContent === ${JSON.stringify(title)}`);
         await settleLayout();
         const gap = await evaluate(`(() => {
           const heading = document.querySelector('.setting-document-heading').getBoundingClientRect();

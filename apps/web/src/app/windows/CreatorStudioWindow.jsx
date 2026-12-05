@@ -13,9 +13,7 @@ import {
   DEFAULT_CANVAS_VIEWPORT,
 } from "../../modules/creatorStudio/index.js";
 import { DshPanelLeftIcon } from "../../ui/icons/dshComposerIcons.jsx";
-import { showCurrentWindow } from "../services/windowControls.js";
 import { WindowControls } from "./shell/components/TitleBar.jsx";
-import { bestEffort } from "../../utils/swallowedFailure.js";
 
 function CreatorStudioDevelopmentNotice({ onSimple, onDeveloper }) {
   const tUi = useProductTranslation();
@@ -57,7 +55,6 @@ export function CreatorStudioWindow({ characterCatalog, projectCatalog, models, 
   useEffect(() => {
     applyAppearanceTheme(null);
     document.title = tUi("AI创作工作室 - ElecKoi");
-    showCurrentWindow().catch(bestEffort);
   }, [tUi]);
 
   const nativePanelId = ['plugins', 'conversation'].includes(navigation?.selectedPanelId) ? navigation.selectedPanelId : null;

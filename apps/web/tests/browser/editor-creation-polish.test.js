@@ -39,8 +39,9 @@ it('keeps editor creation controls and asset menus usable across desktop and tou
     }
     for (const row of report.cases) {
       const detail = JSON.stringify(row);
-      expect(row.selection.start, detail).toBe(row.selection.end);
-      expect(row.selection.focused, detail).toBe(false);
+      expect(row.heading.name, detail).toBe({ settings: '新建设定', variables: '新建变量', prompts: '新建提示词' }[row.kind]);
+      expect(row.heading.editable, detail).toBe(false);
+      expect(row.heading.variableNameSelected, detail).toBe(row.kind === 'variables' && row.width >= 600);
       if (row.shadow) { expect(row.shadow.actual, detail).toBe(row.shadow.official); expect(row.shadow.toolbar, detail).toBe('none'); }
       if (row.rowLayout) {
         const { groupIcon, groupTitle, icon, title, hoverTitle } = row.rowLayout;

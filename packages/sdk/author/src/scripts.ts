@@ -24,6 +24,27 @@ export interface AuthorVariableRule {
   run(context: AuthorVariableRuleContext): void | Promise<void>
 }
 
+/** A native request block. Its other fields depend on the block type. */
+export interface AuthorPromptBlock {
+  type: string
+  [field: string]: unknown
+}
+
+/** A message in the current model request, independent of saved chat history. */
+export interface AuthorPromptMessage {
+  id?: string
+  role: 'system' | 'developer' | 'user' | 'assistant' | 'tool'
+  content: AuthorPromptBlock[]
+  source?: { kind: string; [field: string]: unknown }
+  toolCallId?: string
+  isError?: boolean
+}
+
+export interface AuthorPromptTransform {
+  id: string
+  run(context: { readonly conversationId: string; messages: AuthorPromptMessage[]; readonly signal: AbortSignal }): void | Promise<void>
+}
+
 export interface AuthorScriptProgramContext {
   api: ElecKoiAuthorApi
   signal: AbortSignal

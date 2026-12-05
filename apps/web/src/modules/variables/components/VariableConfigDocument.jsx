@@ -9,6 +9,7 @@ import { generatedInitialStatePreviewJson, generatedObjectStateJson } from '../.
 import { VariableEntryIcon, VariableGroupIcon, VARIABLE_INITIALIZATION_OBJECT_ID } from './VariableConfigTree.jsx';
 import { variablePointerPath } from '../model/variableConfigEditing.js';
 import { reportFailure } from '../../../utils/failureText.js';
+import { useEditorNameField } from '../../../ui/hooks/useEditorNameField.js';
 
 const TYPES = [
   { value: 'number', label: '数值', description: '整数或小数，例如 20、3.5。' },
@@ -37,6 +38,7 @@ export function VariableConfigDocument({ config, selected, nameInputRef, onChang
   const tUi = useProductTranslation();
   const current = selected.value, fixed = current.id === VARIABLE_INITIALIZATION_OBJECT_ID, group = selected.kind === 'object';
   const [view, setView] = useState(fixed ? 'preview' : 'properties'), [typeOpen, setTypeOpen] = useState(false), [moreOpen, setMoreOpen] = useState(false);
+  const nameField = useEditorNameField(nameInputRef, () => { setJsonError(null); setView('properties'); }, fixed || saving);
   const [json, setJson] = useState(() => group && !fixed ? generatedObjectStateJson(current.id, config.objects, config.variables) : ''), [jsonError, setJsonError] = useState(null);
   const title = fixed ? tUi('变量运行配置') : group ? current.name : current.title, path = variablePointerPath(config, selected);
   const tabs = fixed ? [{ value: 'preview', label: tUi('初始状态') }, { value: 'schema', label: tUi('校验规则') }] : [{ value: 'properties', label: tUi('基本信息') }, { value: 'json', label: tUi('对象内容') }];
@@ -46,7 +48,7 @@ export function VariableConfigDocument({ config, selected, nameInputRef, onChang
   return <>
     <header className="setting-entry-heading"><div className="setting-document-heading">
       <div className="setting-document-title">{group ? <VariableGroupIcon initialization={fixed} size={21} /> : <VariableEntryIcon type={current.type} size={21} />}
-        <input ref={nameInputRef} aria-label={tUi('当前变量名称')} value={title} readOnly={fixed} disabled={saving} onChange={event => update(group ? { name: event.target.value } : { title: event.target.value })} /></div>
+        <h2 title={title}>{title || tUi('未命名')}</h2></div>
       <div className="setting-document-actions">{!fixed && <Menu portal dense open={moreOpen} onClose={() => setMoreOpen(false)} anchor={<Button data-dsh-control variant="outline" className="setting-folder-more" icon={<GearSix size={18} />} aria-label={tUi('当前变量操作')} aria-haspopup="menu" aria-expanded={moreOpen} disabled={saving} onClick={() => setMoreOpen(!moreOpen)} />}
         items={[{ id: 'copy', label: group ? tUi('复制变量组') : tUi('复制变量'), icon: <Copy size={15} /> }, { id: 'delete', label: group ? tUi('删除变量组') : tUi('删除变量'), icon: <Trash size={15} />, danger: true }]}
         onSelect={id => { setMoreOpen(false); id === 'delete' ? onDelete() : onCopy(); }} />}</div>
@@ -55,7 +57,7 @@ export function VariableConfigDocument({ config, selected, nameInputRef, onChang
       <div className="vv-tools">{view === 'json' && <Button data-dsh-control variant="outline" disabled={saving} onClick={() => { try { onReplaceContents(current.id, json); setJsonError(null); } catch (cause) { setJsonError(cause); } }}>{tUi('应用结构')}</Button>}</div>
     </div>}</header>
     {!isText ? <div className="setting-settings-board vv-properties"><h2>{tUi('基本信息')}</h2><div className={`vv-fields${group ? ' is-group' : ' is-variable'}`}>
-      <Field label={tUi('名称')}><Input data-dsh-control className="vv-input" aria-label={group ? tUi('变量组名称') : tUi('变量名称')} value={title} disabled={saving} onChange={event => update(group ? { name: event.target.value } : { title: event.target.value })} /></Field>
+      <Field label={tUi('名称')}><Input ref={nameField} data-dsh-control className="vv-input" aria-label={group ? tUi('变量组名称') : tUi('当前变量名称')} value={title} disabled={saving} onChange={event => update(group ? { name: event.target.value } : { title: event.target.value })} /></Field>
       <Field label={tUi('路径')}><div className="vv-path"><code title={path}>{path}</code><Button data-dsh-control variant="ghost" icon={<Copy size={14} />} title={tUi('复制路径')} aria-label={tUi('复制路径')} onClick={() => { void navigator.clipboard?.writeText(path).catch(cause => reportFailure(cause, '复制变量路径')); }} /></div></Field>
       {!group && <>
         <Field label={tUi('数据结构')} top><Menu portal dense listClassName="vv-type-menu" open={typeOpen} selectedId={current.type} onClose={() => setTypeOpen(false)} anchor={<Button data-dsh-control variant="outline" className="vv-type" aria-label={tUi('数据结构')} aria-haspopup="menu" aria-expanded={typeOpen} disabled={saving} onClick={() => setTypeOpen(!typeOpen)}><VariableEntryIcon type={current.type} size={16} /><span>{tUi(selectedType?.label || '选择类型')}</span><CaretDown size={13} /></Button>}

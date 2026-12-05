@@ -34,13 +34,12 @@ import { useCharacterEditorSidebarState } from "../../modules/settings/index.js"
 import { AppErrorDialog } from "../../ui/ui/AppErrorDialog.jsx";
 import { UnsavedChangesDialog } from "../../ui/ui/UnsavedChangesDialog.jsx";
 import { characterName } from "../../utils/characterDisplay.js";
-import { appWindow, showCurrentWindow } from "../services/windowControls.js";
-import { TitleBar } from "./shell/components/TitleBar.jsx";
+import { appWindow } from "../services/windowControls.js";
+import { EditorWindowCaption, TitleBar } from "./shell/components/TitleBar.jsx";
 import { useDesktopPageTransition } from './shell/hooks/useDesktopPageTransition.js';
 import { EditorPresentationContext, useEditorFeedbackHost } from '../../ui/ui/EditorPresentationContext.jsx';
 import { useMobileEditorCaret } from '../../ui/hooks/useMobileEditorCaret.js';
 import { usePageFade } from '../../ui/hooks/usePageFade.js';
-import { bestEffort } from "../../utils/swallowedFailure.js";
 
 const EDITOR_SECTIONS = [
   { id: "card", label: "基础资料", Icon: IdentificationCard },
@@ -50,7 +49,7 @@ const EDITOR_SECTIONS = [
   { id: "variables", label: "变量", Icon: TreeStructure },
   { id: "regex", label: "正则", Icon: BracketsCurly },
   { id: 'scripts', label: '脚本', Icon: FileCode },
-  { id: 'frontend', label: '前端', Icon: Browsers },
+  { id: 'frontend', label: '独立前端', Icon: Browsers },
   { id: 'assets', label: '资产库', Icon: Folder },
   { id: "dynamic", label: "分支设定", Icon: SlidersHorizontal },
 ];
@@ -107,7 +106,7 @@ export function CharacterEditorWindow({ characterCatalog, characterConfiguration
     setSubpage(page);
     return () => setSubpage(current => current === page ? null : current);
   }, []);
-  const presentation = useMemo(() => ({ compact, characterStudio: !compact, sectionTitleInHeader: compact, registerSubpage, registerBackHandler, registerSaveFeedback }), [compact, registerSubpage, registerBackHandler, registerSaveFeedback]);
+  const presentation = useMemo(() => ({ compact, characterStudio: !compact, sectionTitleInHeader: true, registerSubpage, registerBackHandler, registerSaveFeedback }), [compact, registerSubpage, registerBackHandler, registerSaveFeedback]);
   useEffect(() => {
     if (!compact || !subpage || !registerBackHandler) return undefined;
     return registerBackHandler(() => { subpage.back(); return true; });
@@ -183,7 +182,6 @@ export function CharacterEditorWindow({ characterCatalog, characterConfiguration
         if (active) setLoaded(true);
       });
 
-    if (embeddedCharacterId === undefined) showCurrentWindow().catch(bestEffort);
     return () => {
       active = false;
     };
@@ -499,7 +497,8 @@ export function CharacterEditorWindow({ characterCatalog, characterConfiguration
   }
 
   const sections = localizeUiCopy(EDITOR_SECTIONS, tUi);
-  const activeLabel = sections.find(section => section.id === activeSection)?.label || tUi("基础资料");
+  const active = sections.find(section => section.id === activeSection);
+  const activeLabel = active?.label || tUi("基础资料");
   const editorNavigation = <EditorNavigationRail id="character-editor-navigation" label={tUi("角色编辑器功能")} items={sections}
     value={activeSection} onChange={requestSection} compact={compact} collapsed={sidebarCollapsed} busy={sidebarPreference.busy} onToggle={sidebarPreference.toggle} />;
   const editorToolbar = renderHeader
@@ -544,6 +543,7 @@ export function CharacterEditorWindow({ characterCatalog, characterConfiguration
         />
       </aside>
 
+      {!compact && character && <EditorWindowCaption label={activeLabel} Icon={active?.Icon} />}
       <section className="character-editor-main-panel" ref={mainPanelRef}>
         {renderCatalogSlot('eleckoi.character.editor.toolbar', {
           characterId: character?.id ?? null, section: activeSection, compact,

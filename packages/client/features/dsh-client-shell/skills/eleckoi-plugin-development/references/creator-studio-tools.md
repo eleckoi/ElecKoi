@@ -232,6 +232,10 @@ export default context => {
 
 脚本在浏览器环境执行，SDK 由 `context.api` 提供，不支持 Node 内置模块、TypeScript 源码或 npm 裸包名自动解析。相对导入必须有真实文件。外部格式脚本中的助手全局对象不属于 ElecKoi SDK。
 
+### 自定义宏
+
+遇到自定义占位符、掷骰或带参数的宏，先读[用原生脚本写自定义宏](custom-macros.md)。宏的匹配和替换函数通过 `api.prompt.registerTransform` 注册，用 `scripts` 保存到应有的脚本库。当设定由 AI 选读时，在工具回执进入下一次实际请求时验证，普通设定 EJS 会在脚本宏展开后执行。需要提前计算的设定正文，在启用的普通 EJS 设定第一行写 `<%# eleckoi:prepare %>`。
+
 ## 正则与 HTML 显示替换
 
 `regex.test` 使用实际替换引擎，输入 `text`、完整 `rule`、`target`、`surface`，可带 `depth/isEdit`；返回替换正文、是否变化和范围是否适用，不保存。语法错误明确报错，需要宏时要求真实宏上下文。

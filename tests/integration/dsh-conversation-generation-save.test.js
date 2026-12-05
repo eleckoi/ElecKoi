@@ -234,31 +234,37 @@ describe('official Session and product save boundary', { timeout: 30_000 }, () =
     expect(observe).toHaveBeenCalledTimes(2)
   });
 
-  it('reassembles a preview with current standing instructions without duplicating the saved system prompt', async () => {
-    const f = await fixture()
+  it('dispatches the current standing instructions without duplicating older system prompts', async () => {
+    const requests = []
+    const f = await fixture({ async *stream(options) { requests.push(options); yield* streamRoleplayReply('合成正文', options) } })
     const saved = readSessionSnapshot(f.root, f.conversationId)
     writeSessionSnapshot(f.root, f.conversationId, { ...saved, model: { ...saved.model, systemPrompt: 'Synthetic old instructions' } })
     run(f)
     await f.handle.agent.whenIdle()
     await f.ctx.eleckoiConversationLifecycle.wait(f.conversationId, f.input.operationId)
     f.ctx.sessionController.resolveAgent = async () => ({ agent: f.handle.agent })
-    vi.spyOn(f.ctx.eleckoiProductData, 'prepareConversationRuntime').mockReturnValue({
-      runtimeSessionId: f.conversationId,
-      conversationContext: { historyMode: 'prefix', history: [], settingLibrary: { entries: [{ id: 'synthetic-standing', enabled: true,
+    const product = f.ctx.eleckoiProductData
+    const prepare = product.prepareConversationRuntime.bind(product)
+    vi.spyOn(product, 'prepareConversationRuntime').mockImplementation((...args) => {
+      const runtime = prepare(...args)
+      runtime.conversationContext = { ...runtime.conversationContext, settingLibrary: { entries: [{ id: 'synthetic-standing', enabled: true,
         triggerMode: 'always', position: 'instructions', content: 'Synthetic current {{literal}} instructions' }] } }
+      return runtime
     })
-    const seq = f.handle.agent.session.seq
-    const preview = await f.ctx.eleckoiRoleplaySessions.previewPrompt(f.conversationId, 'Synthetic preview input')
-    const system = preview.messages.find(message => message.role === 'system').content.map(block => block.text).join('')
+    const original = f.handle.agent.session.deriveMessages().find(message => message.role === 'assistant')
+    await f.ctx.eleckoiRoleplaySessions.preparePrompt(f.conversationId, 'Synthetic second input')
+    await run(f)
+    await f.ctx.eleckoiConversationLifecycle.wait(f.conversationId, f.ctx.eleckoiRoleplaySessions.currentOperation(f.conversationId))
+    expect(requests).toHaveLength(2)
+    const messages = requests[1].messages
+    const system = messages.find(message => message.role === 'system').content.map(block => block.text).join('')
     expect(system.split('\n\n')).toEqual([
       'Synthetic current {{literal}} instructions',
       expect.stringContaining('Start each turn by checking <roleplay_output_protocol>'),
       'You are an AI agent powered by DeepSeek Harness.'
     ])
-    expect(JSON.stringify(preview.messages)).not.toContain('Synthetic old instructions')
-    const originalReply = f.handle.agent.session.deriveMessages().find(message => message.role === 'assistant')
-    expect(preview.messages.find(message => message.id === originalReply.id)).toBe(originalReply)
-    expect(f.handle.agent.session.seq).toBe(seq)
+    expect(JSON.stringify(messages)).not.toContain('Synthetic old instructions')
+    expect(messages.find(message => message.id === original.id)).toBe(original)
   })
 
   it.each([
@@ -312,9 +318,6 @@ describe('official Session and product save boundary', { timeout: 30_000 }, () =
       { sourceText: '原文前半。\n\n原文后半。', displayText: displayRule.replacement },
       { sourceText: storyboard, displayText: expect.stringContaining(figure) }
     ] }])
-    const seq = f.handle.agent.session.seq
-    const preview = await f.ctx.eleckoiRoleplaySessions.previewPrompt(f.conversationId, '第二次输入')
-    expect(f.handle.agent.session.seq).toBe(seq)
     const rawReply = messages => messages.find(message => message.id === originalReply.messageId)
     const latestInput = messages => messages.findLast(message => message.source.kind === 'user').content
     const native = f.handle.agent.session.deriveMessages()
@@ -333,8 +336,6 @@ describe('official Session and product save boundary', { timeout: 30_000 }, () =
       expect(messages.some(message => message.source.kind === 'plugin:eleckoi-roleplay-prompt')).toBe(false)
       expect(JSON.stringify(messages)).not.toContain(replaced)
     }
-    expectRewrittenReply(preview.messages)
-    expect(latestInput(preview.messages)).toEqual([{ type: 'text', text: inputRule.replacement }])
     await send('第二次输入')
     expect(requests).toHaveLength(2)
     expectRewrittenReply(requests[1])

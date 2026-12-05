@@ -1208,7 +1208,7 @@
   z-index: 500;
   inset: 0;
   display: grid;
-  grid-template-rows: 52px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
   color: var(--text);
@@ -1216,96 +1216,93 @@
 }
 
 .immersive-markdown-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 36%) minmax(0, 1fr);
+  grid-auto-rows: minmax(var(--window-caption-height, 40px), auto);
   min-width: 0;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 152px 0 24px;
-  border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  padding-inline: 12px;
+  border-block-end: var(--editor-divider);
+  background: var(--chat);
   -webkit-app-region: drag;
 }
 
+:root[data-windows-titlebar].immersive-editor-open {
+  --eleckoi-native-caption-fill: transparent;
+}
+
+:root[data-windows-titlebar] .immersive-markdown-header {
+  --immersive-caption-end: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 144px))));
+}
+
+.qq-character-editor-window-shell:has(.window-controls) .immersive-markdown-header {
+  --immersive-caption-end: 144px;
+}
+
 .immersive-markdown-header strong {
+  justify-self: center;
+  max-width: min(100%, max(0px, calc(100vw - 2 * var(--immersive-caption-end, 0px) - 32px)));
   overflow: hidden;
-  font-size: 15px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.immersive-markdown-actions,
-.immersive-markdown-tabs {
+.immersive-markdown-actions {
+  justify-self: end;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
+  margin-inline-end: var(--immersive-caption-end, 0px);
 }
 
-.immersive-markdown-actions button {
+.immersive-markdown-actions,
+.immersive-markdown-exit {
   -webkit-app-region: no-drag;
 }
 
-.immersive-markdown-tabs {
-  padding: 3px;
-  background: color-mix(in srgb, var(--list) 72%, transparent);
-  border-radius: 7px;
-}
-
-.immersive-markdown-tabs button,
+.immersive-markdown-tabs { width: 124px; }
+.immersive-markdown-wrap[aria-pressed="true"] { background: var(--dsw-alias-bg-module-platform, var(--control-bg)); }
 .immersive-markdown-exit {
-  display: inline-flex;
-  height: 28px;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 0 9px;
-  color: var(--muted);
-  border-radius: 5px;
-  font-size: 12px;
+  justify-self: start;
+  height: 32px;
+  gap: 6px;
+  padding-inline: 8px;
+  font-size: 13px;
+  white-space: nowrap;
 }
 
-.immersive-markdown-tabs button[aria-selected="true"] {
-  color: var(--text);
-  background: var(--chat);
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 16%, transparent);
+.immersive-markdown-exit kbd {
+  margin-inline-start: 4px;
+  color: var(--muted);
+  font: 11px/1.4 var(--ds-font-family-code, monospace);
+}
+
+@media (max-width: 1000px) {
+  .immersive-markdown-header.has-actions .immersive-markdown-actions {
+    grid-column: 1 / -1;
+    margin-inline-end: 0;
+  }
+  .immersive-markdown-exit kbd { display: none; }
+}
+
+@media (max-width: 520px) {
+  .immersive-markdown-exit > span:not(:has(svg)) { display: none; }
 }
 
 .immersive-markdown-body {
   min-width: 0;
   min-height: 0;
-  padding: 20px clamp(24px, 7vw, 112px) 28px;
   overflow: hidden;
 }
-.immersive-markdown-editor.is-full-width .immersive-markdown-body { padding-inline: 0; }
 
-.immersive-markdown-body > textarea,
 .immersive-markdown-preview {
-  width: min(100%, 1120px);
+  width: min(100%, 912px);
   height: 100%;
   margin: 0 auto;
   box-sizing: border-box;
   color: var(--text);
-  background: var(--field-bg);
-  border: 1px solid color-mix(in srgb, var(--text) 13%, transparent);
-  border-radius: 9px;
-}
-
-.immersive-markdown-body > textarea {
-  display: block;
-  padding: 22px 24px;
-  resize: none;
-  outline: 0;
-  font: 400 15px/1.8 ui-monospace, "SFMono-Regular", Consolas, monospace;
-}
-
-.immersive-markdown-body > textarea:focus {
-  border-color: color-mix(in srgb, var(--text) 18%, transparent);
-  box-shadow: none;
-}
-
-.immersive-markdown-body > textarea.is-code {
-  white-space: pre;
-  tab-size: 2;
 }
 
 html.immersive-editor-open .qq-character-editor-window-shell .window-controls {

@@ -278,10 +278,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: '已保存的设置与新修改版本。',
       },
       {
-        signature: '@Remote({ mode: \'stream\' }) async *connect(conversationId: string, version: string, signal: AbortSignal): RemoteStream<NativeAuthorRuleTask, NativeAuthorRuleReply>',
-        description: '在脚本启动成功后建立本聊天唯一的原生变量规则流；断开会取消未完成修改。',
-        parameters: [{ name: 'conversationId', description: 'ElecKoi 聊天编号。' }, { name: 'version', description: 'read 返回并实际启动的脚本版本。' }, { name: 'signal', description: '取消连接与正在等待的规则。' }],
-        returns: '就绪通知及变量候选任务；上行只接受本流任务的成功结果或明确错误。',
+        signature: '@Remote({ mode: \'stream\' }) async *connect(conversationId: string, version: string, promptTransforms: boolean, signal: AbortSignal): RemoteStream<NativeAuthorRuleTask, NativeAuthorRuleReply>',
+        description: '在脚本启动成功后建立本聊天唯一的原生脚本处理流。',
+        parameters: [{ name: 'conversationId', description: 'ElecKoi 聊天编号。' }, { name: 'version', description: 'read 返回并实际启动的脚本版本。' }, { name: 'promptTransforms', description: '当前脚本是否注册了发送前处理。' }, { name: 'signal', description: '取消连接与正在等待的规则。' }],
+        returns: '就绪通知、变量候选和发送前消息任务；上行回传结果或明确错误。',
       },
     ],
   },
@@ -1081,6 +1081,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'eleckoiModelRequestTransforms',
+    summary: '角色主 Agent 与子 Agent 的 Host 请求消息处理器注册入口。',
+    description: '角色主 Agent 与子 Agent 的 Host 请求消息处理器注册入口。',
+    methods: [
+      {
+        signature: 'register(transform: ModelRequestTransform): () => void',
+        description: '注册一次发送前处理。',
+        parameters: [{ name: 'transform', description: '具有唯一 ID 和可选顺序的消息处理器。' }],
+        returns: '解除本次注册的函数。',
+      },
+    ],
+  },
+  {
     key: 'eleckoiModelsApi',
     summary: '管理模型目录和用户主动查看的密钥，通过官方 Typert Remote 公开跨端调用。',
     description: '管理模型目录和用户主动查看的密钥，通过官方 Typert Remote 公开跨端调用。',
@@ -1166,6 +1179,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'eleckoiRoleplayReplyTransforms',
+    summary: '注册角色正文保存前的处理器。原生回复和回复工具使用同一条处理链。',
+    description: '注册角色正文保存前的处理器。原生回复和回复工具使用同一条处理链。',
+    methods: [
+      {
+        signature: 'register(transform: RoleplayReplyTransform): () => void',
+        description: '注册对角色正文的逐段处理。',
+        parameters: [{ name: 'transform', description: '按收到的顺序为每段返回一条正文，或返回 undefined 保留当前结果。' }],
+        returns: '解除本次注册的函数。',
+      },
+    ],
+  },
+  {
     key: 'eleckoiSessionEditor',
     summary: '修改同一个官方 Session 的消息和回退位置，保留 Session 编号。',
     description: '修改同一个官方 Session 的消息和回退位置，保留 Session 编号。',
@@ -1193,6 +1219,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: '从指定轮次和可选事件位置回退，并刷新官方投影。',
         parameters: [{ name: 'sessionId', description: '官方 Session 编号。' }, { name: 'fromTurn', description: '首个需要撤销的轮次。' }, { name: 'fromEventSeq', description: '可选消息事件边界。' }, { name: 'retainInput', description: '保留该边界的直接用户事件并闭合其开放轮次。' }],
         returns: '移除的事件数；无法回退时返回 undefined。',
+      },
+    ],
+  },
+  {
+    key: 'eleckoiSettingSelectionTransforms',
+    summary: '注册角色设定候选筛选。直插、必读、关键词匹配与工具读取共用筛选结果。',
+    description: '注册角色设定候选筛选。直插、必读、关键词匹配与工具读取共用筛选结果。',
+    methods: [
+      {
+        signature: 'register(transform: SettingSelectionTransform): () => void',
+        description: '注册仅影响当前运行的筛选。',
+        parameters: [{ name: 'transform', description: '返回需要保留的候选 ID，或返回 undefined 沿用上一结果。' }],
+        returns: '解除本次注册的函数。',
       },
     ],
   },
@@ -1624,11 +1663,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'NativeAuthorRuleReply',
-    declaration: 'export type NativeAuthorRuleReply = {\n    id: string;\n    ok: true;\n    stateJson: string;\n} | {\n    id: string;\n    ok: false;\n    message: string;\n};',
+    declaration: 'export type NativeAuthorRuleReply = {\n    id: string;\n    ok: true;\n    stateJson: string;\n} | {\n    id: string;\n    ok: true;\n    promptMessagesJson: string;\n} | {\n    id: string;\n    ok: false;\n    message: string;\n};',
   },
   {
     name: 'NativeAuthorRuleTask',
-    declaration: 'export type NativeAuthorRuleTask = {\n    kind: \'ready\';\n    version: string;\n} | {\n    kind: \'process\';\n    id: string;\n    runId: string;\n    conversationId: string;\n    stage: \'before\' | \'after\' | \'afterSchema\';\n    stateJson: string;\n    beforeJson: string;\n    scriptSettings: NativeAuthorScriptSettingsUpdate[] | null;\n} | {\n    kind: \'cancel\';\n    runId: string;\n};',
+    declaration: 'export type NativeAuthorRuleTask = {\n    kind: \'ready\';\n    version: string;\n} | {\n    kind: \'process\';\n    id: string;\n    runId: string;\n    conversationId: string;\n    stage: \'before\' | \'after\' | \'afterSchema\';\n    stateJson: string;\n    beforeJson: string;\n    scriptSettings: NativeAuthorScriptSettingsUpdate[] | null;\n} | {\n    kind: \'prompt\';\n    id: string;\n    runId: string;\n    messagesJson: string;\n    scriptSettings: NativeAuthorScriptSettingsUpdate[];\n} | {\n    kind: \'cancel\';\n    runId: string;\n};',
   },
   {
     name: 'NativeAuthorScript',

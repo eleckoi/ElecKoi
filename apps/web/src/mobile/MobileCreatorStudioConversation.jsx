@@ -12,7 +12,7 @@ import { CreatorStudioHero } from '../modules/creatorStudio/index.js';
 
 /** Official Chat keeps its native tool cards; the resident mobile composer owns input and stats. */
 export function MobileCreatorStudioConversation({ model, headerTarget, cornerTarget, editing = false, onCreate, onSelectCharacter, onError,
-  sessionId, useSession, useInput, useWorkspaces, useSessionStatus, useProjection, useInspectCall, useConversationViews, useEntryPins, useEntryActions, setPinned, useStore, actions, openView, selectView, renderHeaderSlot, renderSlot, renderSlotChain, renderFactorySlot }) {
+  sessionId, useSession, useInput, useWorkspaces, useSessionStatus, useInspectCall, useConversationViews, useEntryPins, useEntryActions, setPinned, useStore, actions, openView, selectView, renderHeaderSlot, renderSlot, renderSlotChain, renderFactorySlot }) {
   const tUi = useProductTranslation();
   const view = useMainPageView();
   const session = useSession(snapshot => snapshot);

@@ -8,6 +8,12 @@ function stopDrag(event) {
   event.stopPropagation();
 }
 
+export function EditorWindowCaption({ label, Icon }) {
+  return <div className="main-window-page-caption editor-window-caption" data-tauri-drag-region>
+    <h1>{Icon && <Icon size={15} aria-hidden="true" />}<span>{label}</span></h1>
+  </div>;
+}
+
 export function WindowControls({ onClose }) {
   const tUi = useProductTranslation();
   if (globalThis.__ELECKOI_CLIENT_PLATFORM__?.kind === "android") return null;

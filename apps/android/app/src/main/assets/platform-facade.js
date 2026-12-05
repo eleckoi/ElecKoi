@@ -27,6 +27,7 @@
     const methods = ['clientReady', 'clientFailed', 'tts', 'readTtsAudio', 'releaseTtsAudio', 'saveText', 'pickPluginArchive',
       'beginFile', 'writeFile', 'finishFile', 'abortFile', 'reportError', 'openExternal',
       'notificationSettings', 'replyNotificationStatus', 'setReplyNotifications', 'backgroundRunStatus',
+      'systemPermissionStatus', 'openSystemPermission',
       'setEnhancedBackground', 'backgroundRunSettings', 'updateStatus', 'checkUpdates', 'downloadUpdate',
       'appearance', 'version', 'bugReportFacts', 'exportRuntimeDiagnostics'];
     window.ElecKoiAndroid = Object.fromEntries(methods.map(method => [method, (...args) => {
@@ -127,6 +128,10 @@
       export: () => ElecKoiAndroid.exportRuntimeDiagnostics(),
     },
     notificationSettings: () => ElecKoiAndroid.notificationSettings(),
+    systemPermissions: {
+      status: async () => JSON.parse(await ElecKoiAndroid.systemPermissionStatus()),
+      settings: permission => ElecKoiAndroid.openSystemPermission(permission),
+    },
     replyNotifications: {
       status: async () => JSON.parse(await ElecKoiAndroid.replyNotificationStatus()),
       setEnabled: async enabled => JSON.parse(await ElecKoiAndroid.setReplyNotifications(enabled)),

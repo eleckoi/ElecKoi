@@ -14,7 +14,7 @@ const a = assistant('reply-a'), b = assistant('reply-b'), c = assistant('reply-c
 const documentValue = { contentKey: 'synthetic-card', source: '<section>Card</section>' };
 const render = (messages, enabled = true, floorLimit = 1, doc = documentValue, conversationId = 'chat-a') => act(() => root.render(
   <RichMessageRenderProvider key={conversationId} messages={messages} enabled={enabled} floorLimit={floorLimit}>
-    {messages.filter(message => message.role === 'assistant' && !message.pending).map(message =>
+    {messages.filter(message => !message.pending).map(message =>
       <div key={message.id} data-message={message.id}><RichMessageFrame message={message} document={doc} /></div>)}
   </RichMessageRenderProvider>));
 const row = id => container.querySelector(`[data-message="${id}"]`);
@@ -56,15 +56,25 @@ describe('rich message floor limit', () => {
     await render([b, c]); await render([a, b, c]);
     expect(row(a.id).querySelector('iframe')).toBeNull();
   });
-  it('starts only the most recent completed AI floors, ignoring user and pending messages', async () => {
-    const user = { id: 'user-a', role: 'user' }, pending = { ...c, pending: true, status: 'streaming' };
-    await render([a, b, user, pending]);
+  it('runs user cards alongside the most recent completed AI floors', async () => {
+    const user = { ...a, id: 'user-latest', role: 'user' };
+    const oldUser = { ...user, id: 'user-old' };
+    const pending = { ...c, pending: true, status: 'streaming' };
+    await render([oldUser, a, b, user, pending]);
     expect(row(a.id).querySelector('iframe')).toBeNull();
     expect(row(b.id).querySelector('iframe')).not.toBeNull();
-    expect(container.querySelectorAll('iframe')).toHaveLength(1);
-    await render([a, b, user, c]);
+    expect(row(oldUser.id).querySelector('iframe')).toBeNull();
+    const userFrame = row(user.id).querySelector('iframe');
+    expect(userFrame).not.toBeNull();
+    expect(container.querySelectorAll('iframe')).toHaveLength(2);
+    await render([oldUser, a, b, user, c]);
     expect(row(b.id).querySelector('iframe')).toBeNull();
     expect(row(c.id).querySelector('iframe')).not.toBeNull();
+    expect(row(user.id).querySelector('iframe')).toBe(userFrame);
+    await click('[data-message="user-old"] .rich-message-load');
+    expect(row(oldUser.id).querySelector('iframe')).not.toBeNull();
+    await click('[data-message="user-old"] .rich-message-stop');
+    expect(row(oldUser.id).querySelector('iframe')).toBeNull();
     await render([a, b, c], true, 2);
     expect(container.querySelectorAll('iframe')).toHaveLength(2);
     expect(row(a.id).querySelector('iframe')).toBeNull();

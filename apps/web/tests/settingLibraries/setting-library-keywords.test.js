@@ -18,4 +18,11 @@ describe("setting-library keyword tag input", () => {
     expect(splitKeywordDraft([], "旅行，夏天")).toEqual({ keywords: ["旅行"], draft: "夏天" });
     expect(splitKeywordDraft(["旅行"], "夜晚、")).toEqual({ keywords: ["旅行", "夜晚"], draft: "" });
   });
+
+  it("keeps commas inside EJS keyword expressions", () => {
+    const expression = '<%- getvar("地点", { defaults: "港口" }) %>';
+    expect(commitKeywordDraft([], `船票，${expression}，方向`)).toEqual(["船票", expression, "方向"]);
+    const unfinished = '<%- getvar("地点",';
+    expect(splitKeywordDraft([], `船票，${unfinished}`)).toEqual({ keywords: ["船票"], draft: unfinished });
+  });
 });

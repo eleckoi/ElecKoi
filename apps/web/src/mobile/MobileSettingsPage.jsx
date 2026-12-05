@@ -3,7 +3,7 @@ import { useProductTranslation } from "../app/i18n/ProductLocaleContext.jsx";
 import { MobileSaveFeedback } from './MobileSaveFeedback.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { useMainPageView } from '../app/windows/MainPageContext.jsx';
-import { ArrowsOutLineVertical, BatteryFull, ChartBar, ChatCenteredText, ChatCircleDots, Check, Clock, Cpu, DownloadSimple, Image, Info, ListNumbers, Palette, SlidersHorizontal, Tabs, TextT, UserCircle } from '../ui/icons/interfaceIcons.jsx';
+import { ArrowsOutLineVertical, BatteryFull, Bell, Browsers, ChartBar, ChatCenteredText, ChatCircleDots, Check, Clock, Cpu, DownloadSimple, Image, Info, ListNumbers, Microphone, Palette, Shield, SlidersHorizontal, Tabs, TextT, UserCircle } from '../ui/icons/interfaceIcons.jsx';
 import { Avatar } from '../ui/ui/Avatar.jsx';
 import { TunerSliderRow } from '../ui/ui/TunerSliderRow.jsx';
 import { UnsavedChangesDialog } from '../ui/ui/UnsavedChangesDialog.jsx';
@@ -15,6 +15,7 @@ import { MobileHeader, useMobileBack, useMobileScroll } from './MobileChrome.jsx
 import { FailureAlert } from '../ui/ui/FailureAlert.jsx';
 import { ELECKOI_FAILURE_CODES } from '@shared/contracts/errors/codes';
 import { DesktopError } from '@shared/foundation/DesktopError';
+import { resolveFailure } from '../utils/failureText.js';
 import { MobileChevronRightIcon } from './MobileIcons.jsx';
 import './mobile-settings.css';
 
@@ -100,6 +101,61 @@ const UNAVAILABLE_SETTING_FAILURE = new DesktopError(
 const themeChoices = [{ id: 'light', label: '浅色' }, { id: 'dark', label: '深色' }];
 const artworkChoices = [{ id: 'cover', label: '封面立绘' }, { id: 'avatar', label: '头像' }];
 
+const systemPermissionRows = [
+  { id: 'microphone', label: '麦克风权限', icon: Microphone },
+  { id: 'notifications', label: '系统通知权限', icon: Bell },
+  { id: 'overlay', label: '悬浮窗权限', icon: Browsers },
+];
+
+function SystemPermissionSettings({ platform }) {
+  const tUi = useProductTranslation();
+  const [status, setStatus] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    let version = 0;
+    async function refresh() {
+      const request = ++version;
+      try {
+        const next = await platform.status();
+        if (active && request === version) {
+          setStatus(next);
+          setError('');
+        }
+      } catch (failure) {
+        if (active && request === version) {
+          setStatus(null);
+          setError(resolveFailure(failure, { fallback: tUi("读取失败") }).text);
+        }
+      }
+    }
+    const visible = () => { if (!document.hidden) void refresh(); };
+    void refresh();
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', visible);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', visible);
+    };
+  }, [platform, tUi]);
+
+  async function openPermission(permission) {
+    setError('');
+    try { await platform.settings(permission); }
+    catch (failure) { setError(resolveFailure(failure, { fallback: tUi("无法打开系统设置。") }).text); }
+  }
+
+  return <>
+    <SettingsGroup>
+      {systemPermissionRows.map(({ id, icon, label }) => <SettingsRow key={id} icon={icon} label={tUi(label)}
+        value={typeof status?.[id] === 'boolean' ? tUi(status[id] ? "已授权" : "未授权") : undefined}
+        onClick={() => openPermission(id)} />)}
+    </SettingsGroup>
+    {error && <p className="mobile-settings-error" role="alert">{error}</p>}
+  </>;
+}
+
 function ReplyNotificationSettings({ platform }) {
   const tUi = useProductTranslation();
   const [status, setStatus] = useState(null);
@@ -179,6 +235,7 @@ export function MobileSettingsPage() {
   const scroll = useMobileScroll(`settings:${page}`);
   const replyNotifications = window.ElecKoiPlatform?.replyNotifications;
   const backgroundRun = window.ElecKoiPlatform?.backgroundRun;
+  const systemPermissions = window.ElecKoiPlatform?.systemPermissions;
   const exportDiagnostics = window.ElecKoiPlatform?.diagnostics?.export;
   const [diagnosticsExportFailed, setDiagnosticsExportFailed] = useState(false);
   async function exportRuntimeLogs() {
@@ -201,7 +258,7 @@ export function MobileSettingsPage() {
     return <TunerSliderRow key={key} {...config} label={label || config.label} suffix={config.suffix || ''}
       value={profile[key]} defaultValue={defaults[key]} onChange={value => updateProfile({ [key]: value })} />;
   };
-  const title = page === 'home' ? tUi("设置") : page === 'theme' ? tUi("主题风格") : page === 'artwork' ? tUi("列表角色图") : page === 'chat' ? tUi("聊天显示") : page === 'about' ? tUi("关于 ElecKoi") : page === 'notifications' ? tUi("回复完成通知") : page === 'background' ? tUi("后台运行") : plugin?.label || localizeUiCopy(detailTitles, tUi)[page] || tUi("设置");
+  const title = page === 'home' ? tUi("设置") : page === 'theme' ? tUi("主题风格") : page === 'artwork' ? tUi("列表角色图") : page === 'chat' ? tUi("聊天显示") : page === 'about' ? tUi("关于 ElecKoi") : page === 'notifications' ? tUi("回复完成通知") : page === 'background' ? tUi("后台运行") : page === 'permissions' ? tUi("系统权限") : plugin?.label || localizeUiCopy(detailTitles, tUi)[page] || tUi("设置");
   let content;
   if (page === 'home') {
     content = <>
@@ -212,10 +269,11 @@ export function MobileSettingsPage() {
         <SettingsRow icon={Image} label={tUi("列表角色图")} value={localizeUiCopy(artworkChoices, tUi).find(item => item.id === appearance.sidebarCharacterArtwork)?.label} onClick={() => open('artwork')} />
         {view.renderLanguageSettings && <LanguageSettings renderLanguageSettings={view.renderLanguageSettings} />}
       </SettingsGroup>
-      {(settingsSections.length > 0 || replyNotifications || backgroundRun || exportDiagnostics) && <SettingsGroup title={tUi("应用")}>
+      {(settingsSections.length > 0 || replyNotifications || backgroundRun || systemPermissions || exportDiagnostics) && <SettingsGroup title={tUi("应用")}>
         {settingsSections.map(section => <SettingsRow key={section.id} icon={SlidersHorizontal} label={section.label} onClick={() => open(`dsh:${section.id}`)} />)}
         {replyNotifications && <SettingsRow icon={ChatCircleDots} label={tUi("回复完成通知")} onClick={() => open('notifications')} />}
         {backgroundRun && <SettingsRow icon={Cpu} label={tUi("后台运行")} onClick={() => open('background')} />}
+        {systemPermissions && <SettingsRow icon={Shield} label={tUi("系统权限")} onClick={() => open('permissions')} />}
         {exportDiagnostics && <SettingsRow icon={DownloadSimple} label={tUi("导出运行日志")} onClick={exportRuntimeLogs} />}
       </SettingsGroup>}
       {diagnosticsExportFailed && <p className="mobile-settings-error" role="alert">{tUi("导出失败。")}</p>}
@@ -279,6 +337,8 @@ export function MobileSettingsPage() {
     content = <ReplyNotificationSettings platform={replyNotifications} />;
   } else if (page === 'background' && backgroundRun) {
     content = <BackgroundRunPreferences platform={backgroundRun} />;
+  } else if (page === 'permissions' && systemPermissions) {
+    content = <SystemPermissionSettings platform={systemPermissions} />;
   } else if (page === 'about') {
     content = <AboutSettings updates={view.appUpdates} />;
   } else if (plugin) {

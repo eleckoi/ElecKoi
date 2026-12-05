@@ -30,7 +30,7 @@
 .opening-segments-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .opening-segments { display: flex; flex-direction: column; min-height: 100%; padding: 0; margin: 0; list-style: none; }
 .opening-segment-editor { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 14px 16px; }
-.opening-segment-editor + .opening-segment-editor { border-block-start: 1px solid var(--line); }
+.opening-segment-editor + .opening-segment-editor { border-block-start: var(--editor-divider); }
 .opening-segment-editor:only-child { flex: 1 0 auto; }
 .opening-segment-editor > .editor-text-input { flex: 1 0 auto; overflow: visible; --editor-text-padding: 4px 4px 2px; }
 .opening-segment-editor .cm-editor { height: auto; }
@@ -42,7 +42,7 @@
 @media (hover: hover) {
   .opening-segment-editor:not(:hover):not(:focus-within) .opening-segment-actions { opacity: 0; }
 }
-.opening-immersive-workspace { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.opening-immersive-workspace { display: flex; flex-direction: column; height: 100%; min-height: 0; width: min(100%, 912px); margin-inline: auto; padding: 12px clamp(8px, 2.5vw, 24px) 0; }
 .opening-immersive-toolbar { display: flex; flex: none; justify-content: end; }
 .opening-immersive-workspace .opening-segment-editor { padding-inline: 0; }
 .opening-immersive-workspace .opening-segments:has(> :only-child) { height: 100%; }
@@ -57,7 +57,7 @@
 .opening-list-tools .opening-row-action { width: 26px; min-width: 26px; height: 26px; min-height: 26px; padding: 0; border-radius: 6px; }
 .opening-card-copy { display: grid; flex: 1; gap: 5px; min-width: 0; }
 .is-character-studio .opening-directory-list > [role=list] { gap: 8px; }
-.is-character-studio .opening-list-item { display: grid; min-height: 102px; gap: 5px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.is-character-studio .opening-list-item { display: grid; min-height: 102px; gap: 5px; padding: 10px 12px; border: 1px solid var(--editor-input-border); border-radius: 10px; }
 .is-character-studio .opening-list-main { align-items: start; }
 .is-character-studio .opening-list-name { font-size: 14px; font-weight: 500; }
 .opening-card-excerpt { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--muted); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }

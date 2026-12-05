@@ -1,3 +1,6 @@
 export { RequestPreviewStore } from './request-preview.mjs'
 export type { RequestPreviewSummary } from './request-preview.mjs'
+export type { ModelRequestTransform, ModelRequestTransformContext, ModelRequestTransformRegistry } from './model-request-transforms.mjs'
+export type { SettingSelectionCandidate, SettingSelectionContext, SettingSelectionTransform, SettingSelectionTransformRegistry } from './setting-selection-transforms.mjs'
+export type { RoleplayReplyPart, RoleplayReplyTransform, RoleplayReplyTransformContext, RoleplayReplyTransformRegistry } from './roleplay-reply-transforms.mjs'
 import type {} from '../projections.js'

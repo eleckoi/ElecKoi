@@ -1,5 +1,6 @@
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, isAgentLoopRequest } from '@deepseek-ai/dsh-llm'
+import { transformReplyStream } from './roleplay-reply-transforms.mjs'
 import { DELEGATED_ROLEPLAY_REPLY_EVENT, ELECKOI_FAILURE_CODES, productFailure, ROLEPLAY_OUTPUT_EVENT, ROLEPLAY_REPLY_SOURCE, ROLEPLAY_REPLY_TOOL, roleplayReplyPreview, roleplayReplySpeakers, submittedRoleplayBlocks } from '@eleckoi/dsh-product-api'
 
 export { ROLEPLAY_OUTPUT_EVENT, ROLEPLAY_REPLY_SOURCE, ROLEPLAY_REPLY_TOOL, roleplayReplyPreview }
@@ -105,6 +106,19 @@ export function installRoleplayReply(agent, isEnabled = () => true, readConversa
       output.step = step
     }
     return next()
+  })
+  ctx.on('llm/stream', (options, next) => {
+    const transforms = ctx.get('eleckoiRoleplayReplyTransforms')
+    if (!transforms?.active || options.sessionId !== agent.id || !isAgentLoopRequest(options) || !output?.enabled) return next()
+    const { turn, step } = output
+    const settlementOnly = turnInputs?.turn === turn && turnInputs.settlement && !turnInputs.player
+    const allowDirect = !readMainSession && !settlementOnly && !output.calledReplyOrSubagent && output.replySeq === undefined
+    const runtime = ctx.get('eleckoiRuntimeContexts')?.get(agent.id)
+    if (!runtime) return next()
+    return transformReplyStream(next(), transforms, {
+      conversationId: runtime.conversationId, sessionId: agent.id, isSubagent: !!readMainSession,
+      turn, step, signal: options.signal
+    }, fields, allowDirect)
   })
   if (readMainSession) ctx.on('agent/assistant-stream', ({ agent: owner, frame }) => {
     if (owner !== agent || !output?.enabled) return

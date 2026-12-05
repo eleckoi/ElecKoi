@@ -3,10 +3,13 @@ import { MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives';
 import { installBrowserIconSprite } from '../helpers/browserIconSprite.js';
 import '../../src/app/windows/styles/dsh-theme-bridge.css';
 import { createCharacterOpenings, characterOpeningsSchema } from '../../../../packages/shared/src/contracts/characterOpenings/schemas';
-import React from 'react';
+import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CharacterEditorWindow } from '../../src/app/windows/CharacterEditorWindow.jsx';
 import { OfficialMarkdownProvider } from '../../src/ui/messages/OfficialMarkdown.jsx';
+import { CharacterDetailPanel } from '../../src/modules/persona/components/CharacterDetailPanel.jsx';
+import { PresetOverview } from '../../src/modules/presets/components/PresetOverview.jsx';
+import { PresetProvider } from '../../src/modules/presets/components/PresetContext.jsx';
 import { createEntryDraft } from '../../src/modules/settingLibraries/model/settingLibraryEditing.js';
 import '../../src/app/windows/styles/tokens.css';
 import '../../src/app/windows/styles/base.css';
@@ -14,6 +17,7 @@ import '../../src/app/windows/shell/styles/titlebar.css';
 import '../../src/app/windows/shell/styles/client-shell.css';
 import '../../src/app/windows/shell/styles/desktop-page-transition.css';
 import '../../src/modules/persona/styles/character-editor.css';
+import '../../src/modules/persona/styles/character-home.css';
 import '../../src/modules/settingLibraries/styles/setting-library.css';
 import '../../src/ui/styles/editor-sidebar.css';
 import '../../src/mobile/mobile.css';
@@ -49,7 +53,23 @@ window.editorViewAt = node => EditorView.findFromDOM(node);
 window.openingSaved = () => openingStored;
 window.castSaved = () => character.cast;
 if (openingQuery.has('long')) openingStored.openingMessages[0].content = openingQuery.get('long') === 'single' ? '长文夹带代码 const x = 1; <div>内容</div>'.repeat(60000) : Array.from({ length: 100000 }, (_, i) => `${i} 创作内容 const x = 1; <div>内容</div>\n`).join('');
-createRoot(document.getElementById('root')).render(<div className={compact ? 'mobile-shell' : ''} style={{ height: '100vh' }}><div className={compact ? 'mobile-character-editor' : ''} style={{ height: '100vh' }}>
+
+const preset = { id: 'synthetic-preset', name: '合成预设', purpose: 'roleplay', modelTags: [],
+  profile: { authorName: '合成作者', usageInstructions: '合成使用说明', timeline: [] } };
+const catalogSnapshot = { status: 'ready', error: '', catalog: { groups: [], presets: [preset], activePresetIds: { roleplay: preset.id } } };
+const catalogModel = { subscribe: () => () => {}, getSnapshot: () => catalogSnapshot };
+function CatalogFixture() {
+  const [detail, setDetail] = useState(null);
+  const close = () => setDetail(null);
+  return <OfficialMarkdownProvider component={MarkdownText}>
+    <button type="button" data-catalog-trigger="character" onClick={event => setDetail({ type: 'character', trigger: event.currentTarget })}>打开角色</button>
+    <button type="button" data-catalog-trigger="preset" onClick={event => setDetail({ type: 'preset', trigger: event.currentTarget })}>打开预设</button>
+    {detail?.type === 'character' && <CharacterDetailPanel character={character} trigger={detail.trigger} onClose={close} />}
+    {detail?.type === 'preset' && <PresetProvider catalogModel={catalogModel}><PresetOverview trigger={detail.trigger} onBack={close} /></PresetProvider>}
+  </OfficialMarkdownProvider>;
+}
+
+createRoot(document.getElementById('root')).render(openingQuery.has('catalog') ? <CatalogFixture /> : <div className={compact ? 'mobile-shell' : ''} style={{ height: '100vh' }}><div className={compact ? 'mobile-character-editor' : ''} style={{ height: '100vh' }}>
   <OfficialMarkdownProvider component={MarkdownText}><CharacterEditorWindow compact={compact} embeddedCharacterId={character.id} characterCatalog={characterCatalog}
     characterConfiguration={{ settingLibraries: settings, openings, variables }}
     renderHeader={({ dirty, saving, save }) => <header style={{ height: 40, gridColumn: '1 / -1', padding: 10, display: 'flex', justifyContent: 'space-between' }}>

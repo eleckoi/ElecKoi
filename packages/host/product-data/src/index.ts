@@ -46,7 +46,7 @@ import { VariableStateRepository } from '@product-data/domain/variables/Variable
 import {
   resolveSettingLibraryCharacterCardMacros,
   resolveVariableContextCharacterCardMacros
-} from '@product-data/domain/agent/CharacterCardMacroResolver'
+} from '@product-data/conversationContextMacros'
 import { mergeAgentPresetAndCharacterLibraries } from '@product-data/domain/agentPresets'
 import { projectAgentPresetRuntimeContext, projectAgentPresetRuntimeSelection, disabledAgentPresetToolGroupIds } from '@product-data/domain/agentPresets/AgentPresetRuntime'
 import { presetHistoryCompactionInstructions } from '@shared/contracts/presets/builtIns'
@@ -108,6 +108,7 @@ import type {
   CharacterImportSource
 } from '@shared/contracts/characters/transfer'
 import { APP_DEFAULT_CHAT_BACKGROUND, normalizeNewCharacterBackground } from '@shared/contracts/characters/chatBackground'
+
 
 class HostSqliteStore implements ElecKoiSqliteStore {
   readonly db: ElecKoiDatabase

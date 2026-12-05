@@ -19,6 +19,7 @@ final class PlatformBrowser extends BrowserSurface {
     private final WebViewChoicePrompts choicePrompts;
     private boolean appearanceDark;
     private ScriptHandler documentScript;
+    private PermissionRequest microphoneRequest;
     private volatile String currentUrl="";
     PlatformBrowser(Activity activity, String source, Bridge bridge, Listener listener) {
         this.listener=listener; web=new WebView(activity);
@@ -37,7 +38,9 @@ final class PlatformBrowser extends BrowserSurface {
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         web.addJavascriptInterface(new Transport(bridge),"ElecKoiAndroidTransport");
         web.setWebViewClient(new WebViewClient() {
-            @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon) { choicePrompts.dismiss(); currentUrl=url; }
+            @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon) {
+                cancelMicrophoneRequest(); choicePrompts.dismiss(); currentUrl=url;
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 if (!"eleckoi-media".equals(request.getUrl().getScheme())) return null;
                 Resource result=listener.media(request.getUrl(),request.getMethod(),request.getRequestHeaders());
@@ -59,10 +62,29 @@ final class PlatformBrowser extends BrowserSurface {
                 if(request.isForMainFrame()) listener.failure("页面 HTTP "+response.getStatusCode());
             }
             @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail) {
-                markRendererExited(); listener.failure("系统 WebView 渲染进程退出，请点击重试重新打开页面，didCrash="+detail.didCrash()); return true;
+                microphoneRequest=null; markRendererExited(); listener.failure("系统 WebView 渲染进程退出，请点击重试重新打开页面，didCrash="+detail.didCrash()); return true;
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest request) {
+                String[] resources=request.getResources();
+                String origin=request.getOrigin().toString();
+                if (microphoneRequest!=null || needsRecreation() || !listener.sameHost(origin)
+                    || resources.length!=1 || !PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resources[0])) {
+                    request.deny();
+                    return;
+                }
+                microphoneRequest=request;
+                listener.requestMicrophone(allowed -> {
+                    if (microphoneRequest!=request) return;
+                    microphoneRequest=null;
+                    if (allowed && listener.sameHost(origin)) request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                    else request.deny();
+                });
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (microphoneRequest==request) microphoneRequest=null;
+            }
             @Override public boolean onConsoleMessage(ConsoleMessage message) {
                 listener.console(message.messageLevel().toString(),message.message(),message.sourceId(),message.lineNumber()); return true;
             }
@@ -72,6 +94,11 @@ final class PlatformBrowser extends BrowserSurface {
             }
         });
         web.setDownloadListener((url,agent,disposition,mime,length)->listener.download(url,disposition,mime,null));
+    }
+    private void cancelMicrophoneRequest() {
+        PermissionRequest pending=microphoneRequest;
+        microphoneRequest=null;
+        if (pending!=null) pending.deny();
     }
     public final class Transport {
         private final Bridge bridge;
@@ -119,7 +146,7 @@ final class PlatformBrowser extends BrowserSurface {
     @Override void onResume() { if(!needsRecreation()) web.onResume(); }
     @Override void onPause() { if(!needsRecreation()) web.onPause(); }
     @Override void destroy() {
-        currentUrl=""; choicePrompts.dismiss();
+        currentUrl=""; cancelMicrophoneRequest(); choicePrompts.dismiss();
         if(!needsRecreation()) { if(documentScript!=null) documentScript.remove(); web.removeJavascriptInterface("ElecKoiAndroidTransport"); }
         web.destroy();
     }

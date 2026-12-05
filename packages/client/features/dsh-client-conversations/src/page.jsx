@@ -35,7 +35,6 @@ export function MessagesPage({ headerLeading, submitOnEnter = true } = {}) {
       conversationId={chat.sessionId}
       characterId={chat.chatCharacter?.character_id || ''}
       isSwitchingChat={chat.isSwitchingChat}
-      conversationTransitionRevision={chat.conversationTransitionRevision}
       runtimeSessionId={chat.runtimeSessionId}
       conversationModel={conversations}
       presetCatalog={presets}
@@ -47,22 +46,9 @@ export function MessagesPage({ headerLeading, submitOnEnter = true } = {}) {
       setInput={chat.setInput}
       inputImages={chat.inputImages}
       inputFiles={chat.inputFiles}
-      filesUploading={chat.filesUploading}
-      fileUploadProgress={chat.fileUploadProgress}
-      onAddImages={chat.addInputImages}
-      onAddFiles={chat.addInputFiles}
-      onRemoveImage={chat.removeInputImage}
-      onRemoveFile={chat.removeInputFile}
       isSending={chat.isSending}
-      modelConfigs={chat.chatModelConfigs}
-      selectedModelConfigId={chat.selectedChatModelConfigId}
-      selectedModel={chat.selectedChatModel}
-      modelOptionsByKey={chat.modelOptionsByKey}
-      onLoadModelOptions={chat.loadModelOptions}
-      onSelectModel={chat.selectChatModel}
       onNotify={chat.notify}
       onSend={chat.sendMessage}
-      onStop={chat.stopSend}
       onCreateChat={chat.createChat}
       onOpenHistory={chat.openHistory}
       onOpenChatBackground={openChatBackground}
@@ -78,7 +64,6 @@ export function MessagesPage({ headerLeading, submitOnEnter = true } = {}) {
       scrollRef={chat.scrollRef}
       scrollRequest={chat.scrollRequest}
       hasOlderMessages={chat.hasOlderMessages}
-      isLoadingOlderMessages={chat.isLoadingOlderMessages}
       onLoadOlderMessages={chat.loadOlderMessages}
       chatDisplay={appearance.chatDisplay}
     />,

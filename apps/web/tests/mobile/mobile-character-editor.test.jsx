@@ -27,7 +27,7 @@ function modelFor(value, normalize = draft => draft) {
     save: vi.fn(async (_id, draft) => normalize(draft)), saveViewState: vi.fn().mockResolvedValue(undefined) };
 }
 const scenarios = [
-  { name: '设定', selector: '.setting-library-tree-row', search: '搜索设定', field: '[aria-label="条目标题"]',
+  { name: '设定', selector: '.setting-library-tree-row', search: '搜索设定', field: '[aria-label="设定名称"]', nameTab: '设置',
     setup() {
       const entries = [0, 1].map(index => ({ ...createEntryDraft('', index + 1, []), id: `entry-${index}`, title: `合成条目${index}`, content: '合成正文' }));
       const version = { id: 'version-a', name: '合成版本', entries, groups: [], promptPositions: [], expandedGroupIds: [], listAllExpanded: true };
@@ -44,7 +44,7 @@ const scenarios = [
     }, Component: VariableConfigPanel, modelProp: 'variables', order: value => value.variables.slice().sort((a, b) => a.treeViewOrder - b.treeViewOrder).map(value => value.id),
     changed: value => value.variables.find(entry => entry.id === 'entry-0').title,
   },
-  { name: '正则', selector: '.regex-rule-row', search: '搜索正则', field: '[aria-label="规则名称"]',
+  { name: '正则', selector: '.regex-rule-row', search: '搜索正则', field: '[aria-label="规则名称设置"]',
     setup() {
       let collection = { globalRules: [], agentPresetRules: [], characterRules: [] };
       for (let index = 0; index < 2; index++) collection = createRegexRule(collection, 'Character').collection;
@@ -129,6 +129,7 @@ describe('Android character editor selection and bottom actions', () => {
     await click('编辑');
     expect(container.querySelector('.editor-page-list').hidden).toBe(true);
     expect(document.activeElement).toBe(container.querySelector('.editor-page-detail'));
+    if (scenario.nameTab) await click(scenario.nameTab);
     await fill(container.querySelector(scenario.field), '合成条目改名');
     model.save.mockRejectedValueOnce(new Error('合成保存错误'));
     await act(async () => expect(await controller.current.save()).toBe(false));

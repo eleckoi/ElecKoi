@@ -83,6 +83,9 @@ declare module '@deepseek-ai/dsh-session-projection/types' {
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
+    eleckoiModelRequestTransforms: import('./host/model-request-transforms.mjs').ModelRequestTransformRegistry
+    eleckoiSettingSelectionTransforms: import('./host/setting-selection-transforms.mjs').SettingSelectionTransformRegistry
+    eleckoiRoleplayReplyTransforms: import('./host/roleplay-reply-transforms.mjs').RoleplayReplyTransformRegistry
     eleckoiRequestPreviews: import('./host/request-preview.mjs').RequestPreviewStore
     eleckoiRuntimeContexts: import('./host/runtime-contexts.mjs').RuntimeContexts
   }

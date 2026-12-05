@@ -11,7 +11,7 @@
 .editor-directory-topline, .editor-directory-scopebar { display:flex; align-items:center; gap:12px 8px; min-width:0; }
 .editor-directory-topline { align-items:flex-start; }
 .editor-directory-scopebar { align-items:stretch; gap:6px; }
-.editor-directory-heading .editor-directory-actions { margin-inline-start:auto; }
+.editor-directory-heading:not(.character-studio-toolbar) .editor-directory-actions { margin-inline-start:auto; }
 .setting-toolbar-group {
   display:inline-flex;
   flex:none;
@@ -79,9 +79,8 @@
   margin:0; min-width:0; color:var(--text); font-family:inherit; font-size:22px; font-weight:600; line-height:1.35;
 }
 .editor-directory-topline .editor-page-title { flex:1; }
-.editor-directory-heading .setting-directory-actions { margin-left:auto; }
 .editor-directory-heading .setting-directory-heading { margin:0; }
-.setting-document .setting-document-title :is(input,h1,h2), .preset-tool-config-inline .preset-document-heading :is(h1,h2) {
+.setting-document .setting-document-title :is(h1,h2), .preset-tool-config-inline .preset-document-heading :is(h1,h2) {
   font-family:inherit; font-size:16px; font-weight:500; line-height:1.4;
 }
 .setting-document .setting-document-title { gap:8px; }

@@ -2,15 +2,21 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 const RichMessageRenderContext = createContext(null);
 
-/** Limits live documents by AI message identity while the official Chat owns reading position. */
+/** The completed AI floors set the window for both user and AI cards. */
 export function RichMessageRenderProvider({ messages, enabled, floorLimit, children }) {
   const [manualMessageId, setManualMessageId] = useState(null);
   const previousIds = useRef(new Set());
   const automaticIds = useMemo(() => {
     const ids = new Set();
-    for (let index = enabled ? messages.length - 1 : -1; index >= 0 && ids.size < floorLimit; index--) {
+    let remainingAssistantFloors = floorLimit;
+    for (let index = enabled ? messages.length - 1 : -1; index >= 0; index--) {
       const message = messages[index];
-      if (message.role === 'assistant' && !message.pending && message.status !== 'streaming') ids.add(message.id);
+      if (message.pending || message.status === 'streaming') continue;
+      if (message.role === 'assistant') {
+        if (remainingAssistantFloors === 0) break;
+        remainingAssistantFloors -= 1;
+      }
+      ids.add(message.id);
     }
     if (ids.size === previousIds.current.size && [...ids].every(id => previousIds.current.has(id))) return previousIds.current;
     previousIds.current = ids;

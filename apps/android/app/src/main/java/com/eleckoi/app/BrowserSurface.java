@@ -19,6 +19,7 @@ abstract class BrowserSurface {
     interface Bridge { Object invoke(String method, JSONArray arguments) throws Exception; }
     interface Listener {
         boolean sameHost(String url);
+        void requestMicrophone(Consumer<Boolean> completion);
         void external(String url);
         void failure(String message);
         void operationFailure(String message);

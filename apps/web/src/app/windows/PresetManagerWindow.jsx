@@ -7,9 +7,7 @@ import {
   PresetImportDialog,
   PresetManager,
 } from "../../modules/presets/index.js";
-import { showCurrentWindow } from "../services/windowControls.js";
 import { TitleBar } from "./shell/components/TitleBar.jsx";
-import { bestEffort } from "../../utils/swallowedFailure.js";
 import { FailureAlert } from "../../ui/ui/FailureAlert.jsx";
 
 const ALL_PRESETS = "全部预设";
@@ -50,7 +48,6 @@ export function PresetManagerWindow({ presetCatalog, renderPresetManager }) {
   useEffect(() => {
     applyAppearanceTheme(null);
     document.title = tUi("预设管理器 - ElecKoi");
-    showCurrentWindow().catch(bestEffort);
     const update = () => {
       const snapshot = presetCatalog.getSnapshot();
       if (snapshot.status === "ready") acceptCatalog(snapshot.catalog);

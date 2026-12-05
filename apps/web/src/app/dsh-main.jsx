@@ -5,7 +5,6 @@ import { SettingsPageLoader } from './windows/shell/components/SettingsPageLoade
 import { CreatorStudioNavIcon, CommunityNavIcon } from '../ui/icons/navIcons.jsx';
 import { ElecKoiWordmark } from '../ui/icons/ElecKoiWordmark.jsx';
 import logoIcon from '../assets/eleckoi-app-icon.png';
-import { initRendererAssets } from './services/assets.js';
 import { installResizePerformanceMode } from './services/windowControls.js';
 import { initializeAppearanceMode } from '../modules/appearance/index.js';
 import { installUnhandledFailureReporting } from '../utils/failureText.js';
@@ -20,7 +19,7 @@ function SidebarBrandMark({ size = 24 }) {
   return <img src={logoIcon} width={size} height={size} alt="" draggable="false" />;
 }
 
-Promise.all([initRendererAssets(), initializeAppearanceMode()]).then(() => {
+initializeAppearanceMode().then(() => {
   globalThis.__ELECKOI_DSH_APP__ = Object.assign(App, {
     shell: {
       OfficialFramePage, OfficialFrameSidebar, SidebarBrandMark, SidebarBrandName: ElecKoiWordmark,

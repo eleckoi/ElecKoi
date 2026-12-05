@@ -299,13 +299,14 @@ Native script source stays in product-data; only live callbacks cross this strea
 @Remote setSettings(conversationId: string, version: string, identity: NativeAuthorScriptIdentity, target: 'script' | 'library', settingsJson: string, expectedRevision: number, signal: AbortSignal): NativeAuthorScriptSettings
 
 /**
- * 在脚本启动成功后建立本聊天唯一的原生变量规则流；断开会取消未完成修改。
+ * 在脚本启动成功后建立本聊天唯一的原生脚本处理流。
  * @param conversationId - ElecKoi 聊天编号。
  * @param version - read 返回并实际启动的脚本版本。
+ * @param promptTransforms - 当前脚本是否注册了发送前处理。
  * @param signal - 取消连接与正在等待的规则。
- * @returns 就绪通知及变量候选任务；上行只接受本流任务的成功结果或明确错误。
+ * @returns 就绪通知、变量候选和发送前消息任务；上行回传结果或明确错误。
  */
-@Remote({ mode: 'stream' }) async *connect(conversationId: string, version: string, signal: AbortSignal): RemoteStream<NativeAuthorRuleTask, NativeAuthorRuleReply>
+@Remote({ mode: 'stream' }) async *connect(conversationId: string, version: string, promptTransforms: boolean, signal: AbortSignal): RemoteStream<NativeAuthorRuleTask, NativeAuthorRuleReply>
 ```
 
 Types: [NativeAuthorRuleReply](types-host.md#nativeauthorrulereply) · [NativeAuthorRuleTask](types-host.md#nativeauthorruletask) · [NativeAuthorScriptCatalog](types-host.md#nativeauthorscriptcatalog) · [NativeAuthorScriptIdentity](types-host.md#nativeauthorscriptidentity) · [NativeAuthorScriptSettings](types-host.md#nativeauthorscriptsettings)
@@ -1392,6 +1393,25 @@ Types: [DisplayPreferenceValue](types-host.md#displaypreferencevalue) · [Displa
 
 Source: [`packages/host/product-api/src/index.ts`](../../packages/host/product-api/src/index.ts)
 
+<a id="ctxeleckoimodelrequesttransforms--modelrequesttransformregistry"></a>
+
+### `ctx.eleckoiModelRequestTransforms` — `ModelRequestTransformRegistry`
+
+角色主 Agent 与子 Agent 的 Host 请求消息处理器注册入口。
+
+```ts cordis-catalog
+/**
+ * 注册一次发送前处理。
+ * @param transform - 具有唯一 ID 和可选顺序的消息处理器。
+ * @returns 解除本次注册的函数。
+ */
+register(transform: ModelRequestTransform): () => void
+```
+
+Types: [ModelRequestTransform](types-host.md#modelrequesttransform)
+
+Source: [`packages/client/features/dsh-client-roleplay/src/host/model-request-transforms.d.mts`](../../packages/client/features/dsh-client-roleplay/src/host/model-request-transforms.d.mts)
+
 <a id="ctxeleckoimodelsapi--eleckoimodelsapi"></a>
 
 ### `ctx.eleckoiModelsApi` — `ElecKoiModelsApi`
@@ -1504,6 +1524,25 @@ Types: [RequestPreviewSummary](types-host.md#requestpreviewsummary) · [Roleplay
 
 Source: [`packages/client/features/dsh-client-roleplay/src/host/request-preview.d.mts`](../../packages/client/features/dsh-client-roleplay/src/host/request-preview.d.mts)
 
+<a id="ctxeleckoiroleplayreplytransforms--roleplayreplytransformregistry"></a>
+
+### `ctx.eleckoiRoleplayReplyTransforms` — `RoleplayReplyTransformRegistry`
+
+注册角色正文保存前的处理器。原生回复和回复工具使用同一条处理链。
+
+```ts cordis-catalog
+/**
+ * 注册对角色正文的逐段处理。
+ * @param transform - 按收到的顺序为每段返回一条正文，或返回 undefined 保留当前结果。
+ * @returns 解除本次注册的函数。
+ */
+register(transform: RoleplayReplyTransform): () => void
+```
+
+Types: [RoleplayReplyTransform](types-host.md#roleplayreplytransform)
+
+Source: [`packages/client/features/dsh-client-roleplay/src/host/roleplay-reply-transforms.d.mts`](../../packages/client/features/dsh-client-roleplay/src/host/roleplay-reply-transforms.d.mts)
+
 <a id="ctxeleckoisessioneditor--eleckoisessioneditor"></a>
 
 ### `ctx.eleckoiSessionEditor` — `ElecKoiSessionEditor`
@@ -1552,6 +1591,25 @@ rewind(sessionId: string, fromTurn: number, fromEventSeq?: number, retainInput?:
 Types: [ConversationMessageEdit](types-host.md#conversationmessageedit)
 
 Source: [`packages/host/product-api/src/sessionEditor.ts`](../../packages/host/product-api/src/sessionEditor.ts)
+
+<a id="ctxeleckoisettingselectiontransforms--settingselectiontransformregistry"></a>
+
+### `ctx.eleckoiSettingSelectionTransforms` — `SettingSelectionTransformRegistry`
+
+注册角色设定候选筛选。直插、必读、关键词匹配与工具读取共用筛选结果。
+
+```ts cordis-catalog
+/**
+ * 注册仅影响当前运行的筛选。
+ * @param transform - 返回需要保留的候选 ID，或返回 undefined 沿用上一结果。
+ * @returns 解除本次注册的函数。
+ */
+register(transform: SettingSelectionTransform): () => void
+```
+
+Types: [SettingSelectionTransform](types-host.md#settingselectiontransform)
+
+Source: [`packages/client/features/dsh-client-roleplay/src/host/setting-selection-transforms.d.mts`](../../packages/client/features/dsh-client-roleplay/src/host/setting-selection-transforms.d.mts)
 
 <a id="ctxeleckoisystemapi--eleckoisystemapi"></a>
 

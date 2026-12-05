@@ -449,6 +449,9 @@
   "保存用户资料？": "Save user information?",
   "用户资料尚未保存。": "User information has not been saved.",
   "回复完成通知": "Reply completion notification",
+  "系统权限": "System permissions",
+  "麦克风权限": "Microphone permission",
+  "无法打开系统设置。": "Could not open system settings.",
   "系统通知权限": "System notification permission",
   "未开启": "Not enabled",
   "应用在后台时，回复完成会显示角色头像和回复内容。通知声音由系统设置控制。": "When the app is in the background, the character avatar and reply content will be displayed after the reply is completed. Notification sounds are controlled by system settings.",
@@ -1558,6 +1561,7 @@
   "角色卡管理器 - ElecKoi": "Character Card Manager - ElecKoi",
   "正则": "Regex",
   "前端": "Frontend",
+  "独立前端": "Standalone frontend",
   "读取角色卡失败": "Failed to read character card",
   "{value0} - 角色编辑器 - ElecKoi": "{value0} - Character Editor - ElecKoi",
   "角色编辑器 - ElecKoi": "Character Editor - ElecKoi",
@@ -3460,5 +3464,6 @@
   "复制到": "Copy to",
   "复制到这里": "Copy here",
   "移动到这里": "Move here",
-  "确定删除所选项目及文件夹内的内容？": "Delete the selected items and any folder contents?"
+  "确定删除所选项目及文件夹内的内容？": "Delete the selected items and any folder contents?",
+  "内置": "Built-in"
 }

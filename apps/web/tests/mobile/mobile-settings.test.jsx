@@ -68,6 +68,29 @@ async function selectAvatar() {
 }
 
 describe('Android settings presentation with shared PC contracts', () => {
+  it('opens one system permissions page and refreshes live grants after returning from Android settings', async () => {
+    await mount();
+    expect(container.textContent).not.toContain('系统权限');
+    const permissions = { microphone: false, notifications: true, overlay: false };
+    const native = { status: vi.fn(async () => ({ ...permissions })), settings: vi.fn() };
+    window.ElecKoiPlatform = { systemPermissions: native };
+    await act(async () => view.setSettingsPage('theme'));
+    await click('返回');
+    expect(container.querySelector('[data-settings-page="home"]').textContent).not.toContain('麦克风权限');
+    await click('系统权限');
+    expect(view.settingsPage).toBe('permissions');
+    await click('麦克风权限未授权');
+    await click('系统通知权限已授权');
+    await click('悬浮窗权限未授权');
+    expect(native.settings.mock.calls).toEqual([['microphone'], ['notifications'], ['overlay']]);
+    expect(container.querySelector('[role="switch"]')).toBeNull();
+    Object.assign(permissions, { microphone: true, notifications: false, overlay: true });
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    expect([...container.querySelectorAll('.mobile-settings-value')].map(row => row.textContent))
+      .toEqual(['已授权', '未授权', '已授权']);
+    await click('返回');
+    expect(view.settingsPage).toBe('home');
+  });
   it('keeps the official language control on the settings home beside chat display', async () => {
     await mount();
     const row = container.querySelector('[aria-label="界面语言"]');

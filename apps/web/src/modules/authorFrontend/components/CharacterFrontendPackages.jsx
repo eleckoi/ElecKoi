@@ -15,6 +15,7 @@ import { FrontendWorkbenchPrompt } from './FrontendWorkbenchPrompt.jsx';
 import { FrontendPackageDirectory } from './FrontendPackageDirectory.jsx';
 import { SlidersHorizontal } from '../../../ui/icons/interfaceIcons.jsx';
 import { EditorDirectoryActions } from '../../../ui/ui/EditorDirectoryHeading.jsx';
+import { useEditorPresentation } from '../../../ui/ui/EditorPresentationContext.jsx';
 
 const manifestPath = 'eleckoi.frontend.json';
 const textual = path => /\.(html?|css|[cm]?js|jsx|tsx?|json|svg|txt|md|xml|yaml|yml|csv|map|log|sh|py|toml|ini)$/i.test(path);
@@ -27,6 +28,7 @@ const encode = bytes => {
 
 export function CharacterFrontendPackages({ characterId, workspace, status, request, error: serviceError }) {
   const tUi = useProductTranslation();
+  const { characterStudio } = useEditorPresentation();
   const importInput = useRef(null), resolver = useRef(null), alive = useRef(true), working = useRef(false);
   const [selection, setSelection] = useState(null), [view, setView] = useState('files');
   const [menu, setMenu] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -103,7 +105,7 @@ export function CharacterFrontendPackages({ characterId, workspace, status, requ
         onSelect={next => chooseProject(workspace.projects.find(item => item.id === next))} />}
       {project && project.id !== workspace.selectedProjectId && <Button data-dsh-control size="sm" variant="primary" disabled={busy}
         className="cf-use" onClick={() => run(() => request('frontends.select', { projectId: project.id }))}>{tUi("使用此前端")}</Button>}
-      <div className="cf-spacer" />
+      {!characterStudio && <div className="cf-spacer" />}
       {project && <SegmentedTabs className="cf-tabs" items={tabs} value={view} label={tUi("前端查看方式")} onChange={next => { setView(next); setReading(false); }} />}
       <EditorDirectoryActions label={tUi("操作")}>
       <Button data-dsh-control variant="ghost" className="setting-toolbar-button" aria-label={tUi("导入前端包")} disabled={busy || status === 'loading' || status === 'unavailable'}

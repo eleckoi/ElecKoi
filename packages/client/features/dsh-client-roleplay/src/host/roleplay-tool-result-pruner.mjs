@@ -2,6 +2,8 @@ import ToolResultPruner from '@deepseek-ai/dsh-compaction-tool-result-pruner'
 import { resolveImageAttachmentAccess } from '@deepseek-ai/dsh-llm'
 import { ELECKOI_FAILURE_CODES, productFailure } from '@eleckoi/dsh-product-api'
 import { RESULT_READERS, resultDomain } from './tool-result-access.mjs'
+import { READ_SETTING_FILES } from './setting-library-tools.mjs'
+import { dispatchedSettingResult, forgetDispatchedSettingResult, isDeferredSettingResult } from './request-ejs.mjs'
 
 const label = 'Previous tool result'
 const parallelWrites = 8
@@ -48,7 +50,10 @@ export default class RoleplayToolResultPruner extends ToolResultPruner {
     const surface = new Set(session.surface.nodes)
     const candidates = []
     for (const [seq, candidate] of state.pending) {
-      if (!surface.has(seq)) state.pending.delete(seq)
+      if (!surface.has(seq)) {
+        forgetDispatchedSettingResult(session, candidate.event.data.message.id)
+        state.pending.delete(seq)
+      }
       else if (candidate.event.data.turn < turn) candidates.push(candidate)
     }
     if (!candidates.length) return
@@ -62,7 +67,11 @@ export default class RoleplayToolResultPruner extends ToolResultPruner {
         const callId = message.source.callId
         const reader = RESULT_READERS[resultDomain(toolName)]
         try {
-          const result = session.deriveEventMessage(event)
+          const original = session.deriveEventMessage(event)
+          const result = toolName === READ_SETTING_FILES && isDeferredSettingResult(original)
+            ? dispatchedSettingResult(session, message.id) : original
+          // A restored Session can still hold a template that has not been projected by this Host.
+          if (!result) return
           const text = result.content.map(block => this.readableBlock(block)).join('')
           const file = await this.ctx.spillStore.saveRetainedText({ owner: { sessionId: session.id },
             source: { kind: 'tool', toolName, callId, label: 'result' }, suggestedName: 'result.txt', content: text })
@@ -76,7 +85,10 @@ export default class RoleplayToolResultPruner extends ToolResultPruner {
       }))
     }
     signal.throwIfAborted()
-    for (const { originalSeq } of this.pruneSession(session, replacements).pruned) state.pending.delete(originalSeq)
+    for (const { originalSeq } of this.pruneSession(session, replacements).pruned) {
+      forgetDispatchedSettingResult(session, state.pending.get(originalSeq).event.data.message.id)
+      state.pending.delete(originalSeq)
+    }
   }
 
   readableBlock(block) {

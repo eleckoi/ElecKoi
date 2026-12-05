@@ -1,7 +1,78 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { moduleImports, isDshRuntimeImport, isForbiddenRendererDshImport } from '../architecture-imports.mjs'
+import { join, resolve } from 'node:path'
+import { checkModuleBoundaries, moduleImports, isDshRuntimeImport, isForbiddenRendererDshImport } from '../architecture-imports.mjs'
+
+function checkModules(files, imports = {}) {
+  const root = resolve('workspace-fixture')
+  const packageRoot = join(root, 'packages', 'product')
+  const sourceRoot = join(packageRoot, 'src')
+  return checkModuleBoundaries({
+    root, packageRoot, sourceRoot, modulesRoot: join(sourceRoot, 'modules'),
+    sourceAlias: '@source', imports, label: '模块',
+    sources: new Map(Object.entries(files).map(([file, content]) => [resolve(sourceRoot, file), content]))
+  })
+}
+
+describe('Declared source module entries', () => {
+  it('allows private source folders without an index and accepts named entry files', () => {
+    expect(checkModules({
+      'modules/cards/transfer.ts': `
+        import { decode } from './decode.js'
+        import { schema } from '#modules/storage'
+        import type { Storage } from '@source/modules/storage/recordContract.js'
+        import '../storage/theme.css'
+      `,
+      'modules/cards/decode.ts': '',
+      'modules/storage/recordContract.ts': '',
+      'app/start.ts': "import { schema } from '../modules/storage/recordContract'"
+    }, { '#modules/storage': './src/modules/storage/recordContract.ts' })).toEqual([])
+  })
+
+  it('keeps a used index and its directory import when the file is explicitly declared', () => {
+    expect(checkModules({
+      'modules/cards/transfer.ts': "import { schema } from '../storage'",
+      'modules/storage/index.ts': ''
+    }, { '#modules/storage': './src/modules/storage/index.ts' })).toEqual([])
+  })
+
+  it('rejects an undeclared index, private implementation, and named data imports across modules', () => {
+    const failures = checkModules({
+      'modules/cards/transfer.ts': `
+        import { schema } from '../storage/index.js'
+        import { save } from '#modules/storage'
+        const privateState = import('../storage/privateState.js')
+        import data from '../storage/privateData.json'
+      `,
+      'modules/storage/index.ts': '',
+      'modules/storage/recordContract.ts': '',
+      'modules/storage/privateState.ts': ''
+    }, { '#modules/storage': './src/modules/storage/recordContract.ts' })
+    expect(failures).toHaveLength(3)
+    expect(failures).toEqual([
+      expect.stringContaining('../storage/index.js'),
+      expect.stringContaining('../storage/privateState.js'),
+      expect.stringContaining('../storage/privateData.json')
+    ])
+  })
+
+  it('reports a declaration whose source file was removed', () => {
+    expect(checkModules({}, {
+      '#modules/storage': './src/modules/storage/recordContract.ts'
+    })).toEqual([expect.stringContaining('#modules/storage 必须指向实际源码文件')])
+  })
+
+  it('rejects a cycle between valid named entries, including runtime imports', () => {
+    expect(checkModules({
+      'modules/cards/transfer.ts': "const storage = import('#modules/storage')",
+      'modules/storage/recordContract.ts': "const cards = require('../cards/transfer.js')"
+    }, {
+      '#modules/cards': './src/modules/cards/transfer.ts',
+      '#modules/storage': './src/modules/storage/recordContract.ts'
+    })).toEqual(['模块 出现循环依赖：cards -> storage -> cards'])
+  })
+})
 
 describe('Official Renderer package boundary', () => {
   it('admits the public pure Client UI entry while retaining Host and SDK restrictions', () => {

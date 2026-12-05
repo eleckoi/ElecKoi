@@ -191,7 +191,7 @@ function failureHintText(channel, cause, tUi = sourceText) {
  * `initialNotes` 是「补充说明」的初值：从「运行错误」点进来时由 `useReportProblem` 预填刚才那个
  * 错误码（决定 17）。它只是输入框的初值，用户可以改也可以删；每次打开都重新取。
  */
-export function BugReportDialog({ open, onClose, onNotify, initialNotes = "" }) {
+export function BugReportDialog({ open, onClose, initialNotes = "" }) {
   const tUi = useProductTranslation();
   const failureHintId = useId();
   const onCloseRef = useRef(onClose);

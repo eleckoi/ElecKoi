@@ -6,7 +6,7 @@
 
 本表从桌面运行清单与各 bundle 的 `package.json.eleckoi.developerInterfaces` 生成。DSH 基准为 `0.2.2-rc.5`，提交 `9c2670d3bce5275e0d1610272958121af87787bb`。
 
-当前共 **17 个 bundle、139 个开发接口**：90 个界面插槽、21 个服务、0 个事件、6 个贡献点、22 个 Remote 合同。
+当前共 **17 个 bundle、142 个开发接口**：90 个界面插槽、24 个服务、0 个事件、6 个贡献点、22 个 Remote 合同。
 
 接口标题和说明用于插件中心展示；真实调用合同以对应类型导出和实现为准。完整参数、返回值和数据字段见 [Client 参考](api-client.md)、[Host 参考](api-host.md) 与 [Remote 调用声明](api-remote.md)。使用方法见 [界面插槽](ui-slots.md)、[服务接口](services.md) 与 [能力贡献](contributions.md)。
 
@@ -24,7 +24,7 @@
 | `@eleckoi/dsh-client-presets` | 16 | 1 | 0 | 0 | 0 | 17 |
 | `@eleckoi/dsh-client-web-search` | 0 | 1 | 0 | 0 | 0 | 1 |
 | `@eleckoi/dsh-client-shell` | 12 | 1 | 0 | 4 | 0 | 17 |
-| `@eleckoi/dsh-client-roleplay` | 33 | 1 | 0 | 0 | 0 | 34 |
+| `@eleckoi/dsh-client-roleplay` | 33 | 4 | 0 | 0 | 0 | 37 |
 | `@eleckoi/dsh-auto-illustration` | 0 | 1 | 0 | 0 | 0 | 1 |
 | `@eleckoi/dsh-client-author` | 0 | 2 | 0 | 0 | 0 | 2 |
 | `@eleckoi/dsh-client-html-resources` | 0 | 1 | 0 | 1 | 0 | 2 |
@@ -237,6 +237,9 @@
 | `eleckoi.roleplay.trajectory.images` | 轨迹图片预览 | 界面插槽 | 提供 | `replace` | `session` | 提供轨迹详情中的图片预览。 | — |
 | `eleckoi.roleplay.trajectory` | 角色聊天轨迹 | 界面插槽 | 提供 | `replace` | `session` | 替换角色聊天轨迹视图，读取正式 Session 轨迹。 | — |
 | `eleckoi.roleplay.chat.frontend` | 角色聊天前端 | 界面插槽 | 提供 | `replace` | `session` | 包装角色前端或默认聊天内容区，不替换现有输入框和会话操作。 | — |
+| `eleckoiModelRequestTransforms` | 角色请求消息处理 | 服务 | 提供 | `register` | `host` | 注册有序的 Host 消息处理器，接收即将发送的主 Agent 与子 Agent 的完整消息列表。 | `register` |
+| `eleckoiSettingSelectionTransforms` | 角色设定候选筛选 | 服务 | 提供 | `register` | `host` | 注册按顺序处理的设定筛选，直插、必读、关键词和工具读取共用结果。 | `register` |
+| `eleckoiRoleplayReplyTransforms` | 角色回复保存前处理 | 服务 | 提供 | `register` | `host` | 注册按顺序处理的角色正文处理器，在会话保存前处理原生回复和回复工具正文。 | `register` |
 | `eleckoiRequestPreviews` | 运行期间请求预览 | 服务 | 提供 | `call` | `host` | 在实际发送位置捕获请求，运行期间共用未变化的消息内容；不写入日志、数据库或投影缓存。 | `capture`、`list`、`read`、`stream`、`forget`、`close` |
 | `eleckoi.roleplay.chat.flow` | 角色聊天正文流程 | 界面插槽 | 提供 | `replace` | `session` | 角色聊天正文流程，复用官方会话渲染入口。 | — |
 | `eleckoi.roleplay.chat.user.images` | 角色聊天用户图片 | 界面插槽 | 提供 | `replace` | `session` | 角色聊天用户图片，复用官方会话渲染入口。 | — |
@@ -257,7 +260,7 @@
 
 | ID | 名称 | 类型 | 关系 | 模式 | 作用域 | 说明 | 公开成员/所属合同 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `eleckoiAuthorRuntime` | 原生作者运行环境 | 服务 | 提供 | `call` | `client` | 启动正式脚本库中的原生程序，处理变量规则并绑定当前聊天的作者页面与输入框。 | `getSnapshot`、`subscribe`、`getUiSnapshot`、`subscribeUi`、`invokeButton`、`dismissPanel`、`mountScriptPanelDocument`、`registerChatUi`、`mountDocument`、`mountProjectDocument` |
+| `eleckoiAuthorRuntime` | 原生作者运行环境 | 服务 | 提供 | `call` | `client` | 启动正式脚本库中的原生程序，执行变量规则和发送前消息处理，并绑定当前聊天的作者页面与输入框。 | `getSnapshot`、`subscribe`、`getUiSnapshot`、`subscribeUi`、`invokeButton`、`dismissPanel`、`mountScriptPanelDocument`、`registerChatUi`、`mountDocument`、`mountProjectDocument` |
 | `eleckoiFrontendProjects` | 原生前端项目 | 服务 | 提供 | `call` | `client` | 通过正式 Remote 管理应用和角色文件项目及角色资产，按明确归属订阅目录，不缓存媒体正文。 | `watch`、`watchAssets` |
 
 ## `@eleckoi/dsh-client-html-resources`
@@ -281,14 +284,14 @@ ElecKoi 产品能力的 DSH Host Remote 接口。
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `eleckoiCharacterAssets` | 角色资产库 | Remote 合同 | 提供 | `call-and-listen` | `host` | 按明确角色上传和管理图片、视频、音频及模型，订阅目录修订；二进制文件由当前 Host 资源路由读取。 | `list`、`canReveal`、`reveal`、`beginUpload`、`appendUpload`、`finishUpload`、`cancelUpload`、`rename`、`duplicate`、`delete`、`createFolder`、`renameFolder`、`move`、`changes` |
 | `eleckoiAuthorFrontends` | 原生作者前端项目 | Remote 合同 | 提供 | `call-and-listen` | `host` | 按明确应用或角色归属管理文件项目、资源、选择与清单，监听不含源码正文的修改通知。 | `workspace`、`importProject`、`select`、`delete`、`readFile`、`writeFile`、`exportProject`、`setMessageRenderer`、`updateProject`、`replaceFiles`、`restoreDefault`、`changes` |
-| `eleckoiAuthorScripts` | 原生作者脚本运行 | Remote 合同 | 提供 | `call-and-listen` | `host` | 读取明确声明原生标准的启用脚本，通过唯一运行页面的双向流等待候选规则结果；桌面默认启动装配尚在实施。 | `read`、`connect`、`getSettings`、`setSettings` |
+| `eleckoiAuthorScripts` | 原生作者脚本运行 | Remote 合同 | 提供 | `call-and-listen` | `host` | 读取当前聊天启用的原生脚本，通过运行页面的双向流执行变量规则和发送前消息处理。 | `read`、`connect`、`getSettings`、`setSettings` |
 | `eleckoiAuthorVariables` | 原生作者变量 | Remote 合同 | 提供 | `call` | `host` | 读取原生聊天变量与配置，将 SDK 修改交给同一作者规则处理流程，并在成功后保存和发布消息变更。 | `getState`、`getConfig`、`setState`、`merge`、`applyPatch`、`reset` |
 | `eleckoiSystem` | 桌面运行状态 | Remote 合同 | 提供 | `call` | `host` | 读取当前 ElecKoi DSH Host 的架构版本与 Remote 协议状态。 | `status` |
 | `eleckoiCharactersRemote` | 角色数据 | Remote 合同 | 提供 | `call` | `host` | 通过 DSH Host 读取和维护角色、分组及角色卡复制、导入导出。 | `list`、`create`、`duplicate`、`update`、`select`、`saveGroups`、`delete`、`export`、`prepareImport`、`commitImport`、`discardImport` |
 | `eleckoiCharacterChangesRemote` | 角色数据变更通知 | Remote 合同 | 提供 | `listen` | `host` | 通过 DSH Remote stream 通知角色、分组和当前角色发生变化。 | `changes` |
 | `eleckoiPersonaRemote` | 用户资料数据 | Remote 合同 | 提供 | `call` | `host` | 通过 DSH Host 读取并保存用户名称与头像资料。 | `read`、`save` |
 | `eleckoiPersonaChangesRemote` | 用户资料变更通知 | Remote 合同 | 提供 | `listen` | `host` | 通过 DSH Remote stream 通知用户资料发生变化。 | `changes` |
-| `eleckoiCharacterConfiguration` | 角色配置数据 | Remote 合同 | 提供 | `call` | `host` | 通过 DSH Host 读取和保存设定库、变量、正则与全局、角色、预设脚本库。 | `readCharacterOpenings`、`saveCharacterOpenings`、`readSettingLibrary`、`replaceSettingLibraryContent`、`updateSettingLibraryEntries`、`importSettingLibrary`、`saveSettingLibrary`、`saveSettingLibraryViewState`、`readConversationSettingLibraries`、`saveConversationSettingLibrary`、`resetConversationSettingLibrary`、`saveConversationSettingLibraryVersion`、`readVariableConfig`、`saveVariableConfig`、`saveVariableConfigViewState`、`readRegexRules`、`saveRegexRules`、`importRegexRules`、`exportRegexRules`、`testRegexRule`、`readScriptLibrary`、`readScriptWorkspace`、`saveScriptLibrary`、`saveScriptLibraries`、`readRegexEditor`、`saveRegexEditor`、`importRegexEditor`、`exportRegexEditor`、`readEditorLibraryVersions`、`saveEditorLibraries`、`readGlobalSettingLibraries`、`saveGlobalSettingLibraries` |
+| `eleckoiCharacterConfiguration` | 角色配置数据 | Remote 合同 | 提供 | `call` | `host` | 通过 DSH Host 读取和保存设定库、变量、正则、脚本库。 | `readCharacterOpenings`、`saveCharacterOpenings`、`readSettingLibrary`、`replaceSettingLibraryContent`、`updateSettingLibraryEntries`、`importSettingLibrary`、`saveSettingLibrary`、`saveSettingLibraryViewState`、`readConversationSettingLibraries`、`saveConversationSettingLibrary`、`resetConversationSettingLibrary`、`saveConversationSettingLibraryVersion`、`readVariableConfig`、`saveVariableConfig`、`saveVariableConfigViewState`、`readRegexRules`、`saveRegexRules`、`importRegexRules`、`exportRegexRules`、`testRegexRule`、`readScriptLibrary`、`readScriptWorkspace`、`saveScriptLibrary`、`saveScriptLibraries`、`readRegexEditor`、`saveRegexEditor`、`importRegexEditor`、`exportRegexEditor`、`readEditorLibraryVersions`、`saveEditorLibraries`、`readGlobalSettingLibraries`、`saveGlobalSettingLibraries` |
 | `eleckoiCharacterConfigurationChanges` | 角色配置变更通知 | Remote 合同 | 提供 | `listen` | `host` | 通过 DSH Remote stream 通知设定库、变量、正则、脚本库和 Agent 预设变化。 | `changes` |
 | `eleckoiAgentPresetsRemote` | Agent 预设数据 | Remote 合同 | 提供 | `call` | `host` | 通过 DSH Host 管理 Agent 预设、分组及导入导出。 | `catalog`、`read`、`save`、`updateEntries`、`create`、`duplicate`、`import`、`export`、`setActive`、`createGroup`、`renameGroup`、`reorderGroups`、`assignGroup`、`assignGroups`、`deleteGroup`、`delete` |
 | `eleckoiCreatorStudioRemote` | 创作项目数据 | Remote 合同 | 提供 | `call` | `host` | 通过 DSH Host 读取、创建和删除创作工作室项目。 | `list`、`create`、`delete` |

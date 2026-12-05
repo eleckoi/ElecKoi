@@ -99,7 +99,7 @@ function AppContent({ renderWindow, ...windowProps } = {}) {
 
   const fallback = <MainWindow nativeFrame={windowProps.nativeFrame} onStartupReady={windowProps.onStartupReady} conversations={conversations} characters={characters} characterConfiguration={characterConfiguration} models={models} persona={persona} presets={presets}
     creatorStudio={creatorStudio} renderCreatorStudioConversation={windowProps.renderCreatorStudioConversation}
-    settingsSections={settingsSections} navigation={navigation} rightbar={rightbar} renderSettingsSection={renderSettingsSection} renderLanguageSettings={renderLanguageSettings}
+    settingsSections={settingsSections} navigation={navigation} renderSettingsSection={renderSettingsSection} renderLanguageSettings={renderLanguageSettings}
     renderTypographySettings={renderTypographySettings}
     renderUserProfileEditor={renderUserProfileEditor} renderCharacterPageSection={renderCharacterPageSection}
     renderConversationList={renderConversationList} renderPresetEditorSection={renderPresetEditorSection}

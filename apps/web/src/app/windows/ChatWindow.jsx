@@ -5,13 +5,11 @@ import { AppToast } from "../../ui/ui/AppToast.jsx";
 import { BugReportDialog } from "./shell/components/BugReportDialog.jsx";
 import { useReportProblem } from "./shell/hooks/useReportProblem.js";
 import { FailureReportContext } from '../../ui/ui/FailureReportContext.js';
-import { showCurrentWindow } from "../services/windowControls.js";
 import { useChatClient } from "../hooks/useChatClient.js";
 import { useWindowAppearance } from "../hooks/useWindowAppearance.js";
 import { TitleBar } from "./shell/components/TitleBar.jsx";
 import { MainPageContext } from "./MainPageContext.jsx";
 import { subscribeAppFailure } from "../../utils/appFailureOutlet.js";
-import { bestEffort } from "../../utils/swallowedFailure.js";
 
 export function ChatWindow({ conversations, characters, characterConfiguration, models, persona, presets, renderRoleplay }) {
   const chat = useChatClient({ conversations, characters, models, persona });
@@ -19,10 +17,6 @@ export function ChatWindow({ conversations, characters, characterConfiguration, 
   const [chatBackgroundOpen, setChatBackgroundOpen] = useState(false);
   // 独立聊天窗口里的错误同样要能一键报告（ADR 0042 决定 17）：报告对话框挂在这个窗口里。
   const reportProblem = useReportProblem({ onDismissNotice: chat.dismissNotice });
-
-  useEffect(() => {
-    showCurrentWindow().catch(bestEffort);
-  }, []);
 
   useEffect(() => {
     if (chat.currentTitle) {
@@ -47,7 +41,6 @@ export function ChatWindow({ conversations, characters, characterConfiguration, 
           conversationId={chat.sessionId}
           presetCatalog={presets}
           isSwitchingChat={chat.isSwitchingChat}
-          conversationTransitionRevision={chat.conversationTransitionRevision}
           runtimeSessionId={chat.runtimeSessionId}
           hasCharacters={Boolean(chat.characters?.items?.length)}
           currentTitle={chat.currentTitle}
@@ -58,22 +51,9 @@ export function ChatWindow({ conversations, characters, characterConfiguration, 
           setInput={chat.setInput}
           inputImages={chat.inputImages}
           inputFiles={chat.inputFiles}
-          filesUploading={chat.filesUploading}
-          fileUploadProgress={chat.fileUploadProgress}
-          onAddImages={chat.addInputImages}
-          onAddFiles={chat.addInputFiles}
-          onRemoveImage={chat.removeInputImage}
-          onRemoveFile={chat.removeInputFile}
           isSending={chat.isSending}
-          modelConfigs={chat.chatModelConfigs}
-          selectedModelConfigId={chat.selectedChatModelConfigId}
-          selectedModel={chat.selectedChatModel}
-          modelOptionsByKey={chat.modelOptionsByKey}
-          onLoadModelOptions={chat.loadModelOptions}
-          onSelectModel={chat.selectChatModel}
           onNotify={chat.notify}
           onSend={chat.sendMessage}
-          onStop={chat.stopSend}
           onCreateChat={chat.createChat}
           onOpenHistory={chat.openHistory}
           onOpenChatBackground={() => {
@@ -90,7 +70,6 @@ export function ChatWindow({ conversations, characters, characterConfiguration, 
           scrollRef={chat.scrollRef}
           scrollRequest={chat.scrollRequest}
           hasOlderMessages={chat.hasOlderMessages}
-          isLoadingOlderMessages={chat.isLoadingOlderMessages}
           onLoadOlderMessages={chat.loadOlderMessages}
           chatDisplay={appearance.chatDisplay}
         />
@@ -129,7 +108,6 @@ export function ChatWindow({ conversations, characters, characterConfiguration, 
         open={reportProblem.dialogProps.open}
         onClose={reportProblem.dialogProps.onClose}
         initialNotes={reportProblem.dialogProps.initialNotes}
-        onNotify={chat.notify}
       />
     </main>
   </MainPageContext.Provider></FailureReportContext.Provider>;

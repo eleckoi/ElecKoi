@@ -114,9 +114,11 @@ export interface NativeAuthorScriptSettingsUpdate {
 export type NativeAuthorRuleTask =
   | { kind: 'ready'; version: string }
   | { kind: 'process'; id: string; runId: string; conversationId: string; stage: 'before' | 'after' | 'afterSchema'; stateJson: string; beforeJson: string; scriptSettings: NativeAuthorScriptSettingsUpdate[] | null }
+  | { kind: 'prompt'; id: string; runId: string; messagesJson: string; scriptSettings: NativeAuthorScriptSettingsUpdate[] }
   | { kind: 'cancel'; runId: string }
 export type NativeAuthorRuleReply =
   | { id: string; ok: true; stateJson: string }
+  | { id: string; ok: true; promptMessagesJson: string }
   | { id: string; ok: false; message: string }
 export interface ModelDiscoveryInput {
   builtinProvider?: string

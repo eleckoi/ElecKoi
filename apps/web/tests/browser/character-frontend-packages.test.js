@@ -35,6 +35,7 @@ it('keeps native controls aligned, separates file panes, and virtualizes large p
     for(const row of result.layouts){
       const detail=JSON.stringify(row);
       expect(row.overlap,detail).toBe(false);expect(row.overflow,detail).toBe(false);
+      if(row.width>=600) expect(row.firstGap,detail).toBeLessThanOrEqual(14.5);
       expect(row.indicatorDrift,detail).toBeLessThan(1);expect(row.labelDrift,detail).toBeLessThan(1);
       expect(row.tabHeight,detail).toBeGreaterThanOrEqual(28);
       expect(row.importHeight,detail).toBeGreaterThanOrEqual(32);

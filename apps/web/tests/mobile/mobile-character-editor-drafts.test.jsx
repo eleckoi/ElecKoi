@@ -17,7 +17,7 @@ import { normalizeSettingLibrary } from '../../../../packages/host/product-data/
 globalThis.React = React;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-vi.mock('../../src/app/services/windowControls.js', () => ({ appWindow: { close: vi.fn() }, showCurrentWindow: async () => {} }));
+vi.mock('../../src/app/services/windowControls.js', () => ({ appWindow: { close: vi.fn() } }));
 
 let root, container, notification;
 afterEach(async () => { if (root) await act(async () => root.unmount()); root = null; document.body.innerHTML = ''; vi.restoreAllMocks(); });

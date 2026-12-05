@@ -89,10 +89,10 @@ async function runtime() {
   return { ctx, data, processor, libraries, read, set, save, publish,
     get state() { return JSON.parse(current) }, set schema(value: string) { schema = value },
     library(scope: ScriptLibrary['scope']) { return libraries.get(JSON.stringify([scope, scope === 'global' ? '' : scope === 'character' ? characterId : presetId]))! },
-    async open(version = ctx.eleckoiAuthorScriptsApi.read('synthetic-chat').version) {
+    async open(version = ctx.eleckoiAuthorScriptsApi.read('synthetic-chat').version, promptTransforms = false) {
       const abort = controller(), inbox = new Inbox<NativeAuthorRuleReply>()
       const stream = await ctx.typertGateway.stream({ peer: ownerPeer(ctx), namespace: 'eleckoiAuthorScripts', method: 'connect',
-        args: { conversationId: 'synthetic-chat', version }, signal: abort.signal, uplink: inbox })
+        args: { conversationId: 'synthetic-chat', version, promptTransforms }, signal: abort.signal, uplink: inbox })
       const iterator = stream[Symbol.asyncIterator]()
       const ready = await iterator.next()
       cleanups.push(async () => { abort.abort(new Error('Synthetic page closed')); inbox.close(); await iterator.return?.().catch(() => {}) })
@@ -140,6 +140,20 @@ async function connectPrograms(r: Awaited<ReturnType<typeof runtime>>, programs:
 }
 
 describe('native author script Host', () => {
+  it('skips optional prompt processing before a script connects and after it disconnects', async () => {
+    const r = await runtime()
+    const service = r.ctx.eleckoiAuthorScriptsApi
+    const conversationId = 'synthetic-chat'
+    expect(service.hasPromptTransforms(conversationId)).toBe(false)
+    r.library('character').trees = [script()]
+    expect(service.hasPromptTransforms(conversationId)).toBe(false)
+    await expect(service.transformPrompt(conversationId, '[]')).resolves.toBeUndefined()
+    const channel = await r.open(service.read(conversationId).version, true)
+    expect(service.hasPromptTransforms(conversationId)).toBe(true)
+    channel.abort.abort()
+    await expect(service.transformPrompt(conversationId, '[]')).resolves.toBeUndefined()
+  })
+
   it('removes every program in a disabled scope without changing individual or folder switches and restores them on enable', async () => {
     const r = await runtime()
     for (const scope of ['global', 'preset', 'character'] as const) {
@@ -167,6 +181,15 @@ describe('native author script Host', () => {
         if (context.state.value < 0) throw new Error('Synthetic negative value');
         await api.variables.merge({derived: context.state.value * 2});
       }});
+      api.prompt.registerTransform({id:'dice', async run({messages}) {
+        await Promise.resolve();
+        for (const message of messages) for (const block of message.content) {
+          if (block.text === 'Synthetic blocked prompt') throw new Error('Synthetic prompt failed');
+          if (block.type === 'text') block.text = block.text.replaceAll('{{dice}}', '4');
+        }
+        messages.reverse();
+        messages.unshift({ role: 'developer', content: [{ type: 'text', text: 'Injected instruction' }] });
+      }});
     }` })]
     r.schema = 'z.looseObject({value:z.number()}).transform(state=>({...state,value:state.value+1}))'
     await client.plugin(TypertRegistry)
@@ -188,7 +211,7 @@ describe('native author script Host', () => {
     let registration: any
     runInNewContext(readFileSync(clientBundlePath(require, '@deepseek-ai/dsh-api-gateway/client'), 'utf8'), {
       window: { __ModuleLoader__: { load(value: any) { registration = value } } },
-      crypto: globalThis.crypto, AbortController, AbortSignal, Error, Object, setTimeout, clearTimeout,
+      crypto: globalThis.crypto, AbortController, AbortSignal, Error, Object, Array, setTimeout, clearTimeout,
     })
     cleanups.push(async () => { await native?.dispose(); await client.fiber.dispose(); for (const frame of frames) frame.window.close(); page.window.close() })
     await client.plugin(registration.factory((name: string) => {
@@ -217,6 +240,16 @@ describe('native author script Host', () => {
     expect(native.getSnapshot().status).toBe('ready')
     expect(client.get('eleckoiHtmlResources', false)).toBeUndefined()
     expect(r.ctx.get('eleckoiCompatibilityApi', false)).toBeUndefined()
+    const prompt = (messages: unknown[]) =>
+      r.ctx.eleckoiAuthorScriptsApi.transformPrompt('synthetic-chat', JSON.stringify(messages), new AbortController().signal)
+    const textMessage = (role: string, text: string) => ({ role, content: [{ type: 'text', text }] })
+    const source = [textMessage('system', 'Point {{dice}}'), textMessage('user', 'Keep this')]
+    expect(r.ctx.eleckoiAuthorScriptsApi.hasPromptTransforms('synthetic-chat')).toBe(true)
+    await expect(prompt([textMessage('user', 'Synthetic blocked prompt')])).rejects.toThrow('Synthetic prompt failed')
+    expect(JSON.parse((await prompt(source))!)).toEqual([
+      textMessage('developer', 'Injected instruction'), textMessage('user', 'Keep this'), textMessage('system', 'Point 4')
+    ])
+    expect(source[0]).toEqual(textMessage('system', 'Point {{dice}}'))
     await expect(r.set({ value: -1 })).rejects.toThrow('Synthetic negative value')
     expect(r.save).not.toHaveBeenCalled(); expect(native.getSnapshot().status).toBe('ready')
     await r.set({ value: 3 })
@@ -226,6 +259,7 @@ describe('native author script Host', () => {
     r.library('character').trees[0]!.enabled = false
     await native.refresh(true)
     expect(native.getSnapshot().status).toBe('ready')
+    await expect(prompt(source)).resolves.toBeUndefined()
     await r.set({ value: 5 }); expect(r.state).toEqual({ value: 6 })
     expect(open.mock.calls.filter(([, endpoint]) => endpoint === 'eleckoiAuthorScripts/connect')).toHaveLength(1)
     r.library('character').trees[0]!.enabled = true

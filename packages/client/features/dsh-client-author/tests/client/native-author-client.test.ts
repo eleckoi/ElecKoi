@@ -128,7 +128,7 @@ function harness(programs: AuthorScriptProgram[] = [], scripts = programs.map(()
     } })) },
     eleckoiAuthorScripts: {
       read: vi.fn(async () => ({ ok: true, value: structuredClone(catalog) })),
-      connect: vi.fn((_id: string, version: string, signal: AbortSignal) => {
+      connect: vi.fn((_id: string, version: string, _promptTransforms: boolean, signal: AbortSignal) => {
         const feed = new Feed<NativeAuthorRuleTask>(signal); tasks.push(feed)
         if (acknowledge) feed.push({ kind: 'ready', version })
         return feed

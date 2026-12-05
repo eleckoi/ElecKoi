@@ -1,12 +1,12 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, extname, join, relative, resolve, sep } from 'node:path'
-import { isDshRuntimeImport, isForbiddenRendererDshImport, moduleImports } from './architecture-imports.mjs'
+import { checkModuleBoundaries, isDshRuntimeImport, isForbiddenRendererDshImport, moduleImports, moduleSourceExtensions } from './architecture-imports.mjs'
 import { createHash } from 'node:crypto'
 
 const root = resolve(import.meta.dirname, '..')
 const failures = []
 const reviewNotices = []
-const sourceExtensions = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs'])
+const sourceExtensions = new Set(moduleSourceExtensions)
 const nativeSourceManifest = JSON.parse(readFileSync(join(root, 'apps/desktop/src/main/platform/electron/dsh/capabilities.provenance.json'), 'utf8'))
 const nativeSources = new Set(nativeSourceManifest.files.map(file => resolve(root, file.path)))
 for (const file of nativeSourceManifest.files) {
@@ -136,94 +136,21 @@ forbidImports(
   '违反 Platform Adapter 不得反向依赖业务模块的边界。'
 )
 
-const mainModulesRoot = join(root, 'apps/desktop/src/main/modules')
-const mainModuleDependencies = new Map()
-for (const entry of readdirSync(mainModulesRoot, { withFileTypes: true })) {
-  if (entry.isDirectory() && !existsSync(join(mainModulesRoot, entry.name, 'index.ts'))) {
-    failures.push(`apps/desktop/src/main/modules/${entry.name} 缺少唯一公开入口 index.ts。`)
-  }
-}
-for (const file of sourceFiles('apps/desktop/src/main/modules')) {
-  const normalized = relative(mainModulesRoot, file).split(sep).join('/')
-  const ownModule = normalized.split('/')[0]
-  const content = readFileSync(file, 'utf8')
-  const dependencies = mainModuleDependencies.get(ownModule) ?? new Set()
-  mainModuleDependencies.set(ownModule, dependencies)
-  for (const match of content.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
-    const specifier = match[1]
-    let importedPath
-    if (specifier.startsWith('@main/modules/')) {
-      importedPath = specifier.slice('@main/modules/'.length)
-    } else if (specifier.startsWith('.')) {
-      const targetRelative = relative(mainModulesRoot, resolve(dirname(file), specifier))
-      if (targetRelative.startsWith(`..${sep}`) || targetRelative === '..') continue
-      importedPath = targetRelative.split(sep).join('/')
-    } else {
-      continue
-    }
-    const [importedModule, ...insideModule] = importedPath.split('/')
-    if (!importedModule || importedModule === ownModule) continue
-    dependencies.add(importedModule)
-    if (insideModule.length > 0 && !/^index(?:\.[a-z]+)?$/i.test(insideModule.join('/'))) {
-      failures.push(`${relative(root, file)} 必须通过 ${importedModule}/index.ts 使用跨模块公开接口。`)
-    }
-  }
+function checkModuleGroup(packagePath, sourceDirectory, modulesDirectory, sourceAlias, label, consumers = []) {
+  const packageRoot = join(root, packagePath)
+  const sourceRoot = join(packageRoot, sourceDirectory)
+  const modulesRoot = join(sourceRoot, modulesDirectory)
+  const files = [modulesDirectory, ...consumers].flatMap(directory => sourceFiles(join(packagePath, sourceDirectory, directory)))
+  const { imports } = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8'))
+  const sources = new Map(files.map(file => [file, readFileSync(file, 'utf8')]))
+  failures.push(...checkModuleBoundaries({ root, packageRoot, modulesRoot, sourceRoot, sourceAlias, imports, sources, label }))
 }
 
-function assertAcyclicModules(dependencies, label) {
-  const visiting = new Set()
-  const visited = new Set()
-  function visit(moduleName, path = []) {
-    if (visiting.has(moduleName)) {
-      const start = path.indexOf(moduleName)
-      failures.push(`${label} 出现循环依赖：${[...path.slice(start), moduleName].join(' -> ')}`)
-      return
-    }
-    if (visited.has(moduleName)) return
-    visiting.add(moduleName)
-    for (const dependency of dependencies.get(moduleName) ?? []) visit(dependency, [...path, moduleName])
-    visiting.delete(moduleName)
-    visited.add(moduleName)
-  }
-  for (const moduleName of dependencies.keys()) visit(moduleName)
-}
-assertAcyclicModules(mainModuleDependencies, 'Main 业务模块')
+checkModuleGroup('apps/desktop', 'src/main', 'modules', '@main', 'Main 业务模块', ['host'])
+checkModuleGroup('packages/host/product-data', 'src', 'domain', '@product-data', 'DSH Host 产品数据领域')
+checkModuleGroup('apps/web', 'src', 'modules', '@renderer', 'Renderer 业务模块', ['app'])
 
 const productDataDomainRoot = join(root, 'packages/host/product-data/src/domain')
-const productDataDependencies = new Map()
-for (const entry of readdirSync(productDataDomainRoot, { withFileTypes: true })) {
-  if (entry.isDirectory() && !existsSync(join(productDataDomainRoot, entry.name, 'index.ts'))) {
-    failures.push(`packages/host/product-data/src/domain/${entry.name} 缺少唯一公开入口 index.ts。`)
-  }
-}
-for (const file of sourceFiles('packages/host/product-data/src/domain')) {
-  const normalized = relative(productDataDomainRoot, file).split(sep).join('/')
-  const ownModule = normalized.split('/')[0]
-  const content = readFileSync(file, 'utf8')
-  const dependencies = productDataDependencies.get(ownModule) ?? new Set()
-  productDataDependencies.set(ownModule, dependencies)
-  for (const match of content.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
-    const specifier = match[1]
-    let importedPath
-    if (specifier.startsWith('@product-data/domain/')) {
-      importedPath = specifier.slice('@product-data/domain/'.length)
-    } else if (specifier.startsWith('.')) {
-      const targetRelative = relative(productDataDomainRoot, resolve(dirname(file), specifier))
-      if (targetRelative.startsWith(`..${sep}`) || targetRelative === '..') continue
-      importedPath = targetRelative.split(sep).join('/')
-    } else {
-      continue
-    }
-    const [importedModule, ...insideModule] = importedPath.split('/')
-    if (!importedModule || importedModule === ownModule) continue
-    dependencies.add(importedModule)
-    if (insideModule.length > 0 && !/^index(?:\.[a-z]+)?$/i.test(insideModule.join('/'))) {
-      failures.push(`${relative(root, file)} 必须通过 ${importedModule}/index.ts 使用跨领域公开接口。`)
-    }
-  }
-}
-assertAcyclicModules(productDataDependencies, 'DSH Host 产品数据领域')
-
 const exclusiveTableOwners = new Map([
   ['chatSessions', 'conversations'],
   ['chatSessionCharacterSnapshots', 'conversations'],
@@ -282,67 +209,13 @@ for (const file of sourceFiles('packages/host/product-data/src/domain')) {
     for (const importedName of importedNames) {
       const owner = exclusiveTableOwners.get(importedName)
       if (owner && owner !== ownModule) {
-        failures.push(`${relative(root, file)} 直接访问了 ${owner} 模块拥有的数据表 ${importedName}；请通过该模块的 index.ts 公开窄接口。`)
+        failures.push(`${relative(root, file)} 直接访问了 ${owner} 模块拥有的数据表 ${importedName}；请通过该模块公开窄接口。`)
       }
     }
   }
   for (const [tableName, owner] of exclusiveSqlTableOwners) {
     if (owner !== ownModule && new RegExp(`\\b${tableName}\\b`, 'i').test(content)) {
       failures.push(`${relative(root, file)} 直接使用了 ${owner} 模块拥有的 SQL 表 ${tableName}；请通过该模块公开窄接口。`)
-    }
-  }
-}
-
-const rendererModulesRoot = join(root, 'apps/web/src/modules')
-const rendererModuleDependencies = new Map()
-for (const entry of readdirSync(rendererModulesRoot, { withFileTypes: true })) {
-  if (entry.isDirectory() && !existsSync(join(rendererModulesRoot, entry.name, 'index.js'))) {
-    failures.push(`apps/web/src/modules/${entry.name} 缺少唯一公开入口 index.js。`)
-  }
-}
-for (const file of sourceFiles('apps/web/src/modules')) {
-  const normalized = relative(rendererModulesRoot, file).split(sep).join('/')
-  const ownModule = normalized.split('/')[0]
-  const content = readFileSync(file, 'utf8')
-  const dependencies = rendererModuleDependencies.get(ownModule) ?? new Set()
-  rendererModuleDependencies.set(ownModule, dependencies)
-
-  for (const match of content.matchAll(/(?:from\s+|import\s*\(\s*)['"]([^'"]+)['"]/g)) {
-    const specifier = match[1]
-    let importedPath
-    if (specifier.startsWith('@renderer/modules/')) {
-      importedPath = specifier.slice('@renderer/modules/'.length)
-    } else if (specifier.startsWith('.')) {
-      const target = resolve(dirname(file), specifier)
-      const targetRelative = relative(rendererModulesRoot, target)
-      if (targetRelative.startsWith(`..${sep}`) || targetRelative === '..') continue
-      importedPath = targetRelative.split(sep).join('/')
-    } else {
-      continue
-    }
-
-    const [importedModule, ...insideModule] = importedPath.split('/')
-    if (!importedModule || importedModule === ownModule) continue
-    dependencies.add(importedModule)
-    if (!/^index(?:\.[a-z]+)?$/i.test(insideModule.join('/'))) {
-      failures.push(`${relative(root, file)} 必须通过 ${importedModule}/index 使用跨 Renderer 业务模块的公开接口。`)
-    }
-  }
-}
-
-assertAcyclicModules(rendererModuleDependencies, 'Renderer 业务模块')
-
-for (const file of sourceFiles('apps/web/src/app')) {
-  const content = readFileSync(file, 'utf8')
-  for (const match of content.matchAll(/(?:from\s+|import\s*\(\s*)['"]([^'"]+)['"]/g)) {
-    const specifier = match[1]
-    if (!specifier.startsWith('.')) continue
-    const target = resolve(dirname(file), specifier)
-    const targetRelative = relative(rendererModulesRoot, target)
-    if (targetRelative.startsWith(`..${sep}`) || targetRelative === '..') continue
-    const [, ...insideModule] = targetRelative.split(sep)
-    if (!/^index(?:\.[a-z]+)?$/i.test(insideModule.join('/'))) {
-      failures.push(`${relative(root, file)} 必须通过业务模块的 index 公开入口进行组合。`)
     }
   }
 }

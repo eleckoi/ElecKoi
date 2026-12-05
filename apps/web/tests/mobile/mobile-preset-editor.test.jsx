@@ -135,7 +135,8 @@ describe('Android preset presentation', () => {
     await mount();
     const headerTitle = () => document.querySelector('.mobile-header h1').textContent;
     expect(headerTitle()).toBe('基础资料');
-    expect(document.querySelectorAll('#preset-editor-navigation button')).toHaveLength(5);
+    expect([...document.querySelectorAll('#preset-editor-navigation button')].map(node => node.getAttribute('aria-label')))
+      .toEqual(['基础资料', '预设提示词', '工具', '正则', '脚本']);
     expect(document.querySelector('.preset-mobile-section-trigger')).toBeNull();
     await click(button('收起侧边栏'));
     expect(document.querySelector('.preset-workspace').classList.contains('is-sidebar-collapsed')).toBe(true);
@@ -170,7 +171,8 @@ describe('Android preset presentation', () => {
     await click(button('编辑'));
     expect(document.querySelector('.editor-page-list').hidden).toBe(true);
     expect(document.querySelector('.mobile-preset-save')).toBeTruthy();
-    await change(document.querySelector('[placeholder="条目标题/待命名"]'), '合成提示词修改');
+    await click([...document.querySelectorAll('.setting-view-switch button')].find(node => node.textContent === '设置'));
+    await change(document.querySelector('[aria-label="设定名称"]'), '合成提示词修改');
     await back();
     expect(document.querySelector('[aria-label="搜索提示词"]').value).toBe('合成');
     expect(row('合成提示词修改').getAttribute('aria-selected')).toBe('true');
@@ -187,8 +189,8 @@ describe('Android preset presentation', () => {
     await section('预设提示词');
     await click(row('合成提示词'));
     await click(button('编辑'));
-    await change(document.querySelector('[placeholder="条目标题/待命名"]'), '合成提示词修改');
     await click([...document.querySelectorAll('.setting-view-switch button')].find(node => node.textContent === '设置'));
+    await change(document.querySelector('[aria-label="设定名称"]'), '合成提示词修改');
     const scroller = document.querySelector('.mobile-editor-document');
     scroller.scrollTop = 120;
     await click(button('管理位置'));
@@ -297,7 +299,7 @@ describe('Android preset presentation', () => {
     await click(document.querySelector('.regex-rule-row'));
     expect(document.querySelector('.regex-inspector')).toBeNull();
     await click(button('编辑'));
-    await change(document.querySelector('[aria-label="规则名称"]'), '合成规则修改');
+    await change(document.querySelector('[aria-label="规则名称设置"]'), '合成规则修改');
     await back();
     expect(document.querySelector('.regex-rule-row').textContent).toBe('合成规则修改');
     expect(document.querySelector('.regex-rule-row').classList.contains('is-selected')).toBe(true);

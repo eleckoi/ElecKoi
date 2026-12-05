@@ -1,4 +1,3 @@
-import { renderRequestEjs, requestEjsBlocks } from './regex-ejs.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,11 +8,8 @@ import { durableProductPluginSpecifier } from './preset-definition.mjs'
 import { turnOutcomesProjection } from './turn-outcomes-projection.mjs'
 import { inputContinuationsProjection } from './input-continuations-projection.mjs'
 import { currentRequestSnapshot, requestSnapshot } from './model-request-snapshot.mjs'
-import { joinContextSections, renderContextSections, renderPrompt } from '@deepseek-ai/dsh-system-prompt'
-import { createSystemMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { readSessionInspection, productFailure, ELECKOI_FAILURE_CODES } from '@eleckoi/dsh-product-api'
-import { projectRoleplayDialogue, projectRequestInput, requestProjectionSnapshot, visibleDialogueHistory } from './conversation-context.mjs'
-import { resolvePlacedSettingTemplates } from './setting-library-tools.mjs'
+import { projectRoleplayDialogue, visibleDialogueHistory } from './conversation-context.mjs'
 
 export { requestSnapshot } from './model-request-snapshot.mjs'
 
@@ -42,11 +38,9 @@ export async function installRoleplaySessionRuntime(ctx, presetRegistrar, readHi
   const historyStats = await ctx.sessionProjections.register(historyStatsProjection)
   const turnOutcomes = await ctx.sessionProjections.register(turnOutcomesProjection)
   const inputContinuations = await ctx.sessionProjections.register(inputContinuationsProjection)
-  const generationOptions = new Map()
 
-  const prepareCurrentPreset = async (conversationId, text, creating = false) => {
+  const prepareCurrentPreset = async (conversationId, text, creating) => {
     const runtime = ctx.eleckoiProductData.prepareConversationRuntime(conversationId, text)
-    const controls = generationOptions.get(conversationId) ?? {}
     let selection, session
     if (!creating) {
       await presetRegistrar.prepareForSession(runtime.runtimeSessionId)
@@ -57,9 +51,8 @@ export async function installRoleplaySessionRuntime(ctx, presetRegistrar, readHi
     }
     // An empty Session stores selection metadata without requiring a live route.
     // Request preparation resolves the actual capabilities before generation.
-    const model = creating ? requestSnapshot(ctx, ctx.agentDefaultModel.currentSelection())
+    const mainModel = creating ? requestSnapshot(ctx, ctx.agentDefaultModel.currentSelection())
       : await currentRequestSnapshot(ctx, selection, session)
-    const mainModel = { ...model, ...(controls.responseLength ? { maxTokens: controls.responseLength } : {}) }
     const effectiveToolPolicy = { disabledGroupIds: [...(runtime.disabledToolGroupIds ?? [])] }
     const requestedPreset = materializeAgentPreset(
       presetRoot,
@@ -108,7 +101,6 @@ export async function installRoleplaySessionRuntime(ctx, presetRegistrar, readHi
         pendingPresetRevision: requestedPreset.revision
       } : {}),
       model: mainModel,
-      ...(generationOptions.get(conversationId)?.responseLength ? { responseLengthOverride: generationOptions.get(conversationId).responseLength } : {}),
       variablesEnabled: runtime.variableContext !== undefined,
       settingLibraryEnabled: runtime.conversationContext.settingLibrary !== undefined,
       disabledToolGroupIds: effectiveToolPolicy.disabledGroupIds,
@@ -151,11 +143,6 @@ export async function installRoleplaySessionRuntime(ctx, presetRegistrar, readHi
       return plugin.regenerateImage(runtime.runtimeSessionId, batchId, frameId,
         { autoIllustration: runtime.agentPreset.autoIllustration }, signal)
     },
-    withGenerationOptions(conversationId, options, action) {
-      if (generationOptions.has(conversationId)) throw productFailure(ELECKOI_FAILURE_CODES.statePrecondition, '当前聊天已有 SDK 生成准备。', { what: '结束上一次 SDK 生成' })
-      generationOptions.set(conversationId, { ...options })
-      return Promise.resolve().then(action).finally(() => generationOptions.delete(conversationId))
-    },
     async adoptFork(conversationId, sourceConversationId, sourceTurn, afterTurn) {
       const state = ctx.eleckoiProductData.runtimeStateAt(sourceConversationId,
         ctx.eleckoiProductData.runtimeSessionId(sourceConversationId), sourceTurn, afterTurn ? 'after' : 'before')
@@ -195,47 +182,6 @@ export async function installRoleplaySessionRuntime(ctx, presetRegistrar, readHi
     async preparePrompt(conversationId, text, signal, retainedInputMessageId) {
       const prepared = await prepare(conversationId, text, false, signal, undefined, retainedInputMessageId)
       return prepared.runtimeSessionId
-    },
-    async previewPrompt(conversationId, text) {
-      const runtime = ctx.eleckoiProductData.prepareConversationRuntime(conversationId, text)
-      const resolved = await ctx.sessionController.resolveAgent(runtime.runtimeSessionId)
-      if ('error' in resolved) throw resolved.error
-      const model = { ...await currentRequestSnapshot(ctx, resolved.agent.model.current(), resolved.agent.session), ...(generationOptions.get(conversationId)?.responseLength
-        ? { maxTokens: generationOptions.get(conversationId).responseLength } : {}) }
-      const session = resolved.agent.session
-      const roleplayReplies = await readHistory(session.id)
-      const nativeMessages = session.deriveMessages()
-      let surface = nativeMessages
-      const cutoff = generationOptions.get(conversationId)?.historyCutoffId
-      if (cutoff) {
-        const index = surface.findIndex(message => message.id === cutoff)
-        if (index < 0) throw productFailure(ELECKOI_FAILURE_CODES.lookupNotFound, '预览的原始用户输入不在当前 Session 中。', { what: '预览的原始用户输入' })
-        surface = surface.slice(0, index + 1)
-      } else surface = [...surface, createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } })]
-      const variables = runtime.variableContext ? JSON.parse(runtime.variableContext.stateJson) : null
-      const history = visibleDialogueHistory(projectRoleplayDialogue(surface, roleplayReplies))
-      const lastInput = history.findLast(message => message.role === 'user')
-      if (lastInput) lastInput.content = runtime.conversationContext.currentPromptText ?? text
-      const conversationContext = await resolvePlacedSettingTemplates(runtime.conversationContext,
-        [...runtime.conversationContext.history, ...history], variables, ctx)
-      const assembly = await ctx.systemPrompt.assemble({
-        agent: resolved.agent, scope: resolved.agent,
-        eleckoiConversationSnapshot: { ...runtime, model, conversationContext }
-      })
-      const system = renderPrompt(assembly)
-      const sections = renderContextSections(assembly)
-      surface = surface.filter(message => message.role !== 'system' && message.source.kind !== 'runtime-context')
-      if (system) surface.unshift(createSystemMessage(system, 'system-prompt'))
-      if (sections.length) surface.push(createUserMessage({
-        content: [{ type: 'text', text: joinContextSections(sections) }],
-        source: { kind: 'runtime-context', form: 'snapshot', sections }
-      }))
-      const messages = projectRequestInput(surface, requestProjectionSnapshot(conversationContext), {
-        replies: roleplayReplies,
-        currentPromptText: conversationContext.currentPromptText ?? text
-      })
-      const blocks = requestEjsBlocks(messages, nativeMessages)
-      return { model, messages: await renderRequestEjs(messages, { conversationId, variables }, undefined, blocks), dryRun: true }
     },
     currentOperation(conversationId) {
       const sessionId = ctx.eleckoiProductData.runtimeSessionId(conversationId)

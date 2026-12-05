@@ -68,4 +68,3 @@
 .vv-error { margin: 12px 24px 0; color: var(--dsw-alias-state-error-primary); font-size: 13px; line-height: 20px; }
 .qq-character-editor-window-shell:has(.variable-workspace) .immersive-markdown-body > textarea { font-size: 14px; line-height: 22px; font-family: var(--dsw-font-family); }
 .qq-character-editor-window-shell:has(.variable-workspace) .immersive-markdown-body > textarea.is-code { font-family: var(--ds-font-family-code); }
-@media (max-width: 1000px) { .variable-workspace .setting-document-title input { max-width: 180px; } }

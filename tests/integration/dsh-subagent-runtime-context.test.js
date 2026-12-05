@@ -40,6 +40,8 @@ import { apply as applyVariableTools } from '../../apps/desktop/resources/dsh/va
 import { restoreRuntimeContext } from '../../packages/client/features/dsh-client-roleplay/src/host/runtime-contexts.mjs'
 import { projectRoleplayDialogue, visibleDialogueHistory } from '../../packages/client/features/dsh-client-roleplay/src/host/conversation-context.mjs'
 import { createRoleplayHistoryReader } from '../../packages/client/features/dsh-client-roleplay/src/host/roleplay-history.mjs'
+import { ModelRequestTransforms } from '../../packages/client/features/dsh-client-roleplay/src/host/model-request-transforms.mjs'
+import { RoleplayReplyTransforms } from '../../packages/client/features/dsh-client-roleplay/src/host/roleplay-reply-transforms.mjs'
 import { installRoleplayReply, ROLEPLAY_REPLY_GROUP_ID, ROLEPLAY_REPLY_TOOL } from '../../packages/client/features/dsh-client-roleplay/src/host/roleplay-reply-tool.mjs'
 import { DELEGATED_ROLEPLAY_REPLY_EVENT, roleplayReplyMessages } from '@eleckoi/dsh-product-api'
 
@@ -69,6 +71,13 @@ describe('DSH subagent runtime context inheritance', () => {
       await ctx.plugin(SessionQuery, { path: join(directory, 'query.sqlite'), openAt: 'never' })
       await ctx.plugin(AgentLoop, { agents: [] })
       const deleting = mode.startsWith('delete-')
+      const prompt = vi.fn(async (_conversationId, json) => {
+        const messages = JSON.parse(json)
+        for (const message of messages) for (const block of message.content) {
+          if (block.type === 'text') block.text = block.text.replaceAll('{{dice}}', '4')
+        }
+        return JSON.stringify(messages)
+      })
       if (deleting) {
         process.env.ELECKOI_SESSION_SNAPSHOT_ROOT = join(directory, 'snapshots')
         process.env.ELECKOI_PRESET_ROOT = join(directory, 'presets')
@@ -87,7 +96,7 @@ describe('DSH subagent runtime context inheritance', () => {
           const step = (counts.get(options.sessionId) ?? 0) + 1
           counts.set(options.sessionId, step)
           if (options.sessionId === rootId) {
-            if (step === 1) yield* call('subagent', { description: 'Synthetic task', prompt: 'Synthetic child input' })
+            if (step === 1) yield* call('subagent', { description: 'Synthetic task', prompt: 'Synthetic child input {{dice}}' })
             else if (options.messages.some(message => message.source.kind === 'subagent-settled')) {
               yield { type: 'block-start', index: 0, blockType: 'text' }
               yield { type: 'block-end', index: 0, block: { type: 'text', text: 'Synthetic parent closing summary' } }
@@ -113,6 +122,24 @@ describe('DSH subagent runtime context inheritance', () => {
       if (deleting) installRoleplayReply(root.agent)
       else {
         const fixture = runtimeFixture(rootId)
+        const transforms = new ModelRequestTransforms(ctx)
+        ctx.provide('eleckoiModelRequestTransforms', transforms)
+        ctx.effect(() => transforms.register({
+          id: 'test/child-request',
+          transform(messages, request) {
+            if (!request.isSubagent) return undefined
+            return [...messages, createUserMessage({ content: [{ type: 'text', text: 'Host child request marker' }], source: { kind: 'user' } })]
+          }
+        }))
+        const replies = new RoleplayReplyTransforms(ctx)
+        ctx.provide('eleckoiRoleplayReplyTransforms', replies)
+        ctx.effect(() => replies.register({
+          id: 'test/child-reply',
+          transform(parts, reply) {
+            if (reply.isSubagent && reply.source === 'reply-tool') return parts.map(part => part.text + ' [processed]')
+          }
+        }))
+        ctx.provide('eleckoiAuthorScriptsApi', { hasPromptTransforms: () => true, transformPrompt: prompt })
         await ctx.plugin(LocalFileSystem)
         await ctx.plugin(Loader)
         await ctx.plugin(AgentPresetRegistry, { default: 'eleckoi-active' })
@@ -128,6 +155,13 @@ describe('DSH subagent runtime context inheritance', () => {
       const delegation = root.agent.session.snapshotEvents().find(event => event.type === 'tool/result')
       expect(delegation?.data.message.isError, JSON.stringify(delegation?.data.message.content)).toBe(false)
       await Promise.all([childEntered.promise, stopped.promise])
+      if (!deleting) {
+        const childRequest = requests.find(request => request.sessionId !== rootId)
+        expect(childRequest.messages.flatMap(message => message.content).map(block => block.text).join('\n')).toContain('Synthetic child input 4')
+        expect(childRequest.messages.at(-1).content[0].text).toBe('Host child request marker')
+        expect(JSON.stringify(requests.find(request => request.sessionId === rootId).messages)).not.toContain('Host child request marker')
+        expect(prompt.mock.calls.map(([conversationId]) => conversationId)).toContain('conversation-a')
+      }
       expect(root.agent.session.snapshotEvents().filter(event => event.type === 'turn/start')).toHaveLength(1)
       expect(roleplayReplyMessages(root.agent.session.snapshotEvents()).flatMap(result => result.blocks.map(block => block.text)))
         .toEqual(['Synthetic pending child'])
@@ -175,8 +209,8 @@ describe('DSH subagent runtime context inheritance', () => {
         expect(replySchema(requests.find(request => request.sessionId === childId)))
           .toEqual(replySchema(requests.find(request => request.sessionId === rootId)))
         expect(roleplayReplyMessages(childEvents).flatMap(result => result.blocks)).toEqual([
-          expect.objectContaining({ speakerId: 'speaker-b', text: 'Synthetic child closing result' }),
-          expect.objectContaining({ speakerId: 'speaker-a', text: 'Synthetic second speaker' })
+          expect.objectContaining({ speakerId: 'speaker-b', text: 'Synthetic child closing result [processed]' }),
+          expect.objectContaining({ speakerId: 'speaker-a', text: 'Synthetic second speaker [processed]' })
         ])
         expect(roleplayReplyMessages(events).flatMap(result => result.blocks.map(block => block.text)))
           .not.toContain('Synthetic child closing result')
@@ -184,18 +218,18 @@ describe('DSH subagent runtime context inheritance', () => {
         expect(selection.data).toMatchObject({ childSessionId: childId, childStep: 2, status: 'waiting', replyFormat: 'numbered',
           toolFields: { 合成角色乙: { speakerId: 'speaker-b' }, 合成角色甲: { speakerId: 'speaker-a' } } })
         expect(publication.data).toMatchObject({ id: selection.data.id, anchorSeq: selection.seq,
-          status: 'complete', blocks: [{ speakerId: 'speaker-b', text: 'Synthetic child closing result' },
-            { speakerId: 'speaker-a', text: 'Synthetic second speaker' }] })
+          status: 'complete', blocks: [{ speakerId: 'speaker-b', text: 'Synthetic child closing result [processed]' },
+            { speakerId: 'speaker-a', text: 'Synthetic second speaker [processed]' }] })
         const replyHistory = await createRoleplayHistoryReader(ctx)(rootId)
         const dialogue = visibleDialogueHistory(projectRoleplayDialogue(root.agent.session.deriveMessages(), replyHistory))
         expect(dialogue.some(message => message.content.includes('Synthetic parent closing summary'))).toBe(false)
         expect(dialogue.filter(message => message.content.includes('Synthetic child closing result')))
-          .toEqual([{ role: 'assistant', content: '合成角色乙：Synthetic child closing result\n\n合成角色甲：Synthetic second speaker' }])
+          .toEqual([{ role: 'assistant', content: '合成角色乙：Synthetic child closing result [processed]\n\n合成角色甲：Synthetic second speaker [processed]' }])
         const final = requests.filter(request => request.sessionId === rootId).at(-1)
         expect(final.messages.find(message => message.source.kind === 'agent-message')?.content)
           .toContainEqual({ type: 'text', text: 'Synthetic delivered result' })
         expect(final.messages.find(message => message.source.kind === 'plugin:eleckoi-delegated-roleplay-reply')?.content)
-          .toContainEqual({ type: 'text', text: '以下子代理角色正文已在对话中显示。\n<合成角色乙>Synthetic child closing result</合成角色乙>\n\n<合成角色甲>Synthetic second speaker</合成角色甲>' })
+          .toContainEqual({ type: 'text', text: '以下子代理角色正文已在对话中显示。\n<合成角色乙>Synthetic child closing result [processed]</合成角色乙>\n\n<合成角色甲>Synthetic second speaker [processed]</合成角色甲>' })
       }
       const notice = events.findLast(event => event.type === 'user/message' && event.data.source.kind === 'subagent-settled')
       root.agent.inject(createUserMessage({ source: notice.data.source, content: notice.data.content }))

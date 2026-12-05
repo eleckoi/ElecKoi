@@ -93,7 +93,7 @@ patchedDependencies:
     hash: 29de9ede65a84ee8e6b533f0aaf7541bdf639e4391b427987401596e4f5539b8
     path: patches/@deepseek-ai__dsh-session@0.2.2-rc.5.patch
   '@deepseek-ai/dsh-spill-policy@0.2.2-rc.5':
-    hash: 437c87d5baae632fcd23378c63a0e6bdacc1db1804a75a14c87fb71d56c36c4c
+    hash: d978a820da0f554870668579ad8c3dbc26c74b02e590e71a77d38a28472d6e17
     path: patches/@deepseek-ai__dsh-spill-policy@0.2.2-rc.5.patch
   '@deepseek-ai/dsh-token-meter@0.2.2-rc.5':
     hash: aed78a757d3311297f2cb9c66c9f340300ffd78dfa6cf06ea6a92da3563f476c
@@ -963,7 +963,7 @@ importers:
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-spill@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-brand@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))(@deepseek-ai/dsh-llm@0.2.2-rc.5(patch_hash=7cbf170da1c2e7359aba3e9f6245fb039c615b2713c634cc65f2c29f9506f413)(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-error@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)))(@deepseek-ai/dsh-session@0.2.2-rc.5(patch_hash=29de9ede65a84ee8e6b533f0aaf7541bdf639e4391b427987401596e4f5539b8)(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-error@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))(@deepseek-ai/dsh-scope@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))))
       '@deepseek-ai/dsh-spill-policy':
         specifier: 0.2.2-rc.5
-        version: 0.2.2-rc.5(patch_hash=437c87d5baae632fcd23378c63a0e6bdacc1db1804a75a14c87fb71d56c36c4c)(2515c272b153c8f433d0f239e899dcf8)
+        version: 0.2.2-rc.5(patch_hash=d978a820da0f554870668579ad8c3dbc26c74b02e590e71a77d38a28472d6e17)(2515c272b153c8f433d0f239e899dcf8)
       '@deepseek-ai/dsh-storage':
         specifier: 0.2.2-rc.5
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
@@ -2537,7 +2537,7 @@ importers:
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-spill@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-brand@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))(@deepseek-ai/dsh-llm@0.2.2-rc.5(patch_hash=7cbf170da1c2e7359aba3e9f6245fb039c615b2713c634cc65f2c29f9506f413)(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-error@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)))(@deepseek-ai/dsh-session@0.2.2-rc.5(patch_hash=29de9ede65a84ee8e6b533f0aaf7541bdf639e4391b427987401596e4f5539b8)(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-error@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))(@deepseek-ai/dsh-scope@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))))
       '@deepseek-ai/dsh-spill-policy':
         specifier: 0.2.2-rc.5
-        version: 0.2.2-rc.5(patch_hash=437c87d5baae632fcd23378c63a0e6bdacc1db1804a75a14c87fb71d56c36c4c)(2515c272b153c8f433d0f239e899dcf8)
+        version: 0.2.2-rc.5(patch_hash=d978a820da0f554870668579ad8c3dbc26c74b02e590e71a77d38a28472d6e17)(2515c272b153c8f433d0f239e899dcf8)
       '@deepseek-ai/dsh-storage':
         specifier: 0.2.2-rc.5
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
@@ -3185,6 +3185,12 @@ importers:
       ejs:
         specifier: 3.1.10
         version: 3.1.10
+      gifenc:
+        specifier: 1.0.3
+        version: 1.0.3
+      gifwarp:
+        specifier: 0.1.1
+        version: 0.1.1
     devDependencies:
       '@tailwindcss/vite':
         specifier: ^4.3.3
@@ -4564,7 +4570,7 @@ importers:
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-spill@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-brand@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))(@deepseek-ai/dsh-llm@0.2.2-rc.5(patch_hash=7cbf170da1c2e7359aba3e9f6245fb039c615b2713c634cc65f2c29f9506f413)(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-error@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)))(@deepseek-ai/dsh-session@0.2.2-rc.5(patch_hash=29de9ede65a84ee8e6b533f0aaf7541bdf639e4391b427987401596e4f5539b8)(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-error@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))(@deepseek-ai/dsh-scope@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))))
       '@deepseek-ai/dsh-spill-policy':
         specifier: 0.2.2-rc.5
-        version: 0.2.2-rc.5(patch_hash=437c87d5baae632fcd23378c63a0e6bdacc1db1804a75a14c87fb71d56c36c4c)(2515c272b153c8f433d0f239e899dcf8)
+        version: 0.2.2-rc.5(patch_hash=d978a820da0f554870668579ad8c3dbc26c74b02e590e71a77d38a28472d6e17)(2515c272b153c8f433d0f239e899dcf8)
       '@deepseek-ai/dsh-storage':
         specifier: 0.2.2-rc.5
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
@@ -11210,8 +11216,15 @@ packages:
   get-tsconfig@4.14.3:
     resolution: {integrity: sha512-++QEw4DIY7WGoukz+/+A/8dGYPT9l9yIadnmSgZ8Rjr3YVSVDipQSO9CdnJo9ePqFqUUqh+wk9uIaoiAwsiPkA==}
 
+  gifenc@1.0.3:
+    resolution: {integrity: sha512-xdr6AdrfGBcfzncONUOlXMBuc5wJDtOueE3c5rdG0oNgtINLD+f2iFZltrBRZYzACRbKr+mSVU/x98zv2u3jmw==}
+
   gifuct-js@2.1.2:
     resolution: {integrity: sha512-rI2asw77u0mGgwhV3qA+OEgYqaDn5UNqgs+Bx0FGwSpuqfYn+Ir6RQY5ENNQ8SbIiG/m5gVa7CD5RriO4f4Lsg==}
+
+  gifwarp@0.1.1:
+    resolution: {integrity: sha512-SaXTfEkNeYUBUWMDeqDUGGI5KuLvd/HeprsQ/HYG8QltS9DxZ6V00RfR7Pkk3Dp4hcrs0SV8gJtmAS1gJvHIqw==}
+    engines: {node: '>=18'}
 
   github-from-package@0.0.0:
     resolution: {integrity: sha512-SyHy3T1v2NUXn29OsWdxmK6RwHD+vkj3v8en8AOBZ1wBQ/hCAQ5bAQTD02kW4W9tUp/3Qh6J8r9EvntiyCmOOw==}
@@ -14233,7 +14246,7 @@ snapshots:
       '@deepseek-ai/dsh-skill': 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-llm@0.2.2-rc.5(patch_hash=7cbf170da1c2e7359aba3e9f6245fb039c615b2713c634cc65f2c29f9506f413)(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-error@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)))(@deepseek-ai/dsh-scope@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))
       '@deepseek-ai/dsh-skill-filesystem': 0.2.2-rc.5(e0cda1e3263500a2e5527035e0cda1aa)
       '@deepseek-ai/dsh-spill-local': 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-spill@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-brand@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))(@deepseek-ai/dsh-llm@0.2.2-rc.5(patch_hash=7cbf170da1c2e7359aba3e9f6245fb039c615b2713c634cc65f2c29f9506f413)(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-error@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)))(@deepseek-ai/dsh-session@0.2.2-rc.5(patch_hash=29de9ede65a84ee8e6b533f0aaf7541bdf639e4391b427987401596e4f5539b8)(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-error@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))(@deepseek-ai/dsh-scope@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))))
-      '@deepseek-ai/dsh-spill-policy': 0.2.2-rc.5(patch_hash=437c87d5baae632fcd23378c63a0e6bdacc1db1804a75a14c87fb71d56c36c4c)(2515c272b153c8f433d0f239e899dcf8)
+      '@deepseek-ai/dsh-spill-policy': 0.2.2-rc.5(patch_hash=d978a820da0f554870668579ad8c3dbc26c74b02e590e71a77d38a28472d6e17)(2515c272b153c8f433d0f239e899dcf8)
       '@deepseek-ai/dsh-storage': 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
       '@deepseek-ai/dsh-storage-domain': 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-storage@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))
       '@deepseek-ai/dsh-storage-json': 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-storage@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))
@@ -16567,7 +16580,7 @@ snapshots:
       '@deepseek-ai/dsh-spill': 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-brand@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))(@deepseek-ai/dsh-llm@0.2.2-rc.5(patch_hash=7cbf170da1c2e7359aba3e9f6245fb039c615b2713c634cc65f2c29f9506f413)(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-error@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)))(@deepseek-ai/dsh-session@0.2.2-rc.5(patch_hash=29de9ede65a84ee8e6b533f0aaf7541bdf639e4391b427987401596e4f5539b8)(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-error@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))(@deepseek-ai/dsh-scope@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)))
       '@deepseek-ai/schemastery': 3.19.0
 
-  '@deepseek-ai/dsh-spill-policy@0.2.2-rc.5(patch_hash=437c87d5baae632fcd23378c63a0e6bdacc1db1804a75a14c87fb71d56c36c4c)(2515c272b153c8f433d0f239e899dcf8)':
+  '@deepseek-ai/dsh-spill-policy@0.2.2-rc.5(patch_hash=d978a820da0f554870668579ad8c3dbc26c74b02e590e71a77d38a28472d6e17)(2515c272b153c8f433d0f239e899dcf8)':
     dependencies:
       '@deepseek-ai/cordis': 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
       '@deepseek-ai/dsh-attachment': 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-brand@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))(@deepseek-ai/dsh-error@0.2.2-rc.5(@deepseek-ai/cordis@4.1.0))
@@ -20759,9 +20772,13 @@ snapshots:
     dependencies:
       resolve-pkg-maps: 1.0.0
 
+  gifenc@1.0.3: {}
+
   gifuct-js@2.1.2:
     dependencies:
       js-binary-schema-parser: 2.0.3
+
+  gifwarp@0.1.1: {}
 
   github-from-package@0.0.0: {}
 

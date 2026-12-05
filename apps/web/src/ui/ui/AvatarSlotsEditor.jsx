@@ -1,10 +1,11 @@
 import { useProductTranslation } from "../../app/i18n/ProductLocaleContext.jsx";
 import { ELECKOI_FAILURE_CODES } from "@shared/contracts/errors/codes";
 import { DesktopError } from "@shared/foundation/DesktopError";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "@phosphor-icons/react";
 import { Avatar } from "./Avatar.jsx";
 import { AvatarCropModal } from "./AvatarCropModal.jsx";
+import { cropGif, isGifFile } from "./cropGif.js";
 import { assetFetchSrc } from "../../app/services/assets.js";
 import { resolveFailure } from "../../utils/failureText.js";
 
@@ -36,8 +37,7 @@ function loadImage(file) {
   });
 }
 
-async function centerCrop(file, outputWidth, outputHeight) {
-  const image = await loadImage(file);
+function centerCropBounds(image, outputWidth, outputHeight) {
   const targetAspect = outputWidth / outputHeight;
   const sourceAspect = image.naturalWidth / image.naturalHeight;
   let sourceWidth = image.naturalWidth;
@@ -53,12 +53,16 @@ async function centerCrop(file, outputWidth, outputHeight) {
     sourceY = (image.naturalHeight - sourceHeight) / 2;
   }
 
+  return { x: sourceX, y: sourceY, width: sourceWidth, height: sourceHeight, outputWidth, outputHeight };
+}
+
+function centerCropPng(image, crop) {
   const canvas = document.createElement("canvas");
-  canvas.width = outputWidth;
-  canvas.height = outputHeight;
+  canvas.width = crop.outputWidth;
+  canvas.height = crop.outputHeight;
   const context = canvas.getContext("2d");
   if (!context) throw new DesktopError(ELECKOI_FAILURE_CODES.inputUnsupported, "当前设备无法处理图片", { what: "设备上的图片处理能力" });
-  context.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, outputWidth, outputHeight);
+  context.drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, crop.outputWidth, crop.outputHeight);
   return canvas.toDataURL("image/png", 0.95);
 }
 
@@ -97,6 +101,7 @@ function PreviewButton({ className, src, name, label, disabled = false, onClick 
 export function AvatarManagerEditor({ value, name, saving = false, onBack, onChange, renderPresentation }) {
   const tUi = useProductTranslation();
   const inputRef = useRef(null);
+  const uploadRef = useRef(null);
   const [avatars, setAvatars] = useState(() => ({ circle: "", square: "", portrait: "", ...(value || {}) }));
   const [sourceFile, setSourceFile] = useState(null);
   const [cropRequest, setCropRequest] = useState(null);
@@ -104,6 +109,8 @@ export function AvatarManagerEditor({ value, name, saving = false, onBack, onCha
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState("");
   const busy = saving || reading || preparing;
+
+  useEffect(() => () => uploadRef.current?.abort(), []);
 
   async function updateAvatars(nextAvatars) {
     await onChange(nextAvatars);
@@ -117,21 +124,30 @@ export function AvatarManagerEditor({ value, name, saving = false, onBack, onCha
   async function receiveImage(event) {
     const file = event.target.files?.[0] || null;
     event.target.value = "";
-    if (!file) return;
+    if (!file || uploadRef.current) return;
+    const upload = new AbortController();
+    uploadRef.current = upload;
     setReading(true);
     setError("");
     try {
-      const [portrait, square] = await Promise.all([
-        centerCrop(file, PORTRAIT_OUTPUT_WIDTH, Math.round(PORTRAIT_OUTPUT_WIDTH * 4 / 3)),
-        centerCrop(file, SQUARE_OUTPUT_WIDTH, SQUARE_OUTPUT_WIDTH),
-      ]);
+      const image = await loadImage(file);
+      upload.signal.throwIfAborted();
+      const crops = [
+        centerCropBounds(image, PORTRAIT_OUTPUT_WIDTH, Math.round(PORTRAIT_OUTPUT_WIDTH * 4 / 3)),
+        centerCropBounds(image, SQUARE_OUTPUT_WIDTH, SQUARE_OUTPUT_WIDTH),
+      ];
+      const [portrait, square] = isGifFile(file)
+        ? await Promise.all((await cropGif(file, crops, upload.signal)).map(readBlob))
+        : crops.map(crop => centerCropPng(image, crop));
+      upload.signal.throwIfAborted();
       const nextAvatars = { portrait, square, circle: square };
       await updateAvatars(nextAvatars);
       setSourceFile(file);
     } catch (nextError) {
-      setError(resolveFailure(nextError, { fallback: tUi("图片处理失败，请稍后重试。") }).text);
+      if (!upload.signal.aborted) setError(resolveFailure(nextError, { fallback: tUi("图片处理失败，请稍后重试。") }).text);
     } finally {
-      setReading(false);
+      uploadRef.current = null;
+      if (!upload.signal.aborted) setReading(false);
     }
   }
 

@@ -3,7 +3,7 @@ import { MessageDisplayProjector } from '../src/domain/conversations/MessageDisp
 import {
   resolveSettingLibraryCharacterCardMacros,
   resolveVariableContextCharacterCardMacros
-} from '../src/domain/agent/CharacterCardMacroResolver'
+} from '../src/conversationContextMacros'
 import type {
   AgentSettingLibraryRuntimeContext,
   AgentVariableRuntimeContext

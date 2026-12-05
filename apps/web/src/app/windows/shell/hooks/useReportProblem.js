@@ -57,7 +57,7 @@ export function useReportProblem({ onDismissNotice } = {}) {
     available: isBugReportAvailable(),
     openReport,
     close,
-    /** 直接摊给 `<BugReportDialog>`（`onNotify` 由窗口自己给：它知道该往哪个 chat 发提示）。 */
+    /** 直接传给 `<BugReportDialog>`。 */
     dialogProps: { open, onClose: close, initialNotes },
   };
 }

@@ -14,13 +14,14 @@ import { afterEach, expect, it } from 'vitest'
 import { installRoleplayReply, ROLEPLAY_OUTPUT_EVENT, ROLEPLAY_REPLY_GROUP_ID, ROLEPLAY_REPLY_TOOL } from '../../src/host/roleplay-reply-tool.mjs'
 import { conversationPreviewProjection } from '../../src/host/conversation-preview.mjs'
 import { projectRoleplayDialogue } from '../../src/host/conversation-context.mjs'
+import { RoleplayReplyTransforms } from '../../src/host/roleplay-reply-transforms.mjs'
 
 let ctx
 afterEach(async () => { await ctx?.fiber.dispose() })
 
 const cast = [{ id: 'speaker-a', name: '合成角色甲' }, { id: 'searcher', name: 'ScenePartner' }]
 
-async function runTurn(responses, enabled = true, readCast = () => cast, collaboration = false) {
+async function runTurn(responses, enabled = true, readCast = () => cast, collaboration = false, registerTransforms) {
   let requests = 0
   const frames = [], modelInputs = [], advertisedTools = [], replySchemas = [], rawReplies = []
   class Adapter extends LlmAdapter {
@@ -47,6 +48,12 @@ async function runTurn(responses, enabled = true, readCast = () => cast, collabo
     }
   }
   ctx = new Context()
+  if (registerTransforms) {
+    const transforms = new RoleplayReplyTransforms(ctx)
+    ctx.provide('eleckoiRoleplayReplyTransforms', transforms)
+    ctx.provide('eleckoiRuntimeContexts', { get: () => ({ conversationId: 'synthetic-reply-conversation' }) })
+    registerTransforms(transforms)
+  }
   for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry]) await ctx.plugin(plugin)
   await ctx.sessionProjections.register(conversationPreviewProjection)
   await ctx.plugin(AgentLoop, { agents: [] })
@@ -99,6 +106,39 @@ it('commits one call containing outer strings and ends the turn without another 
   const official = officialChatFixture().replace(events)
   const tail = [...official.nodes.values()].find(node => node.kind === 'turn-tail')
   expect(tail.data.turn).toBe(reply.data.turn)
+})
+
+it.each(['assistant', 'reply-tool'])('processes the complete %s reply before DSH saves it', async source => {
+  const original = '原始正文'
+  const reply = source === 'assistant' ? original : {
+    fields: { speaker_1: '合成角色甲', content_1: original, speaker_2: 'ScenePartner', content_2: '第二段' }
+  }
+  const observed = []
+  const { events, frames, outcome } = await runTurn([{ lookup: true, body: '工具查找说明' }, reply],
+    true, () => cast, false, transforms => {
+      transforms.register({ id: 'final', order: 30, transform(parts, context) {
+        observed.push({ source: context.source, texts: parts.map(part => part.text), speakers: parts.map(part => part.speaker) })
+        return parts.map(part => part.text + '！')
+      } })
+      transforms.register({ id: 'invalid', order: 20, transform: () => [] })
+      transforms.register({ id: 'first', order: 10, async transform(parts) {
+        await Promise.resolve()
+        return parts.map(part => '已润色：' + part.text)
+      } })
+    })
+  expect(observed).toEqual(source === 'assistant'
+    ? [{ source, texts: ['已润色：原始正文'], speakers: [undefined] }]
+    : [{ source, texts: ['已润色：原始正文', '已润色：第二段'], speakers: ['合成角色甲', 'ScenePartner'] }])
+  expect(outcome.kind).toBe('completed')
+  const saved = events.filter(event => event.type === 'assistant/message')
+  expect(saved[0].data.message.content).toContainEqual({ type: 'text', text: '工具查找说明' })
+  const last = saved.at(-1).data.message.content[0]
+  expect(source === 'assistant' ? last.text : JSON.parse(last.arguments).content_1).toBe('已润色：原始正文！')
+  expect(roleplayReplyMessages(events)[0].content).toContain('已润色：原始正文！')
+  const attempt = frames.find(frame => frame.type === 'start' && frame.step === 2)
+  const liveChunks = frames.filter(frame => frame.type === 'chunk' && frame.attemptId === attempt.attemptId).map(frame => frame.chunk)
+  expect(liveChunks.some(chunk => (chunk.text ?? chunk.argumentsDelta)?.includes(original))).toBe(true)
+  expect(liveChunks.findLast(chunk => chunk.type === 'block-end').block).toEqual(last)
 })
 
 it.each(['合成来客 · "夜间模式"', 'frames'])('retries unnumbered speaker/content arguments from the example for %s', async name => {

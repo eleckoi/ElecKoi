@@ -56,7 +56,30 @@ app.whenReady().then(async () => {
         }
       }
     }
-    writeFileSync(reportPath, JSON.stringify(reports));
+    const userCards = [];
+    const source = '<!doctype html><html><body><button>Open action</button><output></output>'
+      + '<script>document.querySelector("button").addEventListener("click", () => { document.querySelector("output").textContent = "Opened"; });</script></body></html>';
+    for (const width of [1100, 400]) for (const layoutMode of ['roleplay', 'agent']) {
+      win.setContentSize(width, 800);
+      await win.loadURL(pathToFileURL(htmlPath).href);
+      await evaluate(`window.renderPresentation(${JSON.stringify({ enabled: true, role: 'user', layoutMode, source })})`);
+      const deadline = Date.now() + 5000;
+      let card;
+      do {
+        await pause();
+        card = await evaluate(`(() => {
+          const frame = document.querySelector('.message.mine .rich-message-staging[aria-hidden="false"] iframe');
+          const button = frame?.contentDocument?.querySelector('button');
+          if (!button) return null;
+          button.click();
+          const rect = frame.getBoundingClientRect();
+          return { clicked: frame.contentDocument.querySelector('output').textContent === 'Opened',
+            fits: rect.width >= button.offsetWidth && rect.left >= 0 && rect.right <= innerWidth };
+        })()`);
+      } while (!card && Date.now() < deadline);
+      userCards.push({ width, layoutMode, ...card });
+    }
+    writeFileSync(reportPath, JSON.stringify({ reports, userCards }));
     win.destroy(); app.exit(0);
   } catch (error) { console.error(error); win.destroy(); app.exit(1); }
 });

@@ -5,12 +5,13 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import '../styles/editor-text-input.css';
 
 /** One viewport owns the document; React receives content only after an edit. */
-export const EditorTextInput = forwardRef(function EditorTextInput({ value, onChange, label, placeholder = '', disabled = false, readOnly = false, code = false, className = '', id }, ref) {
+export const EditorTextInput = forwardRef(function EditorTextInput({ value, onChange, label, placeholder = '', disabled = false, readOnly = false, code = false, wrap = !code, className = '', id }, ref) {
   const host = useRef(null), view = useRef(null), latest = useRef(null), documentValue = useRef(value), configuration = useRef(new Compartment());
   latest.current = { value, onChange };
   useImperativeHandle(ref, () => ({
     focus: () => view.current?.focus(),
     get value() { return latest.current.value; },
+    getSelection: () => view.current?.state.selection.main,
     select: () => view.current?.dispatch({ selection: { anchor: 0, head: view.current.state.doc.length } }),
     setSelectionRange: (anchor, head) => view.current?.dispatch({ selection: { anchor, head }, scrollIntoView: true }),
   }), []);
@@ -18,7 +19,7 @@ export const EditorTextInput = forwardRef(function EditorTextInput({ value, onCh
     EditorState.readOnly.of(disabled || readOnly), EditorView.editable.of(!disabled && !readOnly),
     EditorView.contentAttributes.of({ 'aria-label': label, 'aria-multiline': 'true', 'aria-readonly': String(readOnly), 'aria-disabled': String(disabled), spellcheck: 'false', ...(id ? { id } : {}) }),
     ...(placeholder ? [inputPlaceholder(placeholder)] : []),
-    ...(!code ? [EditorView.lineWrapping] : []),
+    ...(wrap ? [EditorView.lineWrapping] : []),
   ];
   useLayoutEffect(() => {
     const editor = new EditorView({ parent: host.current, state: EditorState.create({ doc: value, extensions: [
@@ -37,6 +38,6 @@ export const EditorTextInput = forwardRef(function EditorTextInput({ value, onCh
     const editor = view.current;
     if (editor && documentValue.current !== value) { documentValue.current = value; editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: value } }); }
   }, [value]);
-  useLayoutEffect(() => { view.current?.dispatch({ effects: configuration.current.reconfigure(options()) }); }, [label, placeholder, disabled, readOnly, code, id]);
+  useLayoutEffect(() => { view.current?.dispatch({ effects: configuration.current.reconfigure(options()) }); }, [label, placeholder, disabled, readOnly, wrap, id]);
   return <div ref={host} className={`editor-text-input${code ? ' is-code' : ''} ${className}`} />;
 });

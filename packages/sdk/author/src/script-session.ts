@@ -1,8 +1,8 @@
 import { installElecKoiAuthorApi, type AuthorApiWindow, type AuthorHostAdapter } from './browser'
 import { AuthorApiError } from './errors'
 import { AuthorVariableRuleRegistry, type AuthorVariableRuleRun } from './rule-registry'
-import type { AuthorScriptDescriptor, AuthorScriptProgram, AuthorVariableRuleStage } from './scripts'
-import { serializeAuthorJsonObject } from './json'
+import type { AuthorPromptMessage, AuthorPromptTransform, AuthorScriptDescriptor, AuthorScriptProgram, AuthorVariableRuleStage } from './scripts'
+import { serializeAuthorJsonObject, serializeAuthorJsonValue } from './json'
 
 export interface AuthorScriptFrame {
   window: AuthorApiWindow
@@ -32,6 +32,8 @@ export class AuthorScriptSession {
   private readonly registry = new AuthorVariableRuleRegistry()
   private readonly frames: ScriptFrameEntry[] = []
   private readonly runs = new Map<string, { controller: AbortController; run: AuthorVariableRuleRun; stage: AuthorVariableRuleStage }>()
+  private readonly promptTransforms = new Map<string, AuthorPromptTransform>()
+  private readonly promptRuns = new Map<string, AbortController>()
   private started = false
   private ready = false
   private closing: Promise<void> | undefined
@@ -58,7 +60,18 @@ export class AuthorScriptSession {
           const signal = AbortSignal.any([this.lifetime.signal, controller.signal])
           const adapter = this.options.adapter(script)
           const api = installElecKoiAuthorApi(frame.window, { ...adapter,
-            registerVariableRule: rule => this.registry.register(script.key, frame.window, rule) })
+            registerVariableRule: rule => this.registry.register(script.key, frame.window, rule),
+            registerPromptTransform: transform => {
+              signal.throwIfAborted()
+              if (this.ready) throw new AuthorApiError('SCRIPT_ALREADY_STARTED', '请在脚本启动函数中注册发送前处理')
+              const key = JSON.stringify([script.key, transform.id])
+              if (this.promptTransforms.has(key)) throw new AuthorApiError('RULE_ID_CONFLICT', `同一脚本内的发送前处理编号重复：${transform.id}`)
+              this.promptTransforms.set(key, { ...transform })
+              return () => {
+                this.promptTransforms.delete(key)
+                for (const id of this.promptRuns.keys()) this.cancel(id)
+              }
+            } })
           const program = await awaitStartup(frame.load(script.source, signal), signal)
           signal.throwIfAborted()
           if (typeof program !== 'function') throw new AuthorApiError('INVALID_SCRIPT_MODULE', '原生脚本需要 export default 启动函数')
@@ -115,6 +128,7 @@ export class AuthorScriptSession {
     })
     if (!changed) return
     for (const id of this.runs.keys()) this.cancel(id)
+    for (const id of this.promptRuns.keys()) this.cancel(id)
     for (const item of updates) {
       const script = this.options.scripts.find(script => script.key === item.key)!
       script.settings = structuredClone(item.settings); script.librarySettings = structuredClone(item.librarySettings)
@@ -142,7 +156,30 @@ export class AuthorScriptSession {
     } catch (error) { this.cancel(runId); throw error }
   }
 
+  get hasPromptTransforms(): boolean { return this.promptTransforms.size > 0 }
+
+  async applyPrompt(id: string, messagesJson: string): Promise<string> {
+    if (!this.ready || this.lifetime.signal.aborted) throw new AuthorApiError('SCRIPT_NOT_READY', '原生作者脚本尚未启动完成')
+    const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, this.lifetime.signal])
+    this.promptRuns.set(id, controller)
+    try {
+      const context = { conversationId: this.options.conversationId, messages: JSON.parse(messagesJson) as AuthorPromptMessage[], signal }
+      for (const { id: transformId, run } of this.promptTransforms.values()) {
+        signal.throwIfAborted()
+        const result = await awaitStartup(Promise.resolve(run(context)), signal)
+        if (result !== undefined || !Array.isArray(context.messages)) {
+          throw new AuthorApiError('INVALID_RULE_RESULT', `发送前处理 ${transformId} 必须通过 messages 提供消息数组`)
+        }
+      }
+      signal.throwIfAborted()
+      const prototypes = this.frames.map(({ frame }) => (frame.window as AuthorApiWindow & { Object: typeof Object }).Object.prototype)
+      return serializeAuthorJsonValue(context.messages, prototypes, 'INVALID_RULE_RESULT')
+    } finally { this.promptRuns.delete(id) }
+  }
+
   cancel(runId: string): void {
+    this.promptRuns.get(runId)?.abort(new AuthorApiError('PROMPT_TRANSFORM_CANCELLED', '本次发送前处理已经取消'))
     const entry = this.runs.get(runId)
     if (!entry) return
     this.runs.delete(runId); entry.controller.abort(new AuthorApiError('VARIABLE_RULE_CANCELLED', '本次变量处理已经取消')); entry.run.close()
@@ -153,6 +190,7 @@ export class AuthorScriptSession {
     this.ready = false; this.lifetime.abort(new AuthorApiError('SCRIPT_CLOSED', '原生作者脚本已停用'))
     for (const id of this.runs.keys()) this.cancel(id)
     this.registry.close()
+    this.promptTransforms.clear()
     const frames = this.frames.splice(0)
     const failures: unknown[] = []
     const failed = new Set<string>()

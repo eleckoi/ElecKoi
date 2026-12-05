@@ -4,12 +4,7 @@
 
 ElecKoi 使用 DSH 官方 bundle、Cordis 生命周期和 Web Client Slots 作为唯一插件体系。插件通过同一个插件中心安装、启用、停用和卸载；ElecKoi 不定义第二种安装格式，也不要求插件直接访问 Electron、SQLite 或内部 React 页面。
 
-本文档对应以下固定基准：
-
-- ElecKoi Desktop：`0.2.17`
-- DSH：`0.2.1-rc.5`
-- DSH 提交：`b830ec950faba0a46dda564be3e2d854afed94f1`
-- 插件接口与数量：[自动生成的开发接口总表](api-reference.md)
+本文参照 DSH `0.2.2-rc.5`（提交 `9c2670d3bce5275e0d1610272958121af87787bb`）。为已安装的 ElecKoi 开发时，从产品运行时核对版本与公开接口。服务和插槽目录见[自动生成的开发接口总表](api-reference.md)。
 
 ## 从哪里开始
 
@@ -35,9 +30,11 @@ PC 用户可以从左侧「更多 → 创建你的插件」进入官方创造模
 | [Bundle manifest](manifest.md) | `package.json`、`cordis.patch.yml`、本地化和接口声明格式 |
 | [界面插槽](ui-slots.md) | 界面接入点、组合方式、作用域和 owner props |
 | [服务接口](services.md) | 如何导入公开类型、调用服务和查询接口 |
+| [角色对话处理顺序](roleplay-pipeline.md) | 设定提前渲染、脚本宏、Host 插件等待、发送与保存 |
 | [格式导入边界](sdk-compatibility.md) | 外部资料转换、原生数据归属与 HTML 显示资源 |
 | [AI 创作工作室工具](creator-studio-tools.md) | 设定 EJS、变量 Zod、脚本按钮面板与正则显示替换 |
 | [角色配置创作参考](authoring-configurations.md) | 角色、设定、变量、脚本与命名版本的按需知识 |
+| [用原生脚本写自定义宏](custom-macros.md) | 掷骰示例、工具读出的设定、提前渲染标记和创作工具写入 |
 | [角色资产库创作](character-assets.md) | 导入、引用、文件夹、新建、移动与删除 |
 | [角色界面创作](character-frontends.md) | 常规楼层的正则 HTML、脚本协作，以及专用独立项目的范围、SDK 与阶段边界 |
 | [Client 完整参考](api-client.md) | 客户端服务的全部公开方法与参数 |

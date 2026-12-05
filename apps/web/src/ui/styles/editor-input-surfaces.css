@@ -1,0 +1,43 @@
+/* Form fields use the writing surface. Directory search keeps the original outline. */
+:is(.qq-character-editor-window-shell, .mobile-preset-editor) :is(
+  .rs-writing,
+  .setting-writing-board,
+  .vv-long-input,
+  .editor-select-control,
+  .semi-input-wrapper,
+  .semi-input-textarea-wrapper,
+  span:has(> input[data-dsh-control]:is(:not([type]), [type="text"], [type="number"])),
+  select,
+  textarea:not(.semi-input-textarea-wrapper textarea),
+  input:is(:not([type]), [type="text"], [type="number"]):not(span > input[data-dsh-control], .semi-input-wrapper input, .asset-search input),
+  .setting-library-content-field > .editor-text-input:not(:is(.rs-writing, .setting-writing-board, .vv-long-input) .editor-text-input)
+) {
+  background-color: var(--editor-input-surface);
+  border-color: var(--editor-input-border);
+
+  &:is(:focus-visible, :focus-within) {
+    border-color: var(--editor-input-focus);
+  }
+}
+
+:is(.qq-character-editor-window-shell, .mobile-preset-editor) :is(.rs-writing, .setting-writing-board, .vv-long-input):focus-within {
+  border-color: var(--editor-input-focus);
+  box-shadow: inset 0 0 0 1px var(--editor-input-focus);
+}
+
+:is(.qq-character-editor-window-shell, .mobile-preset-editor) :is(.editor-select-control, .setting-version-button) {
+  border-width: 1px;
+  box-shadow: none;
+}
+
+:is(.qq-character-editor-window-shell, .mobile-preset-editor) .setting-version-button {
+  border-color: var(--editor-input-border);
+
+  &:focus-visible {
+    border-color: var(--editor-input-focus);
+  }
+}
+
+:is(.qq-character-editor-window-shell, .mobile-preset-editor) .setting-settings-board {
+  border-color: var(--editor-input-border);
+}

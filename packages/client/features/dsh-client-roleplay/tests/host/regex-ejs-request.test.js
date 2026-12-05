@@ -1,5 +1,5 @@
 import { runtimeContextsFor } from '../../../../../../tests/helpers/runtime-contexts.js'
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createSystemMessage, createUserMessage } from '@deepseek-ai/dsh-llm';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,17 +20,19 @@ describe('regex EJS actual request computation', () => {
     expect(message.content[0].text).toBe(source);
   }, 30000);
 
-  it('finishes EJS before the projected request is dispatched and captures the same evaluated request', async () => {
+  it.each([false, true])('dispatches evaluated EJS and falls back on template errors (failure: %s)', async broken => {
     const directory = mkdtempSync(join(tmpdir(), 'eleckoi-regex-ejs-'));
     let dispose;
     try {
       const sessionId = 'synthetic-session';
-      const template = '<!-- eleckoi:regex-ejs:start -->Score <%= await Promise.resolve(getvar("score")) %><!-- eleckoi:regex-ejs:end -->';
+      const body = broken ? '<% throw new Error("Broken optional template") %>' : 'Score <%= await Promise.resolve(getvar("score") + {{dice}}) %>';
+      const template = `Prefix. <!-- eleckoi:regex-ejs:start -->${body}<!-- eleckoi:regex-ejs:end --> Suffix.`;
       const contexts = runtimeContextsFor(sessionId, { conversationContext: { currentPromptText: template }, variables: { enabled: true, state: { score: 12 } } });
       writeSessionSnapshot(directory, sessionId, { conversationId: 'synthetic-chat', variablesEnabled: true });
       const original = createUserMessage({ content: [{ type: 'text', text: 'Synthetic original' }], source: { kind: 'user' } });
       const inert = '<!-- eleckoi:regex-ejs:start --><% throw new Error("Stored history is literal") %><!-- eleckoi:regex-ejs:end -->';
-      const oldReasoning = { id: 'previous-reasoning', role: 'assistant', source: { kind: 'model' },
+      const oldReasoning = { id: 'previous-reasoning', role: 'assistant', source: { kind: 'model', provider: 'synthetic',
+        model: 'synthetic', replayState: { marker: 'adapter-only' } },
         content: [{ type: 'reasoning', text: inert }] };
       const toolResult = { id: 'previous-result', role: 'tool', source: { kind: 'tool', callId: 'old-call' }, toolCallId: 'old-call',
         content: [{ type: 'text', text: inert }] };
@@ -38,19 +40,33 @@ describe('regex EJS actual request computation', () => {
       const messages = [instructions, oldReasoning, toolResult, original];
       const session = { deriveMessages: () => messages };
       let captured;
+      const scripts = { hasPromptTransforms: () => true, async transformPrompt(_id, json) {
+        const drafts = JSON.parse(json);
+        expect(drafts[0].content[0].text).toBe(template);
+        expect(drafts.at(-1).content[0].text).toBe(template);
+        expect(drafts[2].content[0].text).toBe(inert);
+        expect(drafts[1].content).toEqual(oldReasoning.content);
+        expect(drafts[1].source).not.toHaveProperty('replayState');
+        for (const draft of [drafts[0], drafts.at(-1)]) draft.content[0].text = draft.content[0].text.replaceAll('{{dice}}', '4');
+        return JSON.stringify(drafts);
+      } };
+      const warn = vi.fn();
       const agent = { id: sessionId, session, ctx: {
         eleckoiRuntimeContexts: contexts, on: () => () => {},
-        sessionProjections: { stateOf: () => ({ inputs: [{ messageId: original.id }] }) }
+        logger: { warn },
+        get: name => name === 'eleckoiAuthorScriptsApi' ? scripts : undefined,
+        sessionProjections: { stateOf: () => ({ inputs: [{ turn: 1, messageId: original.id }] }) }
       } };
       dispose = installConversationContext(agent, directory, { capture: (_session, options) => { captured = options; } });
       const request = { sessionId, messages, signal: new AbortController().signal };
       const projected = await agent.projectModelRequest(request, { turn: 1, step: 1 });
       const sent = { ...request, messages: projected.messages };
       projected.onDispatch(sent);
-      expect(sent.messages[0].content[0].text).toBe('Score 12');
+      expect(sent.messages[0].content[0].text).toBe(broken ? 'Prefix.  Suffix.' : 'Prefix. Score 16 Suffix.');
       expect(sent.messages[1]).toBe(oldReasoning);
       expect(sent.messages[2]).toBe(toolResult);
-      expect(sent.messages.at(-1).content[0].text).toBe('Score 12');
+      expect(sent.messages.at(-1).content[0].text).toBe(broken ? 'Synthetic original' : 'Prefix. Score 16 Suffix.');
+      expect(warn).toHaveBeenCalledTimes(broken ? 2 : 0);
       expect(captured.messages).toBe(sent.messages);
       expect(original.content[0].text).toBe('Synthetic original');
     } finally { dispose?.(); rmSync(directory, { recursive: true, force: true }); }

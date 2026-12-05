@@ -5,9 +5,9 @@
   overflow:hidden; background:var(--chat); color:var(--text);
   --semi-color-primary:var(--blue); --semi-color-primary-hover:var(--blue-hover); --semi-color-focus-border:var(--blue);
 }
-.character-basic-cover-pane { display:flex; min-width:0; min-height:0; padding:24px; border-inline-end:1px solid var(--line); }
+.character-basic-cover-pane { display:flex; min-width:0; min-height:0; padding:24px; border-inline-end:var(--editor-divider); }
 .character-basic-sheet { display:grid; grid-template-rows:auto minmax(0,1fr) auto; min-width:0; min-height:0; }
-.character-basic-author-group { padding:16px 28px; border-bottom:1px solid var(--line); }
+.character-basic-author-group { padding:16px 28px; border-block-end:var(--editor-divider); }
 .character-basic-author-group > h2 { margin:0 0 8px; font-size:13px; line-height:20px; font-weight:500; }
 .character-basic-identity-row { display:flex; align-items:center; gap:12px; }
 .character-basic-author-name-field { flex:0 1 280px; min-width:0; }

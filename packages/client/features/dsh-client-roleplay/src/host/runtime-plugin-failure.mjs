@@ -47,7 +47,11 @@ export const RUNTIME_PLUGIN_FAILURE_EVENT = 'eleckoi/runtime-plugin-failure'
 /** 码表（转出去给用例核对与调用点用；真相是 `@eleckoi/dsh-product-api`）。 */
 export { ELECKOI_FAILURE_CODES }
 
-const FAILURE_CODE_SET = new Set(Object.values(ELECKOI_FAILURE_CODES))
+let failureCodes
+function hasFailureCode(code) {
+  failureCodes ??= new Set(Object.values(ELECKOI_FAILURE_CODES))
+  return failureCodes.has(code)
+}
 
 /** 一条带码失败：字段由 `productFailure` 造（普通对象），容器是 Error（理由见文件头）。 */
 export class RuntimePluginFailure extends Error {
@@ -92,7 +96,7 @@ function messageOf(error) {
 export function isCodedFailure(error) {
   if (error instanceof RuntimePluginFailure) return true
   return error !== null && typeof error === 'object' && error.isDSHRemoteError === true
-    && typeof error.code === 'string' && FAILURE_CODE_SET.has(error.code)
+    && typeof error.code === 'string' && hasFailureCode(error.code)
 }
 
 /**
@@ -107,7 +111,7 @@ export function foldRuntimePluginFailure(error) {
   if (isCodedFailure(error)) {
     return runtimePluginFailure(error.code, messageOf(error), error.details && typeof error.details === 'object' ? error.details : {})
   }
-  const foldedCode = error !== null && typeof error === 'object' && typeof error.code === 'string' && !FAILURE_CODE_SET.has(error.code)
+  const foldedCode = error !== null && typeof error === 'object' && typeof error.code === 'string' && !hasFailureCode(error.code)
     ? { what: error.code }
     : {}
   return runtimePluginFailure(ELECKOI_FAILURE_CODES.internal, messageOf(error), foldedCode)

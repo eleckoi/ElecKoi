@@ -545,7 +545,7 @@ export const ModelConfigPanel = forwardRef(function ModelConfigPanel({
       onUpdateModelOption: updateActiveModelOption,
     },
     networkEditor: {
-      form, draftHeader, setDraftHeader, onUpdateField: updateField, onUpdateHeader: updateHeader, onAddHeader: addHeader,
+      form, draftHeader, setDraftHeader, onUpdateHeader: updateHeader, onAddHeader: addHeader,
     },
   };
   const builtInMainPanel = renderDetail?.(detailProps) ?? <ModelConfigDetail {...detailProps} />;

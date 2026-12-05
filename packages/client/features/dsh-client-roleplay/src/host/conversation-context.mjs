@@ -1,12 +1,15 @@
-import { renderRequestEjs, requestEjsBlocks } from './regex-ejs.mjs'
-import { createSystemMessage, freezeMessage } from '@deepseek-ai/dsh-llm'
+import { rememberDispatchedSettingResults, renderModelRequestEjs } from './request-ejs.mjs'
+import { createMessage, createSystemMessage, freezeMessage } from '@deepseek-ai/dsh-llm'
 import { transformAiReplyPrompt, transformReasoningPrompt } from '@eleckoi/dsh-product-data'
 import { createHash } from 'node:crypto'
 import { readSessionSnapshot } from './session-snapshot.mjs'
 import { requiredSettingCache } from './required-setting-cache.mjs'
-import { resolvePlacedSettingTemplates } from './setting-library-tools.mjs'
 import { INPUT_CONTINUATIONS_PROJECTION } from './input-continuations-projection.mjs'
 import { isDelegatedRoleplayReply, productFailure, ELECKOI_FAILURE_CODES } from '@eleckoi/dsh-product-api'
+import { recordRuntimePluginFailure } from './runtime-plugin-failure.mjs'
+import { assertToolPairing } from './model-request-transforms.mjs'
+import { prepareSettingTemplates, preparedSettingBody } from './setting-library-tools.mjs'
+import { selectContextSettings } from './setting-selection-transforms.mjs'
 import { DELEGATED_REPLY_NOTICE, ROLEPLAY_REPLY_TOOL, delegatedReplyNoticeText, roleplayReplyEnabled } from './roleplay-reply-tool.mjs'
 
 export const name = 'eleckoi-conversation-context'
@@ -19,32 +22,30 @@ const roleplayReplyInstructions = [
   'You may skip the call only if a subagent has already submitted the roleplay reply and that reply is visible in the chat.'
 ].join('\n')
 
-/** Install product-owned prompt contributions for every root turn. */
+/** The root assembles roleplay context. Both root and child use the same request exit. */
 export function installConversationContext(agent, snapshotRoot, previews, runtimeContexts = agent.ctx.eleckoiRuntimeContexts, readHistory) {
   const { ctx: agentCtx, id: sourceSessionId, session } = agent
-  let placedSource, placedContext
+  const child = session.header?.origin === 'subagent'
   let historyTurn, historyReplies
   const read = () => {
     const snapshot = readSessionSnapshot(snapshotRoot, sourceSessionId)
     const conversationContext = runtimeContexts.get(sourceSessionId).conversationContext
-    return { ...snapshot, conversationContext, variablesEnabled: runtimeContexts.readVariables(sourceSessionId).enabled }
+    return { ...snapshot, conversationContext }
   }
-  const placedSettings = context => {
-    if (context !== placedSource) {
-      const turn = runtimeContexts.get(sourceSessionId)
-      placedContext = resolvePlacedSettingTemplates(context, turn.settings?.history, turn.variables?.state, agentCtx)
-      placedSource = context
-    }
-    return placedContext
+  const placedSettings = async (context, signal) => {
+    const turn = runtimeContexts.get(sourceSessionId)
+    const preparedTemplates = await prepareSettingTemplates(agentCtx, turn, signal)
+    const settingLibrary = await selectContextSettings(agentCtx, turn, context.settingLibrary, signal)
+    return !preparedTemplates && settingLibrary === context.settingLibrary
+      ? context : { ...context, settingLibrary, preparedTemplates }
   }
   // Contribute before the official loop records system/message, so trajectory
   // and dispatch share the same prompt and changes use native prompt versioning.
-  const disposeInstructions = agentCtx.on('system-prompt/assemble', async (_assembly, context, next) => {
+  const disposeInstructions = child ? undefined : agentCtx.on('system-prompt/assemble', async (_assembly, context, next) => {
+    if (context.agent?.id !== sourceSessionId) return next()
+    const snapshot = read()
+    const conversationContext = await placedSettings(snapshot.conversationContext, context.signal)
     const assembly = await next()
-    if (context.agent?.id !== sourceSessionId) return assembly
-    const preview = context.eleckoiConversationSnapshot
-    const snapshot = preview ?? read()
-    const conversationContext = preview ? snapshot.conversationContext : await placedSettings(snapshot.conversationContext)
     const illustration = agentCtx.get('eleckoiAutoIllustration')?.instructions(snapshot) ?? ''
     const instructions = roleplaySessionInstructions({ ...snapshot, conversationContext }, illustration)
     return {
@@ -55,9 +56,9 @@ export function installConversationContext(agent, snapshotRoot, previews, runtim
   // RETIRE WHEN: DSH can price the final projected request and rebuild it after
   // native compaction. Move projection and preview to that hook and remove the
   // pressure patch hunks after the automatic and manual regressions pass there.
-  agent.projectModelRequest = async (options, executionStep) => {
+  async function rootRequest(options, executionStep) {
     const snapshot = read()
-    const prepared = placedSettings(snapshot.conversationContext)
+    const prepared = placedSettings(snapshot.conversationContext, options.signal)
     const needsReplyHistory = snapshot.conversationContext.replyPromptRules?.length
     if (needsReplyHistory && readHistory && historyTurn !== executionStep.turn) {
       historyTurn = executionStep.turn
@@ -71,33 +72,120 @@ export function installConversationContext(agent, snapshotRoot, previews, runtim
       replies,
       currentPromptText: currentUser && typeof prompt === 'string' && prompt !== messageText(currentUser) ? prompt : null
     }
-    let messages = projectRequestInput(options.messages, projection, transform)
+    const messages = projectRequestInput(options.messages, projection, transform)
     const inputState = agentCtx.sessionProjections.stateOf(session, INPUT_CONTINUATIONS_PROJECTION)
     if (!inputState) throw productFailure(ELECKOI_FAILURE_CODES.dataShapeInvalid, '实际模型请求缺少正式用户输入投影。', { what: '实际模型请求的用户输入' })
-    // Compaction can summarize the input itself while keeping a later paired tool step.
-    const retainedInput = currentUser ? undefined : inputState.links?.find(link => link.turn === executionStep.turn)
-    const inputId = currentUser?.id ?? retainedInput?.inputMessageId
-    const inputIndex = inputId !== undefined ? inputState.inputs.findIndex(input => input.messageId === inputId)
-      : inputState.inputs.findLastIndex(input => input.turn === executionStep.turn)
+    // The current turn can outlive its user message in the visible context.
+    const retainedInput = inputState.links?.find(link => link.turn === executionStep.turn)
+    const inputId = retainedInput?.inputMessageId
+      ?? inputState.inputs.findLast(input => input.turn === executionStep.turn)?.messageId
+      ?? currentUser?.id
+    const inputIndex = inputId === undefined ? -1 : inputState.inputs.findIndex(input => input.messageId === inputId)
     if (inputId !== undefined && inputIndex < 0) throw productFailure(ELECKOI_FAILURE_CODES.lookupNotFound, '实际模型请求的用户输入不在 Session 投影中。', { what: '这次请求的用户输入' })
     const step = { ...executionStep, round: inputIndex < 0 ? null : inputIndex + 1,
-      ...(!currentUser && inputIndex >= 0 ? { inputMessageId: inputState.inputs[inputIndex].messageId } : {}) }
-    const ejsBlocks = requestEjsBlocks(messages, options.messages)
-    if (ejsBlocks.size) {
-      let variables = null
-      if (snapshot.variablesEnabled) {
-        const state = runtimeContexts.get(sourceSessionId).variables
-        if (!state.enabled || !state.state || typeof state.state !== 'object' || Array.isArray(state.state)) throw productFailure(ELECKOI_FAILURE_CODES.dataShapeInvalid, '实际模型请求变量快照无效。', { what: '实际模型请求的变量快照' })
-        variables = state.state
-      }
-      messages = await renderRequestEjs(messages, { conversationId: snapshot.conversationId, variables }, options.signal, ejsBlocks)
-    }
-    return {
-      messages,
-      onDispatch: request => previews.capture(session, request, projection.plan, step)
+      ...(inputIndex >= 0 ? { inputMessageId: inputState.inputs[inputIndex].messageId } : {}) }
+    return { messages, plan: projection.plan, step, settingLibrary: conversationContext.settingLibrary }
+  }
+  agent.projectModelRequest = async (options, executionStep) => {
+    options.signal?.throwIfAborted()
+    const runtime = runtimeContexts.get(sourceSessionId)
+    const prepared = child
+      ? { messages: options.messages, plan: [], step: { ...executionStep, round: null } }
+      : await rootRequest(options, executionStep)
+    const { plan, step } = prepared
+    const messages = await finalizeConversationRequest(agentCtx, session, runtime, options, prepared, {
+      ...executionStep, isSubagent: child, readVariables: () => runtimeContexts.readVariables(sourceSessionId)
+    })
+    return { messages, onDispatch: request => {
+      rememberDispatchedSettingResults(session, options.messages, request.messages)
+      previews?.capture(session, request, plan, step)
+    } }
+  }
+  return () => { agent.projectModelRequest = undefined; disposeInstructions?.() }
+}
+
+export async function finalizeConversationRequest(host, session, runtime, options, prepared, { turn, step, isSubagent, readVariables }) {
+  const { conversationId } = runtime
+  let { messages } = prepared
+  const scripts = host.get?.('eleckoiAuthorScriptsApi')
+  if (scripts?.hasPromptTransforms(conversationId)) {
+    try {
+      messages = await transformAuthorPrompt(messages, options, json => scripts.transformPrompt(conversationId, json, options.signal))
+    } catch (error) {
+      options.signal?.throwIfAborted()
+      recordRuntimePluginFailure(host, name, 'transform_author_prompt', error)
     }
   }
-  return () => { agent.projectModelRequest = undefined; disposeInstructions() }
+  const transforms = host.get?.('eleckoiModelRequestTransforms')
+  if (transforms) {
+    messages = await transforms.apply(messages, {
+      conversationId, sessionId: session.id, isSubagent, turn, step,
+      provider: options.provider, model: options.model, signal: options.signal
+    })
+  }
+  const settingMessages = new Map(prepared.plan.filter(entry => entry.contentMode === 'ejs')
+    .map(entry => [projectionMessageId(entry), { id: entry.id, title: entry.traceTitle }]))
+  return renderModelRequestEjs(messages, options.messages, {
+    host, conversationId, session, signal: options.signal, settingMessages,
+    assembledMessages: prepared.messages, history: runtime.settings?.history, readVariables,
+    readPreparedTemplates: () => prepareSettingTemplates(host, runtime, options.signal),
+    readLibrary: () => runtime.settings?.library
+      ? selectContextSettings(host, runtime, runtime.settings.library, options.signal)
+      : prepared.settingLibrary
+  })
+}
+
+const promptRoles = new Set(['system', 'developer', 'user', 'assistant', 'tool'])
+
+/** Project the complete request without giving scripts the adapter's private replay state. */
+async function transformAuthorPrompt(messages, model, transform) {
+  const drafts = messages.map(message => {
+    if (message.source?.replayState === undefined) return message
+    const { replayState, ...source } = message.source
+    return { ...message, source }
+  })
+  const input = JSON.stringify(drafts)
+  const output = await transform(input)
+  if (output === undefined || output === input) return messages
+  const invalid = () => productFailure(ELECKOI_FAILURE_CODES.inputInvalid,
+    '发送前脚本返回了无效的消息列表。', { field: 'messages' })
+  let updated
+  try { updated = JSON.parse(output) } catch { throw invalid() }
+  if (!Array.isArray(updated)) throw invalid()
+
+  const originalById = new Map(drafts.map((draft, index) => [draft.id, { draft, message: messages[index] }]))
+  const usedIds = new Set()
+  const projected = updated.map(draft => {
+    if (!draft || !promptRoles.has(draft.role) || !Array.isArray(draft.content)
+      || draft.content.some(block => !block || typeof block.type !== 'string'
+        || (block.type === 'text' || block.type === 'reasoning') && typeof block.text !== 'string'
+        || block.type === 'tool-call' && (draft.role !== 'assistant'
+          || typeof block.id !== 'string' || !block.id || typeof block.name !== 'string' || !block.name
+          || typeof block.arguments !== 'string'))
+      || draft.id !== undefined && (typeof draft.id !== 'string' || !draft.id || usedIds.has(draft.id))
+      || draft.source !== undefined && (!draft.source || typeof draft.source.kind !== 'string')
+      || draft.role === 'tool' && (typeof draft.toolCallId !== 'string' || !draft.toolCallId
+        || draft.isError !== undefined && typeof draft.isError !== 'boolean')) throw invalid()
+    if (draft.id !== undefined) usedIds.add(draft.id)
+
+    const original = originalById.get(draft.id)
+    if (original && JSON.stringify(original.draft) === JSON.stringify(draft)) return original.message
+    const { id, source: draftSource, ...message } = draft
+    const source = promptMessageSource(draftSource, draft, model)
+    return id === undefined ? createMessage({ ...message, source }) : freezeMessage({ ...message, id, source })
+  })
+  assertToolPairing(messages, projected)
+  return projected
+}
+
+function promptMessageSource(draftSource, message, model) {
+  const { replayState, ...source } = draftSource ?? {}
+  switch (message.role) {
+    case 'system': return { ...source, kind: 'system-prompt' }
+    case 'tool': return { ...source, kind: 'tool', callId: message.toolCallId }
+    case 'assistant': return { ...source, kind: 'model', provider: source.provider ?? model.provider, model: source.model ?? model.model }
+    default: return typeof source.kind === 'string' && !['system-prompt', 'tool', 'model'].includes(source.kind) ? source : { kind: 'user' }
+  }
 }
 
 const dialogueMessages = new WeakMap()
@@ -332,7 +420,7 @@ function prependRequestInstructions(messages, instructions) {
 
 export function standingSettingInstructions(context) {
   return settingInjections(context)
-    .filter((entry) => entry.anchor === 'instructions')
+    .filter((entry) => entry.anchor === 'instructions' && entry.contentMode !== 'ejs')
     .map((entry) => entry.content)
     .join('\n\n')
 }
@@ -349,12 +437,13 @@ function roleplaySessionInstructions(snapshot, imageInstructions) {
 /** Describe the active position graph for request assembly and the in-memory preview. */
 export function requestProjectionPlan(context) {
   return settingInjections(context)
-    .filter((entry) => entry.anchor !== 'instructions')
+    .filter((entry) => entry.anchor !== 'instructions' || entry.contentMode === 'ejs')
     .map((entry) => ({
       id: entry.id,
       anchor: entry.anchor,
       role: entry.role,
       content: entry.content,
+      ...(entry.contentMode === 'ejs' ? { contentMode: entry.contentMode } : {}),
       placementRank: entry.placementRank,
       positionOrder: entry.positionOrder,
       order: entry.order,
@@ -385,7 +474,7 @@ export function requestProjectionSnapshot(context) {
 export function projectRequestMessages(messages, plan = []) {
   const visible = messages.filter((message) => !isProjectionEnvelope(message))
   if (!plan) return visible
-  const system = visible.filter((message) => message?.role === 'system')
+  const system = [...messagesForAnchor(plan, 'instructions'), ...visible.filter((message) => message?.role === 'system')]
   const dialogue = visible.filter((message) => message?.role !== 'system')
   const latestUserIndex = dialogue.findLastIndex(isDirectUserMessage)
   if (latestUserIndex < 0) {
@@ -538,7 +627,7 @@ function messagesForAnchor(plan, anchor) {
 
 function projectionMessage(entry) {
   return freezeMessage({
-    id: `${projectionPlugin}:${entry.id}`,
+    id: projectionMessageId(entry),
     role: entry.role,
     content: [{ type: 'text', text: entry.content }],
     source: entry.role === 'assistant'
@@ -550,6 +639,8 @@ function projectionMessage(entry) {
         }
   })
 }
+
+function projectionMessageId(entry) { return `${projectionPlugin}:${entry.id}` }
 
 /** The card opening lives outside the DSH log. Everything after it comes from DSH. */
 export function prependOpeningHistory(messages, context) {
@@ -681,11 +772,13 @@ export function settingInjections(context) {
       const custom = promptPositions.get(entry.promptPositionId)
       const anchor = custom?.anchor || entry.position || 'insert_point_1'
       const title = String(entry.title || '').trim() || '未命名设定'
+      const prepared = preparedSettingBody(entry, context.preparedTemplates)
       return {
         id: String(entry.id || ''),
         anchor,
         role: anchor === 'instructions' ? 'system' : entry.insertRole === 'assistant' ? 'assistant' : 'user',
-        content: entry.content,
+        content: prepared ? prepared.content ?? '' : entry.content,
+        ...(!prepared && entry.contentMode === 'ejs' ? { contentMode: entry.contentMode } : {}),
         placementRank: custom?.side === 'before_setting_position' ? 0 : custom?.side === 'after_setting_position' ? 2 : 1,
         positionOrder: custom?.order ?? 0,
         order: Number.isInteger(entry.order) ? entry.order : 1,
@@ -695,6 +788,7 @@ export function settingInjections(context) {
         traceSource: String(custom?.name || '').trim() || positionLabel(anchor)
       }
     })
+    .filter(entry => entry.content.trim())
   const required = requiredSettingCache(library).map((entry, index) => ({
     id: `required-setting-${entry.reference.slice(1)}`,
     anchor: 'insert_point_1', role: 'user', content: entry.prompt,

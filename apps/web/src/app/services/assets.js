@@ -1,9 +1,5 @@
 import { LOCAL_MEDIA_SCHEME } from "@shared/foundation/mediaReference";
 
-export async function initRendererAssets() {
-  return undefined;
-}
-
 export function assetSrc(src) {
   return assetFetchSrc(src) || "";
 }

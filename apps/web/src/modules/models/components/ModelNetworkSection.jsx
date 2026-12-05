@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useProductTranslation } from "../../../app/i18n/ProductLocaleContext.jsx";
 import { PlusIcon, TrashIcon } from "../../../ui/icons/index.jsx";
 
-export function ModelNetworkSection({ form, draftHeader, setDraftHeader, onUpdateField, onUpdateHeader, onAddHeader, compact = false }) {
+export function ModelNetworkSection({ form, draftHeader, setDraftHeader, onUpdateHeader, onAddHeader, compact = false }) {
   const tUi = useProductTranslation();
   const [headerError, setHeaderError] = useState('');
   const headerErrorId = useId();

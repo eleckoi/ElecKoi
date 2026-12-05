@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, IconProjectAddOutlineRegular, Menu, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives';
 import { ELECKOI_FAILURE_CODES } from '@shared/contracts/errors/codes';
 import { DesktopError } from '@shared/foundation/DesktopError';
-import { PencilIcon, PlusIcon, CharacterManagerIcon, ImportIcon, ExportIcon, TrashIcon } from "../../../ui/icons/index.jsx";
+import { PencilIcon, CharacterManagerIcon, ImportIcon, ExportIcon, TrashIcon } from "../../../ui/icons/index.jsx";
 import { GroupNameDialog } from "../../../ui/ui/GroupNameDialog.jsx";
 import { ConfirmationDialog } from "../../../ui/ui/ConfirmationDialog.jsx";
 import { useEditorContextMenu } from "../../../ui/ui/EditorContextMenu.jsx";

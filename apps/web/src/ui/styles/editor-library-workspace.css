@@ -27,7 +27,7 @@
 .rs-card-copy { display: grid; flex: 1; min-width: 0; }
 .rs-card-meta { display: none; }
 .is-character-studio .rs-row:is(.regex-rule-row,.script-list-row):has(.rs-card-meta) {
-  height: auto; min-height: 56px; margin-bottom: 6px; border: 1px solid var(--line); border-radius: 10px;
+  height: auto; min-height: 56px; margin-bottom: 6px; border: 1px solid var(--editor-input-border); border-radius: 10px;
 }
 .is-character-studio .rs-row:has(.rs-card-meta) .rs-row-main { height: auto; }
 .is-character-studio .rs-card-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
@@ -37,11 +37,13 @@
 .rs-regex-edit, .rs-test, .rs-script-settings { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 12px; }
 .rs-regex-edit { overflow: auto; }
 .rs-regex-edit > .rs-writing { flex: 1 0 150px; min-height: 150px; }
-.rs-regex-edit > .rs-regex-options { flex: 0 0 auto; width: min(100%,640px); }
+.rs-regex-edit > .rs-regex-options { flex: 0 0 auto; align-self: stretch; width: auto; }
 .rs-range-options { display: flex; flex-direction: column; gap: 12px; padding-block: 4px; }
 .rs-range-options > label { display: flex; align-items: center; gap: 10px; font-size: 13px; line-height: 20px; color: var(--text); }
 .rs-writing { display: flex; flex-direction: column; flex: 1; min-height: 150px; overflow: hidden; border: 1px solid var(--dsw-alias-border-l2,var(--line-strong)); border-radius: 12px; background: var(--chat); }
 .rs-writing:focus-within { border-color: color-mix(in srgb,var(--blue) 40%,var(--dsw-alias-border-l2)); }
+.rs-writing.editor-input-surface { background: var(--editor-input-surface); }
+.rs-writing.editor-input-surface :is(.rs-writing-heading, .rs-writing-mode, .rs-writing-footer) { color: var(--editor-input-secondary); }
 .rs-writing-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 43px; flex-shrink: 0; padding: 12px 18px 5px; color: var(--muted); font-size: 13px; line-height: 20px; font-weight: 400; }
 .rs-writing-mode { color: var(--muted); font-size: 12px; font-weight: 400; }
 .rs-writing .setting-library-content-field { display: flex; flex: 1; flex-direction: column; width: 100%; min-height: 0; }

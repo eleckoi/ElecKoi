@@ -24,6 +24,7 @@ app.whenReady().then(async()=>{
         const controls=[...bar.children].filter(node=>getComputedStyle(node).display!=='none').map(r).filter(r=>r.width>0);
         return {theme:${JSON.stringify(theme)},width:${width},active:${active},overlap:controls.some((r,i)=>i>0&&r.left<controls[i-1].right-.5),overflow:bar.scrollWidth>bar.clientWidth||controls.some(r=>r.right>innerWidth)||document.documentElement.scrollWidth>innerWidth,
           tabHeight:r(tabs).height,importHeight:r(root.querySelector('[aria-label="导入前端包"]')).height,
+          firstGap:r(tabs).left-r(bar.querySelector('.cf-use') ?? bar.querySelector('.cf-selector')).right,
           importDrift:Math.abs(r(tabs).top+r(tabs).height/2-r(root.querySelector('[aria-label="导入前端包"]')).top-r(root.querySelector('[aria-label="导入前端包"]')).height/2),
           indicatorDrift:Math.abs(indicator.y+indicator.height/2-tab.y-tab.height/2),labelDrift:Math.abs(label.y+label.height/2-tab.y-tab.height/2),
           divider:parseFloat(getComputedStyle(bar).borderBottomWidth)>0,join:Math.abs(body.top-r(bar).bottom)<1,rendered:root.querySelectorAll('.cf-directory-row').length,

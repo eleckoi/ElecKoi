@@ -9,7 +9,7 @@ import { ELECKOI_FAILURE_CODES } from "@shared/contracts/errors/codes";
 import { DesktopError } from "@shared/foundation/DesktopError";
 import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { EditorScopeTabs } from '../../../ui/ui/EditorScopeTabs.jsx';
-import { Copy, NotePencil, Plus, Power, Trash } from "../../../ui/icons/interfaceIcons.jsx";
+import { Copy, NotePencil, Plus, Trash } from "../../../ui/icons/interfaceIcons.jsx";
 import { EditorContextMenu, useEditorContextMenu } from '../../../ui/ui/EditorContextMenu.jsx';
 import { ConfirmationDialog, SaveControl } from "../../settingLibraries/index.js";
 import { EditorSidebarLayout } from "../../../ui/ui/EditorSidebarLayout.jsx";
@@ -248,7 +248,6 @@ export const RegexRulesPanel = forwardRef(function RegexRulesPanel({ characterId
     return [
       { label: tUi("重命名"), Icon: NotePencil, run: () => { setSelectedId(rule.id); setEditing(true); requestAnimationFrame(() => nameInputRef.current?.select()); } },
       { label: tUi("复制"), Icon: Copy, run: () => changeCollection(current => duplicateRegexRules(current, [rule.id])) },
-      { label: rule.enabled ? tUi("停用") : tUi("启用"), Icon: Power, run: () => changeCollection(current => updateRegexRule(current, scopeId, rule.id, { enabled: !rule.enabled })) },
       { label: tUi("删除"), Icon: Trash, danger: true, run: () => setDeleteTarget({ id: rule.id, title: tUi("删除“{value0}”？", {value0: rule.name}), message: tUi("规则会在保存后删除。") }) },
     ];
   }
@@ -323,7 +322,7 @@ export const RegexRulesPanel = forwardRef(function RegexRulesPanel({ characterId
           moveItems={scopes.map(scope => ({ label: scope.label, disabled: scope.id === selected?.scope, run: () => moveSelectedScope(scope.id) }))}
           moreItems={[
             { label: tUi("复制"), Icon: Copy, run: () => changeCollection(current => duplicateRegexRules(current, [selected.rule.id])) },
-            { label: tUi("重命名"), Icon: NotePencil, run: () => setEditing(true) },
+            { label: tUi("重命名"), Icon: NotePencil, run: () => { setEditing(true); requestAnimationFrame(() => nameInputRef.current?.select()); } },
           ]} />}
       </div>
 

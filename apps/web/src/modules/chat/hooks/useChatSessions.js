@@ -82,7 +82,6 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
   const [selectionRevision, setSelectionRevision] = useState(0);
   const loadGenerationRef = useRef(0);
   const [isSwitchingChat, setIsSwitchingChat] = useState(false);
-  const [conversationTransitionRevision, setConversationTransitionRevision] = useState(0);
   const [input, setInput] = useState("");
   const [keyword, setKeyword] = useState("");
   const requestsRef = useRef(new Set());
@@ -344,7 +343,6 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
       replaceChatMessages(data.chat, "auto");
       setChatCharacter(normalizeLatestChatCharacter(data.chat));
       if (!options.keepSection) setActiveSectionState("messages");
-      if (switching) setConversationTransitionRevision((value) => value + 1);
       setIsSwitchingChat(false);
       if (shouldBumpToTop) {
         const refresh = refreshSessionsOnly({ keepSection: true });
@@ -384,7 +382,6 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
       setSessionId(created.chat.id);
       replaceChatMessages(created.chat, "auto");
       setChatCharacter(normalizeLatestChatCharacter(created.chat));
-      setConversationTransitionRevision((value) => value + 1);
       setIsSwitchingChat(false);
       // The create command already refreshes the conversation directory.
       if (!options.keepSection) {
@@ -429,7 +426,6 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
       replaceChatMessages(chat, "auto");
       setInput("");
       setChatCharacter(normalizeLatestChatCharacter(chat));
-      setConversationTransitionRevision((value) => value + 1);
       setIsSwitchingChat(false);
       await refreshSessionsOnly();
       setStatus("新会话");
@@ -745,7 +741,6 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
     sessions: displaySessions,
     sessionId,
     isSwitchingChat,
-    conversationTransitionRevision,
     runtimeSessionId: detailsSnapshot.id === sessionId
       ? detailsSnapshot.details?.runtimeSessionId || detailsSnapshot.runtimeSessionId || '' : '',
     messages: displayedMessages,

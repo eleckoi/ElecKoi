@@ -56,10 +56,14 @@ app.whenReady().then(async () => {
       const shadow = compact ? await run(`(()=>{const e=document.querySelector('.mobile-editor-action-menu'),r=document.createElement('span');r.style.cssText='--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent)';document.body.append(r);const v={actual:getComputedStyle(e).boxShadow,official:getComputedStyle(r).boxShadow,toolbar:getComputedStyle(document.querySelector('.mobile-editor-actions [role=toolbar]')).boxShadow};r.remove();return v})()`) : null;
       if (compact && theme==='dark' && width===390 && kind==='settings') { await new Promise(resolve => setTimeout(resolve, 80)); writeFileSync(join(dirname(html),'menu-dark.png'),(await win.webContents.capturePage()).toPNG()); }
       await textClick('[role=menu] [role=menuitem]', item);
-      const inputLabel = kind === 'variables' ? '当前变量名称' : '条目标题';
-      await wait(`!!document.querySelector('[aria-label="${inputLabel}"]')`);
+      await wait('!!document.querySelector(".setting-document-title h2")');
       await new Promise(resolve => setTimeout(resolve, 60));
-      const selection = await run(`(()=>{const e=document.querySelector('[aria-label="${inputLabel}"]');return {value:e.value,start:e.selectionStart,end:e.selectionEnd,focused:document.activeElement===e}})()`);
+      const heading = await run(`(() => {
+        const title = document.querySelector('.setting-document-title');
+        const field = document.querySelector('[aria-label="当前变量名称"]');
+        return { name: title.querySelector('h2').textContent, editable: !!title.querySelector('input, [contenteditable=true]'),
+          variableNameSelected: !!field && document.activeElement === field && field.selectionStart === 0 && field.selectionEnd === field.value.length };
+      })()`);
       if (compact) { await run('document.querySelector("[data-fixture-back]").click()'); await wait('!document.querySelector(".editor-page-detail")'); }
       let alignment = null;
       if (kind === 'variables') {
@@ -67,7 +71,7 @@ app.whenReady().then(async () => {
         await run(`document.querySelector('.variable-tree').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0}))`);
         await textClick(compact ? '.mobile-editor-actions [role=toolbar] button' : '.setting-toolbar-create', '新建');
         await textClick('[role=menu] [role=menuitem]', '变量组');
-        await wait('!!document.querySelector("[aria-label=当前变量名称]")');
+        await wait('!!document.querySelector("[aria-label=变量组名称]")');
         if (compact) { await run('document.querySelector("[data-fixture-back]").click()'); await wait('!document.querySelector(".editor-page-detail")'); }
         alignment.groupExpands = await run(`!![...document.querySelectorAll('.variable-tree-row')].find(r=>r.querySelector('.variable-tree-label').textContent==='新建变量组').querySelector('button[aria-expanded]')`);
         if (theme==='dark' && [390,1200].includes(width)) { await new Promise(resolve => setTimeout(resolve, 80)); writeFileSync(join(dirname(html),`variables-${width}.png`),(await win.webContents.capturePage()).toPNG()); }
@@ -97,7 +101,7 @@ app.whenReady().then(async () => {
         await cdp.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 });
         await wait(`document.querySelector(${parent} + ' .tree-disclosure-icon').getBoundingClientRect().width > 0`);
       }
-      report.cases.push({ theme, width, kind, selection, shadow, alignment, rowLayout });
+      report.cases.push({ theme, width, kind, heading, shadow, alignment, rowLayout });
     }
     for (const theme of ['light', 'dark']) for (const width of [320, 390, 1200]) {
       const compact = width < 600, key = `assets:character:${compact}`;

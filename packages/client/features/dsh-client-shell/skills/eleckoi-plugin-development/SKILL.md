@@ -14,6 +14,7 @@ The `references/` directory is generated from ElecKoi's maintained `docs/plugins
 - Start with `references/README.md`, `references/architecture.md`, and `references/quick-start.md`.
 - UI extension: `references/ui-slots.md`, then the exact methods/types in `references/api-client.md` and `references/types-client.md`.
 - Host or product operations: `references/services.md`, `references/api-host.md`, and `references/types-host.md`.
+- Roleplay processing: `references/roleplay-pipeline.md` for stage order, awaited Host transforms, cancellation, and fallbacks. For author scripts that define custom macros, use `references/custom-macros.md`.
 - Cross-boundary calls: `references/remote.md` and `references/api-remote.md`.
 - Discover product extension points: `references/api-reference.md`. This is an index; verify the exact live API before using it.
 - Packaging and lifecycle: `references/manifest.md`, `references/lifecycle-and-data.md`, and `references/testing.md`.

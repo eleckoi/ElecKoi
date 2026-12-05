@@ -217,6 +217,21 @@
   pointer-events: none;
 }
 
+.editor-window-caption h1 {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  color: var(--title-fg, var(--text));
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.editor-window-caption h1 svg { flex: none; }
+.editor-window-caption h1 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .main-window-controls {
   position: absolute;
   top: 0;

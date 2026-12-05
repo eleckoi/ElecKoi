@@ -167,7 +167,7 @@ if (extras.length) throw new Error(`随包插件开发文档包含无来源的�
 console.log(`Bundled ElecKoi plugin development references are current: ${documents.length} documents.`)
 
 const authoringSkills = {
-  'eleckoi-character-authoring': { 'configurations.md': 'plugins/authoring-configurations.md', 'author-sdk.md': 'plugins/author-sdk.md', 'author-sdk-reference.md': 'plugins/author-sdk-reference.md' },
+  'eleckoi-character-authoring': { 'configurations.md': 'plugins/authoring-configurations.md', 'author-sdk.md': 'plugins/author-sdk.md', 'author-sdk-reference.md': 'plugins/author-sdk-reference.md', 'custom-macros.md': 'plugins/custom-macros.md' },
   'eleckoi-character-assets': { 'assets.md': 'plugins/character-assets.md', 'asset-storage.md': 'ASSET_LIBRARY.md', 'character-transfer.md': 'CHARACTER_CARD_TRANSFER.md' },
   'eleckoi-message-frontends': { 'frontends.md': 'plugins/character-frontends.md', 'regex-ejs.md': 'plugins/regex-ejs.md', 'author-sdk.md': 'plugins/author-sdk.md', 'author-sdk-reference.md': 'plugins/author-sdk-reference.md', 'assets.md': 'plugins/character-assets.md' },
   'eleckoi-character-frontends': { 'frontends.md': 'plugins/character-frontends.md', 'author-sdk.md': 'plugins/author-sdk.md', 'author-sdk-reference.md': 'plugins/author-sdk-reference.md', 'assets.md': 'plugins/character-assets.md' },

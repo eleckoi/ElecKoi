@@ -169,8 +169,7 @@ export function MobilePresetEditor() {
             {subpage?.actions}
             <MobileSaveFeedback error={error || feedback?.error} onNotify={view.chat.notify} />
             {!profileEditing && <button type="button" className="mobile-preset-save" disabled={!dirty || saving} onClick={onSave}>{saving ? tUi("保存中…") : tUi("保存")}</button>}
-          </MobileHeader>}
-        onTestRegex={(text, rule, target) => view.characterConfiguration.regexRules.test(text, rule, target)} />
+          </MobileHeader>} />
     </div>
   </EditorPresentationContext.Provider>;
 }

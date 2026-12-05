@@ -48,7 +48,7 @@ describe('automatic chat branch settings', () => {
       expect(container.querySelector('.setting-view-switch')).not.toBeNull();
       await closeDetail();
       await open('引用');
-      expect(container.querySelector('[aria-label="条目标题"]').value).toBe('引用');
+      expect(container.querySelector('.setting-document-title h2').textContent).toBe('引用');
       const mixedReference = '引用正文已修改。<%= 1 %>保留结尾。';
       await editContent(mixedReference);
       await closeDetail();
@@ -61,7 +61,7 @@ describe('automatic chat branch settings', () => {
       await changeInput(container.querySelector('[aria-label="位置内顺序"]'), '12');
       await closeDetail();
       await open('继承设定');
-      expect(container.querySelector('[aria-label="条目标题"]').readOnly).toBe(true);
+      expect(container.querySelector('.setting-document-title input')).toBeNull();
       expect(container.querySelector('.cm-content').getAttribute('aria-readonly')).toBe('true');
       expect(container.querySelector('.setting-view-switch')).toBeNull();
       expect(container.querySelector('[aria-label="删除设定"]')).toBeNull();
@@ -140,7 +140,7 @@ describe('automatic chat branch settings', () => {
       expect(container.querySelector('[aria-label="设定编辑视图"]')).not.toBeNull()
       expect(container.querySelectorAll('[role="separator"]')).toHaveLength(1)
       expect(container.querySelector('[role="separator"]').getAttribute('aria-valuenow')).toBe('737')
-      expect(container.querySelector('input[aria-label="条目标题"]').value).toBe('偏好')
+      expect(container.querySelector('.setting-document-title h2').textContent).toBe('偏好')
       expect(container.querySelector('.cm-content').textContent).toBe('喜欢茶。')
       await act(async () => button('设置').click())
       const ruleSwitch = container.querySelector('[aria-label="启用触发规则"]')

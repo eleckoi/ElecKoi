@@ -12,12 +12,12 @@ export interface AuthorRuleDelivery {
 
 /** Reconnect only the transport; never replay an interrupted variable candidate. */
 export async function* authorRuleStream(remote: AuthorRemote, conversationId: string, version: string,
-  signal: AbortSignal, reconnecting: () => void): AsyncGenerator<AuthorRuleDelivery, void> {
+  promptTransforms: boolean, signal: AbortSignal, reconnecting: () => void): AsyncGenerator<AuthorRuleDelivery, void> {
   let channel: ReturnType<AuthorRemote['eleckoiAuthorScripts']['connect']>
   const stream = remote.$stream<NativeAuthorRuleTask>({
     name: 'ElecKoi native author rules',
     open: generationSignal => {
-      channel = remote.eleckoiAuthorScripts.connect(conversationId, version, AbortSignal.any([signal, generationSignal]))
+      channel = remote.eleckoiAuthorScripts.connect(conversationId, version, promptTransforms, AbortSignal.any([signal, generationSignal]))
       return channel
     },
     ended: () => new Error('Native author rule stream ended'),

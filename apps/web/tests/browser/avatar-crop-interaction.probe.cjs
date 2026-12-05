@@ -55,7 +55,38 @@ app.whenReady().then(async () => {
     await run(`[...document.querySelectorAll('button')].find(button=>button.textContent==='保存').click()`);
     await wait('!!window.savedCrop');
     const saved = await run('window.savedCrop');
-    writeFileSync(resolve(directory, 'report.json'), JSON.stringify({ layouts, enlarged, reduced, rotation, saved, errors }, null, 2));
+    const source = JSON.stringify(readFileSync(resolve(directory, 'source.gif')).toString('base64'));
+    win.setContentSize(900, 844);
+    await wait('innerWidth===900');
+    await run(`document.documentElement.dataset.eleckoiMobile='false'; window.uploadGif(${source})`);
+    await wait('document.querySelector(".avatar-crop-stage img")?.naturalWidth===96');
+    await run(`document.querySelector('[aria-label="向右旋转 90°"]').click()`);
+    await run(`[...document.querySelectorAll('button')].find(button=>button.textContent==='保存').click()`);
+    await wait('![...document.querySelectorAll(".avatar-crop-stage")].length');
+    await run(`[...document.querySelectorAll('button')].find(button=>button.textContent==='保存更改').click()`);
+    const gif = await run('window.savedGif');
+    await run('window.renderSavedGif()');
+    const images = ['.character-card-cover img', '.sidebar-character-artwork img', '.avatar-preview-trigger img'];
+    const selectors = JSON.stringify(images);
+    await wait(`${selectors}.every(selector => document.querySelector(selector)?.naturalWidth === 900)`);
+    const points = await run(`${selectors}.map(selector => {
+      const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
+      return { x: Math.floor(x + width / 2), y: Math.floor(y + height / 4), width: 1, height: 1 };
+    })`);
+    const colors = points.map(() => new Set());
+    for (let sample = 0; sample < 30 && colors.some(pixels => pixels.size < 2); sample++) {
+      for (const [index, point] of points.entries()) {
+        const pixel = (await win.webContents.capturePage(point)).toBitmap();
+        if (pixel[2] > 180 && pixel[1] < 80) colors[index].add('red');
+        if (pixel[1] > 180 && pixel[2] < 80) colors[index].add('green');
+      }
+      await new Promise(done => setTimeout(done, 55));
+    }
+    const playing = colors.map(pixels => pixels.size === 2);
+    await run(`window.uploadGif(${source}, true)`);
+    await wait('!!window.savedAvatars');
+    const avatars = await run('window.savedAvatars');
+    writeFileSync(resolve(directory, 'report.json'), JSON.stringify({ layouts, enlarged, reduced, rotation, saved, gif, avatars, playing, errors }, null, 2));
     if (process.env.ELECKOI_CROP_SCREENSHOT) writeFileSync(process.env.ELECKOI_CROP_SCREENSHOT, (await win.webContents.capturePage()).toPNG());
   } catch (error) { writeFileSync(resolve(directory, 'report.json'), JSON.stringify({ failure: error.stack, errors, layouts,
     state: await run(`(()=>{const s=document.querySelector('.avatar-crop-stage');return{viewport:innerWidth,stage:s?.getBoundingClientRect().toJSON(),zoom:document.querySelector('.avatar-crop-zoom')?.value}})()`)

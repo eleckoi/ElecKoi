@@ -27,7 +27,7 @@ it('commits every rich card without scrolling on first entry and after changing 
     const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
     await promisify(execFile)(require('electron'), [resolve('apps/web/tests/browser/rich-message-settling.probe.cjs'), htmlPath, reportPath],
       { env, timeout: 90000, windowsHide: true });
-    const reports = JSON.parse(await readFile(reportPath, 'utf8'));
+    const { reports, userCards } = JSON.parse(await readFile(reportPath, 'utf8'));
     expect(reports).toHaveLength(16);
     for (const report of reports) {
       const evidence = JSON.stringify(report);
@@ -37,6 +37,8 @@ it('commits every rich card without scrolling on first entry and after changing 
       expect(report.raw, evidence).toBe(false);
       expect(report.scrollTop, evidence).toBe(0);
     }
+    expect(userCards).toHaveLength(4);
+    for (const card of userCards) expect(card, JSON.stringify(card)).toMatchObject({ clicked: true, fits: true });
   } finally {
     const path = relative(tmpdir(), directory);
     if (!path || path.startsWith('..') || isAbsolute(path)) throw new Error('Unexpected fixture path');

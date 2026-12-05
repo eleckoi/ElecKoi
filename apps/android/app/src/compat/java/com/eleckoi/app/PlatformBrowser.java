@@ -1,6 +1,8 @@
 package com.eleckoi.app;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.pm.PackageManager;
 import android.os.Handler;
 import android.os.Looper;
 import org.json.JSONArray;
@@ -35,6 +37,7 @@ final class PlatformBrowser extends BrowserSurface {
     private boolean appearanceDark;
     private WebExtension.Port pagePort;
     private String url="";
+    private long documentGeneration;
     private boolean back, fullscreen;
     private volatile boolean closed;
     PlatformBrowser(Activity activity,String source,Bridge bridge,Listener listener) {
@@ -56,7 +59,9 @@ final class PlatformBrowser extends BrowserSurface {
             @Override public GeckoResult<GeckoSession> onNewSession(GeckoSession current,String uri) { listener.external(uri); return null; }
         });
         session.setProgressDelegate(new GeckoSession.ProgressDelegate() {
-            @Override public void onPageStart(GeckoSession current,String uri) { dismissPrompts(); setFullscreen(false); }
+            @Override public void onPageStart(GeckoSession current,String uri) {
+                documentGeneration++; dismissPrompts(); setFullscreen(false);
+            }
             @Override public void onPageStop(GeckoSession current,boolean success) {
                 if(success) listener.documentReady(); else listener.failure("Gecko 页面加载未完成");
             }
@@ -70,6 +75,35 @@ final class PlatformBrowser extends BrowserSurface {
             }
         });
         session.setPermissionDelegate(new GeckoSession.PermissionDelegate() {
+            @Override public void onAndroidPermissionsRequest(GeckoSession current,String[] permissions,Callback callback) {
+                if (closed || needsRecreation() || current!=session || !listener.sameHost(url)
+                    || permissions==null || permissions.length!=1 || !Manifest.permission.RECORD_AUDIO.equals(permissions[0])) {
+                    callback.reject();
+                    return;
+                }
+                long generation=documentGeneration;
+                listener.requestMicrophone(allowed -> {
+                    if (closed || needsRecreation()) return;
+                    if (allowed && generation==documentGeneration && listener.sameHost(url)) callback.grant();
+                    else callback.reject();
+                });
+            }
+            @Override public void onMediaPermissionRequest(GeckoSession current,String uri,MediaSource[] video,MediaSource[] audio,MediaCallback callback) {
+                if (closed || needsRecreation() || current!=session || !listener.sameHost(uri) || !listener.sameHost(url)
+                    || (video!=null && video.length>0) || audio==null || audio.length==0
+                    || activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) {
+                    callback.reject();
+                    return;
+                }
+                // Gecko supplies the audio sources matching the page's requested constraints.
+                for (MediaSource sourceDevice : audio) {
+                    if (sourceDevice.source==MediaSource.SOURCE_MICROPHONE) {
+                        callback.grant(null,sourceDevice);
+                        return;
+                    }
+                }
+                callback.reject();
+            }
             @Override public GeckoResult<Integer> onContentPermissionRequest(GeckoSession current,ContentPermission permission) {
                 if(listener.sameHost(permission.uri) && (permission.permission==PERMISSION_AUTOPLAY_AUDIBLE
                     || permission.permission==PERMISSION_AUTOPLAY_INAUDIBLE)) return GeckoResult.fromValue(ContentPermission.VALUE_ALLOW);

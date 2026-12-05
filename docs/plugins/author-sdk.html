@@ -14,9 +14,10 @@
 <a href="#guide-聊天、角色与模型">聊天、角色与模型</a>
 <a href="#guide-角色设定库">角色设定库</a>
 <a href="#guide-原生预设条目">原生预设条目</a>
+<a href="#guide-发送前处理提示词">发送前处理提示词</a>
 <a href="#guide-原生脚本合同">原生脚本合同</a>
 <a href="#guide-原生-html-消息">原生 HTML 消息</a>
-<a href="#guide-当前边界">当前边界</a><a href="#reference">接口参考</a><a href="#api-call"><code>call</code></a><a href="#api-app"><code>app</code></a><a href="#api-context"><code>context</code></a><a href="#api-script"><code>script</code></a><a href="#api-scripts"><code>scripts</code></a><a href="#api-ui"><code>ui</code></a><a href="#api-variables"><code>variables</code></a><a href="#api-openings"><code>openings</code></a><a href="#api-messages"><code>messages</code></a><a href="#api-chat"><code>chat</code></a><a href="#api-character"><code>character</code></a><a href="#api-settingLibrary"><code>settingLibrary</code></a><a href="#api-editorVersions"><code>editorVersions</code></a><a href="#api-presets"><code>presets</code></a><a href="#api-media"><code>media</code></a><a href="#api-audio"><code>audio</code></a><a href="#api-input"><code>input</code></a><a href="#api-events"><code>events</code></a><a href="#types">数据类型</a></nav>
+<a href="#guide-当前边界">当前边界</a><a href="#reference">接口参考</a><a href="#api-call"><code>call</code></a><a href="#api-app"><code>app</code></a><a href="#api-context"><code>context</code></a><a href="#api-script"><code>script</code></a><a href="#api-scripts"><code>scripts</code></a><a href="#api-ui"><code>ui</code></a><a href="#api-prompt"><code>prompt</code></a><a href="#api-variables"><code>variables</code></a><a href="#api-openings"><code>openings</code></a><a href="#api-messages"><code>messages</code></a><a href="#api-chat"><code>chat</code></a><a href="#api-character"><code>character</code></a><a href="#api-settingLibrary"><code>settingLibrary</code></a><a href="#api-editorVersions"><code>editorVersions</code></a><a href="#api-presets"><code>presets</code></a><a href="#api-media"><code>media</code></a><a href="#api-audio"><code>audio</code></a><a href="#api-input"><code>input</code></a><a href="#api-events"><code>events</code></a><a href="#types">数据类型</a></nav>
 <main><div id="guide"><h1 id="guide-eleckoi-原生作者-sdk">ElecKoi 原生作者 SDK</h1>
 <p>状态：预览。本文是 ElecKoi 原生作者开发教程，按下述已接通合同创作。可直接打开 <a href="author-sdk.html">开发文档页面</a>，查询 <a href="#reference">完整接口参考</a>，或使用 <a href="../../packages/examples/native-author/README.md">可导入的原生示例</a>。预览合同与当前能力边界在本文中明确列出，不代表所有插件管理接口都开放给作者页面。</p>
 <h2 id="guide-从这里开始">从这里开始</h2>
@@ -405,6 +406,10 @@ await api.presets.updateEntries(preset.id, [
 ]);
 </code></pre>
 <p>这个批次只更改指定字段，以 Host 事务开始时的最新数据为基准，不覆盖其他脚本已保存的正文、关键词等字段。任一编号不存在、修改无效或磁盘写入失败，整组不提交也不发布成功通知。条目删除与新增仍使用已有设定库整体编辑；预设 SDK 当前不开放创建或删除条目。</p>
+<h2 id="guide-发送前处理提示词">发送前处理提示词</h2>
+<p>在「脚本」页启用并保存原生脚本。启动时调用 <code>api.prompt.registerTransform({ id, run })</code> 注册，返回取消注册函数。角色扮演的主 Agent 和子 Agent 共用发送前处理。工具结果随下一次请求进入完整消息列表。发送顺序是适用的正则替换 → 作者脚本 → Host 消息处理器 → 发送阶段 EJS。需要提前计算的设定正文，在启用的普通 EJS 设定第一行写 <code>&lt;%# eleckoi:prepare %&gt;</code>。完整写法和掷骰例子见<a href="custom-macros.md">用原生脚本写自定义宏</a>。</p>
+<p><code>messages</code> 包含消息身份（<code>role</code>）和全部内容块（<code>content</code>），包括当前请求里的工具调用和工具结果。可修改内容、重排、增删消息，也可更新回调对象上的 <code>messages</code>。新增消息可省略 <code>id</code> 和 <code>source</code>，Host 会补上。新增文字指令可使用 <code>system</code>，DSH 的 <code>developer</code> 角色用于工具声明变更。编辑工具调用和结果时，调用与回执的编号需继续配对。模型适配器的私有回放数据由 Host 保管，脚本能看到这些消息的内容，未改动的消息仍沿原回放路径发送。</p>
+<p>回调可以异步。通过传入的 <code>messages</code> 提交结果，返回值保持 <code>undefined</code>。全局、当前扮演预设、角色的脚本按库内顺序启动，当前会话的发送回调按登记顺序逐个等待。脚本尚未就绪或连接中断时，Host 用进入脚本前的消息继续。处理或校验失败时记录诊断，再用同一份消息进入后续处理。取消生成会取消当前等待，回调应检查 <code>signal</code>。每次调用只修改本次模型请求，工具后续请求和重新组装可能再次执行脚本。内部历史摘要沿用摘要自己的请求配置。</p>
 <h2 id="guide-原生脚本合同">原生脚本合同</h2>
 <p>以下合同已实现，原生 Host 与 <code>eleckoiAuthorRuntime</code> Client 已加入默认装配。角色配置中新建脚本使用原生模块声明，源码留空且默认停用；运行状态按作用域、所有者和项目编号显示，不因编号相同混淆不同库的脚本。启用前由作者填写启动函数，空白草稿不会自动补入源码。</p>
 <p>源码只保存为普通 <code>.js</code> 文件，数据库只保存文件引用、所属关系和管理设置。读取以文件内容为准，外部编辑使旧界面草稿失效，保存失败不覆盖有效源码。卡导入自动关联角色，不要求重新绑定；没有旧脚本库启动转换或数据库源码转换。</p>
@@ -650,7 +655,7 @@ async function saveMultiplier(api, multiplier) {
 <li><code>mountDocument</code> 为同源作者页面安装固定聊天作用域的 SDK；切换到其他聊天后撤回，普通未完成调用取消，不改为操作新聊天；已正式交接的聊天切换或删除等待实际操作结果。<code>mountProjectDocument</code> 必须明确声明应用或角色作用域：应用调用固定开始时选中的聊天，角色调用还校验所属角色与可选固定聊天。当前通用请求方法表共 71 项：普通聊天页面已接通 65 项，4 项脚本设置及 2 项面板方法只在所属脚本与其面板提供；完整接口参考另含 <code>call</code> 和 4 项本地函数，共 76 项。生成事件已接通，原生作者阶段的独立运行已完成验收。能力查询只列本页已接通方法，未知操作明确报告未接通；现有兼容配置与有效数据仍保留。</li>
 <li>原生作者运行环境与数据独立于外部格式转换；MVU 变量导入不改变原生 SDK 的创作合同。</li>
 </ul>
-<p>Host 参数与返回类型见 <a href="api-remote.md">Remote 参考</a>中的 <code>eleckoiAuthorVariables</code>。阶段验收、数据归属与明确边界见 <a href="../adr/0032-native-script-libraries.md">ADR 0032</a>。</p></div><section id="reference"><h1>接口参考</h1><p>81 个方法。参数与返回值从当前 SDK 合同生成；函数注册与业务请求分开处理。</p><p id="search-status" role="status"></p><section class="api-namespace" id="api-call"><h2>call</h2>
+<p>Host 参数与返回类型见 <a href="api-remote.md">Remote 参考</a>中的 <code>eleckoiAuthorVariables</code>。阶段验收、数据归属与明确边界见 <a href="../adr/0032-native-script-libraries.md">ADR 0032</a>。</p></div><section id="reference"><h1>接口参考</h1><p>82 个方法。参数与返回值从当前 SDK 合同生成；函数注册与业务请求分开处理。</p><p id="search-status" role="status"></p><section class="api-namespace" id="api-call"><h2>call</h2>
 <article class="api-method" id="method-call" data-search="call 按明确方法名调用同一 SDK；优先使用有类型的命名空间方法"><h3><code>call</code></h3><p>按明确方法名调用同一 SDK；优先使用有类型的命名空间方法</p><p>当前页面绑定的原生服务</p><pre><code>call&lt;TResult = unknown&gt;(method: string, params?: Record&lt;string, unknown&gt;): Promise&lt;TResult&gt;;</code></pre></article>
 </section>
 <section class="api-namespace" id="api-app"><h2>app</h2>
@@ -687,6 +692,10 @@ openPanel(panel: AuthorScriptPanel): Promise&lt;{
 <article class="api-method" id="method-ui-closePanel" data-search="ui.closePanel 关闭所属脚本的原生作者面板"><h3><code>ui.closePanel</code></h3><p>关闭所属脚本的原生作者面板</p><p>所属运行脚本及其面板 · <code>ui.write</code></p><pre><code>closePanel(id: string): Promise&lt;{
     closed: boolean;
 }&gt;;</code></pre></article>
+</section>
+<section class="api-namespace" id="api-prompt"><h2>prompt</h2>
+<article class="api-method" id="method-prompt-registerTransform" data-search="prompt.registerTransform 脚本启动时登记发送前消息列表处理函数，返回撤回函数"><h3><code>prompt.registerTransform</code></h3><p>脚本启动时登记发送前消息列表处理函数，返回撤回函数</p><p>仅运行脚本</p><pre><code>/** Register during script startup. Updates only text in the model request. */
+registerTransform(transform: AuthorPromptTransform): () =&gt; void;</code></pre></article>
 </section>
 <section class="api-namespace" id="api-variables"><h2>variables</h2>
 <article class="api-method" id="method-variables-getState" data-search="variables.getState 读取当前变量状态"><h3><code>variables.getState</code></h3><p>读取当前变量状态</p><p>当前页面绑定的原生服务 · <code>variables.read</code></p><pre><code>getState(options?: {
@@ -1304,6 +1313,31 @@ export interface AuthorMediaResource {
         entryCount: number;
     }&gt;;
 }</code></pre></details>
+<details id="type-AuthorPromptBlock"><summary><code>AuthorPromptBlock</code></summary><pre><code>/** A native request block. Its other fields depend on the block type. */
+export interface AuthorPromptBlock {
+    type: string;
+    [field: string]: unknown;
+}</code></pre></details>
+<details id="type-AuthorPromptMessage"><summary><code>AuthorPromptMessage</code></summary><pre><code>/** A message in the current model request, independent of saved chat history. */
+export interface AuthorPromptMessage {
+    id?: string;
+    role: &#39;system&#39; | &#39;developer&#39; | &#39;user&#39; | &#39;assistant&#39; | &#39;tool&#39;;
+    content: AuthorPromptBlock[];
+    source?: {
+        kind: string;
+        [field: string]: unknown;
+    };
+    toolCallId?: string;
+    isError?: boolean;
+}</code></pre></details>
+<details id="type-AuthorPromptTransform"><summary><code>AuthorPromptTransform</code></summary><pre><code>export interface AuthorPromptTransform {
+    id: string;
+    run(context: {
+        readonly conversationId: string;
+        messages: AuthorPromptMessage[];
+        readonly signal: AbortSignal;
+    }): void | Promise&lt;void&gt;;
+}</code></pre></details>
 <details id="type-AuthorRunAccepted"><summary><code>AuthorRunAccepted</code></summary><pre><code>export interface AuthorRunAccepted {
     accepted: true;
     conversationId: string;
@@ -1593,6 +1627,10 @@ export interface AuthorSendAttachment {
         closePanel(id: string): Promise&lt;{
             closed: boolean;
         }&gt;;
+    };
+    readonly prompt: {
+        /** Register during script startup. Updates only text in the model request. */
+        registerTransform(transform: AuthorPromptTransform): () =&gt; void;
     };
     readonly variables: {
         getState(options?: {

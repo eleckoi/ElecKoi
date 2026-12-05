@@ -197,27 +197,6 @@ export class ConversationRepository {
     })
   }
 
-  upsertMetadata(id: string, metadata: ConversationMetadata, db?: ElecKoiDatabase): void {
-    const operation = (database: ElecKoiDatabase) => {
-      const previous = this.getMetadata(id, database)
-      if (metadata.characterId !== previous.characterId) throw new DesktopError(ELECKOI_FAILURE_CODES.inputInvalid, '不能更改已有存档所属角色。', { field: 'characterId' })
-      const value = JSON.stringify(metadata.characterPersona)
-      if (value === JSON.stringify(previous.characterPersona)) return
-      database.insert(chatSessionCharacterSnapshots).values({ sessionId: id, personaJson: value })
-        .onConflictDoUpdate({ target: chatSessionCharacterSnapshots.sessionId, set: { personaJson: value } }).run()
-    }
-    if (db) operation(db)
-    else this.store.withWriteTx(operation)
-  }
-
-  titleFromFirstMessage(id: string, text: string, db: ElecKoiDatabase = this.store.db): Conversation {
-    const current = this.get(id, db)
-    if (current.title !== '新对话') return current
-    const title = Array.from(text.replace(/\s+/g, ' ').trim()).slice(0, 24).join('') || '新对话'
-    db.update(chatSessions).set({ title, updatedAt: new Date().toISOString() }).where(and(eq(chatSessions.id, id), eq(chatSessions.title, '新对话'))).run()
-    return this.get(id, db)
-  }
-
   rename(id: string, title: string): Conversation {
     this.get(id)
     if (!title.trim()) throw new DesktopError(ELECKOI_FAILURE_CODES.inputInvalid, '聊天标题不能为空。', { field: 'title' })

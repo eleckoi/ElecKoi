@@ -227,6 +227,12 @@ describe('model request parameters', () => {
       const headroomTokens = 65_536
       const threshold = Math.min(contextWindow * thresholdRatio, contextWindow - maxOutputTokens - headroomTokens)
       await ctx.plugin(BasicCompactionEngine, { thresholdRatio, headroomTokens, retainTokens: 0, maxTokens: 8192, compactionRetries: 1 })
+      const scriptMarker = 'Synthetic author request marker.'
+      ctx.provide('eleckoiAuthorScriptsApi', { hasPromptTransforms: () => true, async transformPrompt(_, json) {
+        const messages = JSON.parse(json)
+        messages.push({ role: 'system', content: [{ type: 'text', text: scriptMarker }] })
+        return JSON.stringify(messages)
+      } })
       await ctx.plugin(AgentLoop, { agents: [] })
       const { agent } = await ctx.agentLoop.createAgent(ctx, { sessionId, agentOptions: selection })
       const cast = [{ id: 'raven', name: 'Raven' }, { id: 'finch', name: 'Finch' }]
@@ -286,6 +292,7 @@ describe('model request parameters', () => {
       const summaries = requests.filter(request => request.purpose === 'compaction')
       expect(summaries).toHaveLength(1)
       const [summary] = summaries
+      expect(blocks(summary).some(block => block.text === scriptMarker)).toBe(false)
       expect(resultText(summary, oldResult)).toBe(true)
       expect(blocks(summary)).toContainEqual({ type: 'reasoning', text: 'Synthetic original reasoning.' })
       expect(blocks(summary).filter(block => block.type === 'tool-call' && block.arguments === JSON.stringify(speeches))).toHaveLength(1)
@@ -293,6 +300,7 @@ describe('model request parameters', () => {
       expect(summary.messages.at(-1).content[0].text).toContain(customInstructions)
       assertPaired(summary)
       const final = requests.at(-1)
+      expect(blocks(final).some(block => block.text === scriptMarker)).toBe(true)
       expect(ctx.tokenMeter.measureRequest(final)).toBeLessThan(threshold)
       expect(blocks(final).some(block => block.type === 'text' && block.text.includes(checkpoint))).toBe(true)
       expect(resultText(final, oldResult)).toBe(false)

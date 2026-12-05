@@ -8,7 +8,7 @@ import { ELECKOI_FAILURE_CODES } from '@shared/contracts/errors/codes';
 import { DesktopError } from '@shared/foundation/DesktopError';
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { EditorScopeTabs } from '../../../ui/ui/EditorScopeTabs.jsx';
-import { ArrowDown, ArrowUp, Copy, FileCode, FolderSimple, NotePencil, Power, Trash } from '../../../ui/icons/interfaceIcons.jsx';
+import { ArrowDown, ArrowUp, Copy, FileCode, FolderSimple, NotePencil, Trash } from '../../../ui/icons/interfaceIcons.jsx';
 import { DshTriangleRightIcon } from '../../../ui/icons/dshTreeIcons.jsx';
 import { SaveControl } from '../../settingLibraries/index.js';
 import { ConfirmationDialog } from '../../../ui/ui/ConfirmationDialog.jsx';
@@ -321,7 +321,6 @@ export const ScriptLibrariesPanel = forwardRef(function ScriptLibrariesPanel({ c
     { label: tUi("复制"), icon: Copy, run: () => duplicate(context.menu.target) },
     { label: tUi("上移"), icon: ArrowUp, run: () => change(context.menu.target.key, library => moveScriptItem(library, menuItem.id, undefined, -1)) },
     { label: tUi("下移"), icon: ArrowDown, run: () => change(context.menu.target.key, library => moveScriptItem(library, menuItem.id, undefined, 1)) },
-    { label: menuItem.enabled ? tUi("停用") : tUi("启用"), icon: Power, run: () => change(context.menu.target.key, library => updateScriptItem(library, menuItem.id, { enabled: !menuItem.enabled })) },
     { label: tUi("删除"), icon: Trash, danger: true, run: () => setDeleteTarget({ ...context.menu.target, name: menuItem.name, folder: menuItem.type === 'folder' }) },
   ] : [];
   const menuActions = context.menu?.target.id ? itemActions : visibleGroups
@@ -439,7 +438,6 @@ export const ScriptLibrariesPanel = forwardRef(function ScriptLibrariesPanel({ c
         moreItems={selectedItem ? [
           { label: tUi("复制"), Icon: Copy, run: () => duplicate() },
           { label: tUi("重命名"), Icon: NotePencil, run: () => { setEditing(true); requestAnimationFrame(() => nameInputRef.current?.select()); } },
-          { label: selectedItem.enabled ? tUi("停用") : tUi("启用"), Icon: Power, run: () => change(selection.key, library => updateScriptItem(library, selectedItem.id, { enabled: !selectedItem.enabled })) },
         ] : []} />}
     </div>
   </EditorSidebarLayout>}

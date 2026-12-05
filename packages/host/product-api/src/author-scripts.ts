@@ -8,6 +8,8 @@ import { ELECKOI_FAILURE_CODES } from './errorCodes.generated.js'
 import type { NativeAuthorRuleReply, NativeAuthorRuleTask, NativeAuthorScriptCatalog, NativeAuthorScriptIdentity, NativeAuthorScriptSettings } from './types.js'
 import type { VariableRuleProvider } from './variable-processing.js'
 
+type RuleResult = Extract<NativeAuthorRuleReply, { ok: true }>
+
 declare module '@deepseek-ai/cordis' {
   interface Context { eleckoiAuthorScriptsApi: ElecKoiAuthorScriptsApi }
 }
@@ -27,14 +29,14 @@ function stateObject(json: string): Record<string, unknown> {
 
 class RuleChannel {
   private readonly queue: NativeAuthorRuleTask[] = []
-  private readonly pending = new Map<string, { resolve(json: string): void; reject(error: unknown): void; cleanup(): void }>()
+  private readonly pending = new Map<string, { resolve(result: RuleResult): void; reject(error: unknown): void; cleanup(): void }>()
   private waiter: (() => void) | undefined
   private error: unknown
   private closed = false
 
-  constructor(readonly version: string) {}
+  constructor(readonly version: string, readonly promptTransforms: boolean) {}
 
-  request(task: Extract<NativeAuthorRuleTask, { kind: 'process' }>, signal: AbortSignal): Promise<string> {
+  request(task: Extract<NativeAuthorRuleTask, { kind: 'process' | 'prompt' }>, signal: AbortSignal): Promise<RuleResult> {
     signal.throwIfAborted()
     if (this.closed) return Promise.reject(this.error)
     return new Promise((resolve, reject) => {
@@ -52,7 +54,7 @@ class RuleChannel {
     const pending = this.pending.get(reply.id)
     if (!pending) return
     this.pending.delete(reply.id); pending.cleanup()
-    if (reply.ok) pending.resolve(reply.stateJson)
+    if (reply.ok) pending.resolve(reply)
     else pending.reject(failure('RULE_FAILED', reply.message))
   }
 
@@ -183,20 +185,21 @@ export class ElecKoiAuthorScriptsApi extends TypertRemoteService {
   }
 
   /**
-   * 在脚本启动成功后建立本聊天唯一的原生变量规则流；断开会取消未完成修改。
+   * 在脚本启动成功后建立本聊天唯一的原生脚本处理流。
    * @param conversationId - ElecKoi 聊天编号。
    * @param version - read 返回并实际启动的脚本版本。
+   * @param promptTransforms - 当前脚本是否注册了发送前处理。
    * @param signal - 取消连接与正在等待的规则。
-   * @returns 就绪通知及变量候选任务；上行只接受本流任务的成功结果或明确错误。
+   * @returns 就绪通知、变量候选和发送前消息任务；上行回传结果或明确错误。
    */
   @Remote({ mode: 'stream' })
-  async *connect(conversationId: string, version: string, signal: AbortSignal): RemoteStream<NativeAuthorRuleTask, NativeAuthorRuleReply> {
+  async *connect(conversationId: string, version: string, promptTransforms: boolean, signal: AbortSignal): RemoteStream<NativeAuthorRuleTask, NativeAuthorRuleReply> {
     const invocation = this.ctx.invocation
     if (!invocation) throw failure('REMOTE_REQUIRED', '脚本规则流必须通过原生 Remote 建立。')
     signal.throwIfAborted()
     if (this.read(conversationId).version !== version) throw failure('CATALOG_CHANGED', '脚本配置已变化，请重新启动当前脚本。')
     if (this.channels.has(conversationId)) throw failure('OWNER_CONFLICT', '当前聊天已经有原生脚本运行页面。')
-    const channel = new RuleChannel(version)
+    const channel = new RuleChannel(version, promptTransforms)
     this.channels.set(conversationId, channel)
     const close = (error: unknown) => {
       channel.close(error)
@@ -208,16 +211,39 @@ export class ElecKoiAuthorScriptsApi extends TypertRemoteService {
     const consume = (async () => {
       try {
         for await (const reply of invocation.uplink<NativeAuthorRuleReply>()) channel.reply(reply)
-        close(failure('CLIENT_CLOSED', '作者脚本页面已经断开，本次变量修改未保存。'))
+        close(failure('CLIENT_CLOSED', '作者脚本页面已经断开，本次处理已取消。'))
       } catch (error) { close(error) }
     })()
     try {
       yield { kind: 'ready', version }
       yield* channel.tasks()
     } finally {
-      close(failure('CLIENT_CLOSED', '作者脚本页面已经断开，本次变量修改未保存。'))
+      close(failure('CLIENT_CLOSED', '作者脚本页面已经断开，本次处理已取消。'))
       void consume
     }
+  }
+
+  hasPromptTransforms(conversationId: string): boolean { return this.channels.get(conversationId)?.promptTransforms === true }
+
+  async transformPrompt(conversationId: string, messagesJson: string, signal: AbortSignal = new AbortController().signal): Promise<string | undefined> {
+    signal.throwIfAborted()
+    const channel = this.channels.get(conversationId)
+    if (!channel?.promptTransforms) return
+    const catalog = this.read(conversationId)
+    const scriptSettings = catalog.scripts.map(({ key, settings, librarySettings }) => ({ key, settings, librarySettings }))
+    if (channel.version !== catalog.version) throw failure('CATALOG_CHANGED', '发送前处理的脚本配置已变化，请重试。')
+    const id = randomUUID()
+    const result = await channel.request({ kind: 'prompt', id, runId: id, messagesJson, scriptSettings }, signal)
+    signal.throwIfAborted()
+    const latest = this.read(conversationId)
+    if (this.channels.get(conversationId) !== channel || latest.version !== catalog.version
+      || JSON.stringify(latest.scripts.map(({ key, settings, librarySettings }) => ({ key, settings, librarySettings }))) !== JSON.stringify(scriptSettings)) {
+      throw failure('CATALOG_CHANGED', '发送前处理期间脚本或设置已变化，请重试。')
+    }
+    if (!('promptMessagesJson' in result) || typeof result.promptMessagesJson !== 'string') {
+      throw failure('INVALID_PROMPT_RESULT', '脚本返回的提示词消息无效。')
+    }
+    return result.promptMessagesJson
   }
 
   private rules(): VariableRuleProvider {
@@ -243,10 +269,11 @@ export class ElecKoiAuthorScriptsApi extends TypertRemoteService {
       return {
         apply: async (stage, state, before) => {
           check()
-          const json = await channel.request({ kind: 'process', id: randomUUID(), runId,
+          const result = await channel.request({ kind: 'process', id: randomUUID(), runId,
             conversationId: context.conversationId, stage, stateJson: JSON.stringify(state), beforeJson: JSON.stringify(before),
             scriptSettings: stage === 'before' ? scriptSettings : null }, context.signal)
-          check(); return stateObject(json)
+          if (!('stateJson' in result)) throw failure('INVALID_RULE_RESULT', '脚本返回的变量结果无效。')
+          check(); return stateObject(result.stateJson)
         },
         close: () => channel.push({ kind: 'cancel', runId }),
       }

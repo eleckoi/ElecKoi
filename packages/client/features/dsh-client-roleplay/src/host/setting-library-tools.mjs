@@ -4,6 +4,8 @@ import ejs from 'ejs/ejs.min.js'
 import lodash from 'lodash'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { requiredSettingCache } from './required-setting-cache.mjs'
+import { selectContextSettings } from './setting-selection-transforms.mjs'
+import { awaitTransform } from './ordered-transforms.mjs'
 import { readToolResult, resultReadParameter } from '@eleckoi/dsh-client-roleplay/host/tool-result-access.mjs'
 import { withRoleplayReplyProtocolReminder } from './roleplay-reply-tool.mjs'
 import {
@@ -16,10 +18,14 @@ import {
 } from './runtime-plugin-failure.mjs'
 
 export const name = 'eleckoi-setting-library-tools'
+export const READ_SETTING_FILES = 'eleckoi_read_setting_files'
 export const inject = ['tools', 'eleckoiProductData', 'eleckoiCharacterConfigurationChanges', 'eleckoiRuntimeContexts']
 
 const requiredEntriesReadInstruction = 'required_entries 是独立于本次搜索范围的完整必读清单，包含常驻必读和关键词命中条目。有未读或正文已变化的条目时，须把其中每一条本轮尚未读取或正文已变化的完整 path 原样放进同一次 eleckoi_read_setting_files 的 paths 数组，cached_reference 也包含在内。AI 选读条目按当前对话需要读取。搜索用于定位，读取以工具回执为准。本轮已读且正文未变化的条目无需重复读取。'
 const selectedTemplatesByTurn = new WeakMap()
+const pendingRuntimeSettings = new WeakMap()
+const settingPreparationByTurn = new WeakMap()
+const prepareDirective = /^[\t ]*<%#[\t ]+eleckoi:prepare[\t ]+%>[\t ]*(?:\r?\n|$)/
 
 export function apply(ctx) {
   return runRuntimePluginApply(ctx, name, () => {
@@ -77,38 +83,40 @@ function grepTool(ctx) {
       if (!String(args.pattern || '')) return fail('invalid_arguments', 'pattern 不能为空。')
       const bridge = readSettings(ctx, exec)
       if (!bridge.enabled) return { status: 'no_matches', required_entries: [], matches: [] }
-      const catalog = await currentCatalog(ctx, exec)
       const scope = normalizePath(args.path || '', true)
-      if (scope === null || !directoryExists(catalog, scope)) return fail('invalid_path', 'path 必须是当前虚拟设定库中真实存在的目录。')
       let expression, pathMatcher
       try {
         expression = new RegExp(String(args.pattern), args.ignore_case ? 'i' : '')
         pathMatcher = args.glob ? globRegex(String(args.glob)) : null
       } catch (error) { return fail('grep_error', message(error)) }
       const mode = args.output_mode || 'files_with_matches'
-      const matches = []
-      for (const entry of catalog.entries) {
-        if (!inScope(entry.path, scope) || (pathMatcher && !pathMatcher.test(relative(entry.path, scope)))) continue
-        const content = isOnDemandTemplate(entry) ? '' : entry.content
-        const lines = (`${entry.path}\n${entry.selectionHint}\n${content}`).split('\n')
-        const hit = lines.flatMap((text, index) => expression.test(text) ? [{ line: index + 1, text }] : [])
-        if (!hit.length) continue
-        if (mode === 'content') matches.push(...hit.map((line) => ({ ...summary(entry, catalog), ...line })))
-        else if (mode === 'count') matches.push({ ...summary(entry, catalog), count: hit.length })
-        else matches.push(summary(entry, catalog))
-      }
-      return {
-        status: matches.length ? 'ok' : 'no_matches',
-        required_entries: requiredFiles(catalog),
-        matches
-      }
+      return currentCatalog(ctx, exec, async (catalog, state) => {
+        if (scope === null || !directoryExists(catalog, scope)) return fail('invalid_path', 'path 必须是当前虚拟设定库中真实存在的目录。')
+        const candidates = catalog.entries.filter(entry => inScope(entry.path, scope)
+          && (!pathMatcher || pathMatcher.test(relative(entry.path, scope))))
+        const projectsRequests = typeof exec.agent.projectModelRequest === 'function'
+        const entries = await Promise.all(candidates.map(entry => projectsRequests && !entry.renderError && !entry.prepared
+          && entry.raw.contentMode === 'ejs' && !isOnDemandTemplate(entry)
+          ? readSelectedTemplate(entry, state, catalog) : entry))
+        const matches = []
+        for (const entry of entries) {
+          const content = isOnDemandTemplate(entry) ? '' : entry.content
+          const lines = (`${entry.path}\n${entry.selectionHint}\n${content}`).split('\n')
+          const hit = lines.flatMap((text, index) => expression.test(text) ? [{ line: index + 1, text }] : [])
+          if (!hit.length) continue
+          if (mode === 'content') matches.push(...hit.map((line) => ({ ...summary(entry, catalog), ...line })))
+          else if (mode === 'count') matches.push({ ...summary(entry, catalog), count: hit.length })
+          else matches.push(summary(entry, catalog))
+        }
+        return { status: matches.length ? 'ok' : 'no_matches', required_entries: requiredFiles(catalog), matches }
+      })
     }
   })
 }
 
 function readTool(ctx) {
   return defineTool({
-    name: 'eleckoi_read_setting_files',
+    name: READ_SETTING_FILES,
     description: '按完整路径读取当前可用的虚拟设定文件。已知准确路径时无需重新搜索。路径没有 .md 后缀，须使用目录给出的真实路径。缓存中的常驻必读返回编号与标题，其余条目返回正文。结果溢出时，只传 result 按提示续读。',
     parameters: { paths: { type: 'array', items: { type: 'string' }, description: '普通读取必填，与 result 二选一。读取必读清单时，一次传入 required_entries 中本轮未读或正文已变化的全部 path，含 cached_reference。' }, result: resultReadParameter },
     output: output(),
@@ -121,9 +129,14 @@ function readTool(ctx) {
       return currentCatalog(ctx, exec, async (catalog, state) => {
         const missing = paths.filter(path => !catalog.byPath.has(path))
         if (missing.length) return { ...fail('not_found', '存在当前虚拟设定库没有的路径，请重新使用 Glob 或 Grep。'), paths: missing }
+        const projectsRequests = typeof exec.agent.projectModelRequest === 'function'
+        const forRequest = projectsRequests && exec.parent === undefined
+        let deferred = false
         const files = await Promise.all(paths.map(async path => {
           const source = catalog.byPath.get(path)
-          const entry = isOnDemandTemplate(source) ? await readSelectedTemplate(source, state, catalog) : source
+          const template = source.raw.contentMode === 'ejs' && !source.renderError && !source.prepared
+          const entry = template && !forRequest && (projectsRequests || isOnDemandTemplate(source))
+            ? await readSelectedTemplate(source, state, catalog) : source
           const cached = cachedReference(entry, catalog)
           const file = {
             ...summary(entry, catalog),
@@ -131,10 +144,17 @@ function readTool(ctx) {
             content_mode: entry.raw.contentMode === 'ejs' ? 'ejs' : 'plain_text'
           }
           if (entry.renderError) return file
+          const pendingTemplate = template && forRequest
+          const deferRetention = forRequest && (pendingTemplate || entry.prepared)
+          deferred ||= deferRetention
           return { ...file,
-            resolved_references: (entry.resolvedReferences || []).map((reference) => ({ title: reference.title })),
+            ...(pendingTemplate ? {} : {
+              resolved_references: (entry.resolvedReferences || []).map(reference => ({ title: reference.title }))
+            }),
+            ...(deferRetention ? { setting_template_id: pendingTemplate ? entry.raw.id : null } : {}),
             content: cached ? cached.receipt : entry.content }
         }))
+        if (deferred) ctx.get?.('spillPolicy')?.defer(exec.token)
         const errors = files.filter(file => file.content_delivery === 'error')
         return { status: errors.length ? 'partial' : 'ok', files, ...(errors.length ? { errors } : {}) }
       })
@@ -335,7 +355,13 @@ function deleteDirectory(library, path) {
 async function currentCatalog(ctx, exec, read) {
   while (true) {
     const state = readSettings(ctx, exec)
-    const catalog = await runtimeCatalogOf(state)
+    const runtime = ctx.eleckoiRuntimeContexts.get(exec.agent.session.id)
+    const preparedTemplates = await prepareSettingTemplates(ctx, runtime, exec.signal)
+    const library = await selectContextSettings(ctx, runtime, state.library, exec.signal)
+    const originalLibrary = state.frozenLibrary || state.library
+    const frozenLibrary = originalLibrary === state.library ? library : await selectContextSettings(ctx, runtime, originalLibrary, exec.signal)
+    const forRequest = typeof exec.agent.projectModelRequest === 'function'
+    const catalog = await runtimeCatalogOf(ctx, state, library, frozenLibrary, forRequest, preparedTemplates)
     if (readSettings(ctx, exec) !== state) continue
     if (!read) return catalog
     const result = await read(catalog, state)
@@ -347,9 +373,9 @@ function isOnDemandTemplate(entry) {
   return entry.readStrategy === 'normal' && entry.raw.contentMode === 'ejs'
 }
 
-async function renderToolTemplate(entry, references, variables, messages) {
+async function renderToolTemplate(entry, references, variables, messages, preparedTemplates) {
   try {
-    const rendered = await renderEjsController(entry, references, variables, messages)
+    const rendered = await renderEjsController(entry, references, variables, messages, undefined, { results: preparedTemplates })
     return { ...entry, content: rendered.content, resolvedReferences: rendered.references }
   } catch (error) {
     return { ...entry, content: '', renderError: { code: 'ejs_render_failed', message: message(error) } }
@@ -360,7 +386,7 @@ function readSelectedTemplate(entry, bridge, catalog) {
   let turn = selectedTemplatesByTurn.get(bridge)
   if (!turn) {
     turn = {
-      references: settingReferenceIndex(bridge.library, catalog),
+      references: settingReferenceIndex(catalog.library, catalog),
       variables: objectValue(bridge.variableState),
       messages: runtimeMessages(bridge.history),
       results: new Map()
@@ -369,33 +395,65 @@ function readSelectedTemplate(entry, bridge, catalog) {
   }
   let result = turn.results.get(entry.raw.id)
   if (!result) {
-    result = renderToolTemplate(entry, turn.references, turn.variables, turn.messages)
+    result = renderToolTemplate(entry, turn.references, turn.variables, turn.messages, catalog.preparedTemplates)
     turn.results.set(entry.raw.id, result)
   }
   return result
 }
 
-async function runtimeCatalogOf(bridge) {
-  const catalog = catalogOf(bridge.library)
-  const original = catalogOf(bridge.frozenLibrary || bridge.library)
-  catalog.requiredCache = requiredSettingCache(bridge.frozenLibrary || bridge.library)
+async function runtimeCatalogOf(ctx, bridge, library, frozenLibrary, forRequest, preparedTemplates) {
+  const catalog = { ...catalogOf(library), library, preparedTemplates }
+  const original = catalogOf(frozenLibrary)
+  catalog.requiredCache = requiredSettingCache(frozenLibrary)
     .map((item) => ({ ...item, path: original.entries.find((entry) => entry.raw.id === item.id)?.path }))
   if (bridge.runtimeResolution?.version === 2) return applyRuntimeResolution(catalog, bridge.runtimeResolution)
-  const keywordEntries = catalog.entries.filter((entry) => entry.readStrategy === 'keyword')
-  const keywordMatches = matchingKeywordEntryIds(keywordEntries, bridge.history)
-  const variableState = objectValue(bridge.variableState)
+  let pending = pendingRuntimeSettings.get(bridge)
+  if (!pending) {
+    pending = resolveRuntimeSettings(ctx, bridge, catalog, forRequest)
+      .then(resolution => bridge.runtimeResolution = resolution)
+      .finally(() => pendingRuntimeSettings.delete(bridge))
+    pendingRuntimeSettings.set(bridge, pending)
+  }
+  return applyRuntimeResolution(catalog, await pending)
+}
 
-  let entries = catalog.entries
-    .filter((entry) => entry.readStrategy !== 'keyword' || keywordMatches.has(entry.raw.id))
-    .map((entry) => keywordMatches.has(entry.raw.id) ? { ...entry, promotedToRequiredThisTurn: true } : entry)
+async function resolveRuntimeSettings(ctx, bridge, catalog, forRequest) {
+  const variables = objectValue(bridge.variableState)
   const messages = runtimeMessages(bridge.history)
-  const shouldRender = entry => entry.raw.contentMode === 'ejs' && !isOnDemandTemplate(entry)
-  const references = entries.some(shouldRender) ? settingReferenceIndex(bridge.library, catalog) : null
-  entries = (await Promise.all(entries.map(entry => shouldRender(entry)
-    ? renderToolTemplate(entry, references, variableState, messages)
-    : entry))).filter(entry => entry.content.trim() || entry.renderError)
+  let references
+  const referenceIndex = () => references ??= settingReferenceIndex(catalog.library, catalog)
+  const processed = await Promise.all(catalog.entries.map(async entry => {
+    const { keywords, conditionKeywords } = entry.raw
+    if (entry.readStrategy !== 'keyword' || ![...stringList(keywords), ...stringList(conditionKeywords)].some(containsEjsTag)) return entry
+    try {
+      const { content: expanded } = await renderEjsController(entry, referenceIndex(), variables, messages, async renderText => {
+        const expand = async values => {
+          const result = []
+          for (const value of stringList(values)) result.push(containsEjsTag(value) ? await renderText(value) : value)
+          return stringList(result)
+        }
+        return { keywords: await expand(keywords), conditionKeywords: await expand(conditionKeywords) }
+      })
+      return { ...entry, raw: { ...entry.raw, ...expanded } }
+    } catch (error) {
+      const failure = isCodedFailure(error) ? error : runtimePluginFailure(ELECKOI_FAILURE_CODES.inputInvalid,
+        `设定 ${entry.path} 的关键词 EJS 渲染失败：${message(error)}`, { field: 'keywords', path: entry.path })
+      recordRuntimePluginFailure(ctx, name, 'render_setting_keywords', failure)
+      return { ...entry, content: '', renderError: { code: 'ejs_render_failed', message: failure.message } }
+    }
+  }))
+  const keywordEntries = processed.filter(entry => entry.readStrategy === 'keyword' && !entry.renderError)
+  const keywordMatches = matchingKeywordEntryIds(keywordEntries, bridge.history)
+  const candidates = processed
+    .filter(entry => entry.readStrategy !== 'keyword' || keywordMatches.has(entry.raw.id) || entry.renderError)
+    .map(entry => keywordMatches.has(entry.raw.id) ? { ...entry, promotedToRequiredThisTurn: true } : entry)
+    .map(entry => preparedCatalogEntry(entry, catalog.preparedTemplates))
+  const shouldRender = entry => !forRequest && !entry.renderError && !entry.prepared && entry.raw.contentMode === 'ejs' && !isOnDemandTemplate(entry)
+  const entries = (await Promise.all(candidates.map(entry => shouldRender(entry)
+    ? renderToolTemplate(entry, referenceIndex(), variables, messages, catalog.preparedTemplates)
+    : entry))).filter(entry => entry.content.trim() || entry.renderError || entry.prepared)
 
-  const resolution = {
+  return {
     version: 2,
     visibleEntryIds: entries.map((entry) => entry.raw.id),
     promotedEntryIds: entries.filter((entry) => entry.promotedToRequiredThisTurn === true).map((entry) => entry.raw.id),
@@ -409,8 +467,6 @@ async function runtimeCatalogOf(bridge) {
       .filter((entry) => entry.resolvedReferences?.length)
       .map((entry) => [entry.raw.id, entry.resolvedReferences]))
   }
-  bridge.runtimeResolution = resolution
-  return applyRuntimeResolution(catalog, resolution)
 }
 
 function applyRuntimeResolution(catalog, resolution) {
@@ -421,6 +477,7 @@ function applyRuntimeResolution(catalog, resolution) {
   const references = objectValue(resolution.resolvedReferences)
   const entries = catalog.entries
     .filter((entry) => visible.has(entry.raw.id))
+    .map(entry => preparedCatalogEntry(entry, catalog.preparedTemplates))
     .map((entry) => {
       const renderError = renderErrors[entry.raw.id]
       return {
@@ -431,7 +488,7 @@ function applyRuntimeResolution(catalog, resolution) {
         resolvedReferences: Array.isArray(references[entry.raw.id]) ? references[entry.raw.id] : []
       }
     })
-    .filter((entry) => entry.content.trim() || entry.renderError)
+    .filter((entry) => entry.content.trim() || entry.renderError || entry.prepared)
   return { ...catalog, entries, byPath: new Map(entries.map((entry) => [entry.path, entry])) }
 }
 
@@ -521,8 +578,9 @@ function lastUnescapedSlash(value) {
   return -1
 }
 
-async function renderEjsController(target, sourceByName, state, messages) {
-  const references = []
+export function containsEjsTag(text) { return text.includes('<%') }
+
+async function renderEjsController(target, sourceByName, state, messages, renderFields, preparation = {}) {
   const getvar = createGetvar(state)
   const getLocalVar = (key, options = {}) => getvar(key, options)
   const getMessageVar = createMessageVarReader(messages, state)
@@ -543,12 +601,30 @@ async function renderEjsController(target, sourceByName, state, messages) {
     lastUserMessage
   }
 
-  const render = async (source, ancestors) => {
+  const render = async (source, ancestors, fields) => {
     const chain = [...ancestors, source]
     if (ancestors.some(ancestor => ancestor.raw.id === source.raw.id)) {
       throw runtimePluginFailure(ELECKOI_FAILURE_CODES.statePrecondition,
         `EJS 引用形成循环：${chain.map(item => item.path).join(' → ')}`, { what: '不循环的 EJS 引用链' })
     }
+    const cached = fields ? undefined : preparation.results?.get(source.raw.id)
+    if (cached && cached.source === source.content) {
+      if (Object.hasOwn(cached, 'error')) throw cached.error
+      return cached
+    }
+    const preparing = !fields && preparation.ids?.has(source.raw.id)
+    try {
+      const result = await renderSource(source, chain, fields, preparing)
+      if (preparing) preparation.results.set(source.raw.id, { ...result, source: source.content })
+      return result
+    } catch (error) {
+      if (preparing) preparation.results.set(source.raw.id, { error, source: source.content })
+      throw error
+    }
+  }
+
+  const renderSource = async (source, chain, fields, preparing) => {
+    const references = []
     const getwi = async (referenceOrLibrary, referenceName) => {
       const requested = referenceName === undefined ? referenceOrLibrary : referenceName
       if (typeof requested !== 'string' || !requested.trim()) throw runtimePluginFailure(ELECKOI_FAILURE_CODES.inputInvalid, 'getwi 必须指定设定的标题或完整路径。', { field: 'getwi' })
@@ -557,17 +633,19 @@ async function renderEjsController(target, sourceByName, state, messages) {
       if (matches.length !== 1) throw runtimePluginFailure(ELECKOI_FAILURE_CODES.lookupDuplicate, `getwi 引用标题不唯一，请使用完整路径：${requested}`, { what: '设定标题' })
       const nested = matches[0]
       references.push({ id: nested.raw.id, title: nested.raw.title || '', path: nested.path })
+      if (nested.raw.contentMode === 'ejs') {
+        const result = await render(nested, chain)
+        references.push(...result.references)
+        return result.content
+      }
       if (nested.raw.contentMode === 'plain_text') return nested.content
-      if (nested.raw.contentMode === 'ejs') return render(nested, chain)
       throw runtimePluginFailure(ELECKOI_FAILURE_CODES.inputUnsupported, `EJS 引用设定的正文模式不受支持：${requested}`, { what: 'EJS 引用设定的正文模式', expected: 'plain_text 或 ejs' })
     }
-    return compileEjs(source.content, source.path)({ ...context, getwi })
+    const renderText = text => compileEjs(text, source.path)({ ...context, getwi })
+    const content = await (fields ? fields(renderText) : renderText(preparing ? source.content.replace(prepareDirective, '') : source.content))
+    return { content, references: [...new Map(references.map(reference => [reference.id, reference])).values()] }
   }
-
-  return {
-    content: await render(target, []),
-    references: [...new Map(references.map((reference) => [reference.id, reference])).values()]
-  }
+  return render(target, [], renderFields)
 }
 
 function compileEjs(template, filename = 'setting-controller.ejs') {
@@ -577,32 +655,67 @@ function compileEjs(template, filename = 'setting-controller.ejs') {
   return context => render.call(context, context, toText)
 }
 
-/** Render enabled templates that have an explicit insertion position. */
-export function resolvePlacedSettingTemplates(context, history, variables, host) {
-  const library = context?.settingLibrary
-  const templates = library?.entries?.filter(entry => entry.kind === 'normal' && entry.contentMode === 'ejs'
-    && entry.enabled && entry.triggerMode === 'always' && entry.position)
-  if (!templates?.length) return context
-  const catalog = catalogOf(library)
-  const references = settingReferenceIndex(library, catalog)
+export function createSettingTemplateRenderer(library, history, variables, preparedTemplates) {
+  const references = library ? settingReferenceIndex(library, catalogOf(library)) : new Map()
   const messages = runtimeMessages(history)
   const state = objectValue(variables)
-  return Promise.all(templates.map(async raw => {
+  return (id, path, content) => renderEjsController({ raw: { id }, path, content }, references, state, messages,
+    undefined, { results: preparedTemplates })
+}
+
+/** Prepare marked setting source once for the roleplay turn shared by root and child agents. */
+export function prepareSettingTemplates(host, runtime, signal) {
+  signal?.throwIfAborted()
+  let pending = settingPreparationByTurn.get(runtime)
+  if (!pending) {
+    const library = runtime.conversationContext?.settingLibrary ?? runtime.settings?.frozenLibrary ?? runtime.settings?.library
+    pending = renderPreparationTemplates(host, runtime, library)
+    settingPreparationByTurn.set(runtime, pending)
+  }
+  return awaitTransform(pending, signal)
+}
+
+async function renderPreparationTemplates(host, runtime, library) {
+  const candidates = library?.entries?.filter(entry => entry.enabled && entry.kind === 'normal'
+    && (entry.triggerMode === 'agent_tool' || entry.triggerMode === 'always' && entry.position)
+    && entry.contentMode === 'ejs' && typeof entry.content === 'string' && prepareDirective.test(entry.content))
+  if (!candidates?.length) return undefined
+  let catalog
+  try {
+    catalog = catalogOf(library)
+  } catch (error) {
+    recordRuntimePluginFailure(host, name, 'prepare_setting_template', error)
+    return new Map(candidates.map(entry => [entry.id, { source: entry.content, error }]))
+  }
+  const references = settingReferenceIndex(library, catalog)
+  const preparation = { results: new Map(), ids: new Set(candidates.map(entry => entry.id)) }
+  const variables = lodash.cloneDeep(objectValue(runtime.variables?.state))
+  const history = runtimeMessages(runtime.settings?.history)
+  for (const raw of candidates) {
     const path = [catalog.groupPath(raw.groupId), safeSegment(raw.title || '未命名设定')].filter(Boolean).join('/')
     try {
-      const result = await renderEjsController({ raw, path, content: raw.content }, references, state, messages)
-      return [raw.id, { ...raw, content: result.content }]
+      await renderEjsController({ raw, path, content: raw.content }, references, variables, history, undefined, preparation)
     } catch (error) {
       const failure = isCodedFailure(error) ? error : runtimePluginFailure(ELECKOI_FAILURE_CODES.inputInvalid,
-        `设定 ${path} 的 EJS 渲染失败：${message(error)}`, { field: 'content', path })
-      recordRuntimePluginFailure(host, name, 'render_placed_setting', failure)
-      return [raw.id, null]
+        `设定 ${path} 的 EJS 提前渲染失败：${message(error)}`, { field: 'content', path })
+      recordRuntimePluginFailure(host, name, 'prepare_setting_template', failure)
     }
-  })).then(results => {
-    const rendered = new Map(results)
-    const entries = library.entries.map(entry => rendered.has(entry.id) ? rendered.get(entry.id) : entry).filter(Boolean)
-    return { ...context, settingLibrary: { ...library, entries } }
-  })
+  }
+  return preparation.results
+}
+
+export function preparedSettingBody(entry, preparedTemplates) {
+  const prepared = preparedTemplates?.get(entry.id)
+  return prepared && prepared.source === entry.content && entry.contentMode === 'ejs' ? prepared : undefined
+}
+
+function preparedCatalogEntry(entry, preparedTemplates) {
+  const prepared = preparedSettingBody(entry.raw, preparedTemplates)
+  if (!prepared || entry.renderError) return entry
+  if (Object.hasOwn(prepared, 'error')) {
+    return { ...entry, prepared: true, content: '', renderError: { code: 'ejs_render_failed', message: message(prepared.error) } }
+  }
+  return { ...entry, prepared: true, content: prepared.content, resolvedReferences: prepared.references }
 }
 
 function createChatReaders(messages) {

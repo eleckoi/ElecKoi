@@ -32,6 +32,22 @@
       "default": "./lib/character-assets.js"
     }
   },
+  "imports": {
+    "#domain/agent-presets": "./src/domain/agentPresets/index.ts",
+    "#domain/agent-tools": "./src/domain/agentTools/index.ts",
+    "#domain/character-assets": "./src/domain/characterAssets/index.ts",
+    "#domain/character-catalog": "./src/domain/characterCatalog/index.ts",
+    "#domain/character-openings": "./src/domain/characterOpenings/index.ts",
+    "#domain/conversations": "./src/domain/conversations/index.ts",
+    "#domain/editor-versions": "./src/domain/editorVersions/index.ts",
+    "#domain/frontends": "./src/domain/frontends/index.ts",
+    "#domain/global-setting-libraries": "./src/domain/globalSettingLibraries/index.ts",
+    "#domain/personas": "./src/domain/personas/index.ts",
+    "#domain/regex-rules": "./src/domain/regexRules/index.ts",
+    "#domain/scripts": "./src/domain/scripts/index.ts",
+    "#domain/setting-libraries": "./src/domain/settingLibraries/index.ts",
+    "#domain/variables": "./src/domain/variables/index.ts"
+  },
   "files": [
     "lib/index.js",
     "lib/index.d.ts",
@@ -47,7 +63,7 @@
     "prompts/*.txt"
   ],
   "scripts": {
-    "build": "tsdown"
+    "build": "node --max-old-space-size=6144 ./node_modules/tsdown/dist/run.mjs"
   },
   "dependencies": {
     "@babel/parser": "7.29.8",

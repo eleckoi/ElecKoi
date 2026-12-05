@@ -270,9 +270,11 @@ describe('Shipped Host tool-result composition', () => {
     data.createCharacter({ id: characterId, name: '合成回合' })
     const library = data.readSettingLibrary(characterId)
     const body = '合成原文𠮷😀。'.repeat(100)
+    const template = `<%- ${JSON.stringify(body)} %>`
     const longBody = '合成溢出正文𠮷😀。'.repeat(20_000)
     data.saveSettingLibrary(characterId, { ...library, entries: [
-      { ...emptyEntry(), title: '全文', content: body }, { ...emptyEntry(), title: '溢出全文', content: longBody },
+      { ...emptyEntry(), title: '全文', content: template, contentMode: 'ejs' },
+      { ...emptyEntry(), title: '溢出全文', content: longBody },
     ] })
     const chat = await ctx.eleckoiConversationsApi.create({ metadata: { characterId } })
     const sessionId = await ctx.eleckoiRoleplaySessions.preparePrompt(chat.conversation.id, '合成首轮')
@@ -353,7 +355,9 @@ describe('Shipped Host tool-result composition', () => {
     const folded = events.filter(event => event.type === 'compaction/prune')
     expect(folded).toHaveLength(originals.length)
     expect(events.filter(event => event.type === 'compaction/summary')).toEqual([])
-    expect(folded.map(event => contentOf(events[event.data.shadowedSeqs[0]].data.message))).toEqual(originals.map(contentOf))
+    const savedResults = folded.map(event => contentOf(events[event.data.shadowedSeqs[0]].data.message))
+    expect(JSON.parse(savedResults[0]).files[0].content).toBe(template)
+    expect(savedResults.slice(1)).toEqual(originals.slice(1).map(contentOf))
     await ctx.eleckoiConversationsApi.delete(chat.conversation.id)
     for (const path of retainedPaths) expect(existsSync(path)).toBe(false)
   }, 30_000)
@@ -370,9 +374,9 @@ describe('Shipped Host tool-result composition', () => {
     const entries = [
       entry('没被引用的关闭条目', '不应出现在请求里', 'insert_point_1', false),
       entry('被引用的关闭条目', '<% if (lastUserMessage.includes("午夜")) { %>' + fragment + '<% } %>', 'insert_point_1', false),
-      entry('常驻前缀', '此前缀照常发送', 'insert_point_1'),
-      entry('引用方', '<%- await getwi("被引用的关闭条目") %>', 'insert_point_4'),
-      entry('报错条目', '<%- await getwi("不存在的条目") %>', 'insert_point_5')
+      entry('常驻前缀', '<%# eleckoi:prepare %>\n<%= "此前缀照常发送" %>', 'insert_point_1'),
+      entry('引用方', '<%# eleckoi:prepare %>\n<%- await getwi("被引用的关闭条目") %>', 'insert_point_4'),
+      entry('报错条目', '<%# eleckoi:prepare %>\n<%- await getwi("不存在的条目") %>', 'insert_point_5')
     ]
     const saved = data.saveSettingLibrary(characterId, { ...library, entries })
     expect(data.readSettingLibrary(characterId)).toEqual(saved)
@@ -400,6 +404,7 @@ describe('Shipped Host tool-result composition', () => {
     expect(requestTexts.indexOf(input)).toBeGreaterThan(requestTexts.indexOf('此前缀照常发送'))
     expect(requestTexts.indexOf(fragment)).toBeGreaterThan(requestTexts.indexOf(input))
     expect(requestTexts.filter(text => text === fragment)).toHaveLength(1)
+    expect(requestTexts.some(text => text.includes('eleckoi:prepare'))).toBe(false)
     expect(requestTexts.some(text => text.includes('不应出现在请求里') || text.includes('不存在的条目'))).toBe(false)
     expect(data.readSettingLibrary(characterId)).toEqual(saved)
   }, 30_000)

@@ -49,7 +49,6 @@ export function PresetWorkspace({
   requestedTab = '',
   onRequestedTabHandled,
   onNotify,
-  onTestRegex,
   renderEditorSection,
   renderHeader,
   editorMode: desktopEditorMode = false,

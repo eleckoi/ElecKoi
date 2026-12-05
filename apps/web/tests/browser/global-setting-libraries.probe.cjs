@@ -26,11 +26,11 @@ app.whenReady().then(async () => {
       await wait(`document.querySelector('.global-setting-library-entries [role=treeitem]')`);
       await evaluate(`document.querySelector('.global-setting-library-entries [role=treeitem]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:180}))`);
       await wait(`document.querySelector('.editor-context-menu')`);
-      const rightClickKeptClosed = await evaluate(`!document.querySelector('.setting-document .setting-document-title input')`);
+      const rightClickKeptClosed = await evaluate(`!document.querySelector('.setting-document .setting-document-title h2')`);
       await evaluate(`document.querySelector('.editor-directory-heading').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,composed:true}))`);
       await wait(`!document.querySelector('.editor-context-menu')`);
       await evaluate(`document.querySelector('.global-setting-library-entries [role=treeitem]').click()`);
-      await wait(`document.querySelector('.setting-document .setting-document-title input')`);
+      await wait(`document.querySelector('.setting-document .setting-document-title h2')`);
       await evaluate(`[...document.querySelectorAll('.setting-view-switch button')].find(n=>n.textContent.endsWith('正文')).click()`);
       await wait(`document.querySelector('[role=textbox][aria-label="设定正文"]')`);
       await evaluate('document.fonts.ready'); await new Promise(resolve => setTimeout(resolve, 300));

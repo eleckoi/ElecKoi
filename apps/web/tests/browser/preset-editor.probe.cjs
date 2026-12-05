@@ -23,26 +23,46 @@ app.whenReady().then(async()=>{
       const header = workspace.querySelector(':scope > .character-studio-toolbar');
       const directory = workspace.querySelector('.setting-directory');
       const documentPane = workspace.querySelector('.setting-document');
+      const scrollArea = directory.querySelector('.preset-prompt-tree, .preset-tools-list, .rs-directory-content');
       const rect = element => element.getBoundingClientRect().toJSON();
       const color = element => getComputedStyle(element).backgroundColor;
       const selection = directory.querySelector('.editor-directory-select');
+      const caption = document.querySelector('.editor-window-caption h1');
+      const scope = header.querySelector('.editor-scope-tabs-bar');
+      const field = directory.querySelector('.setting-directory-search input').parentElement;
+      const reference = document.createElement('div');
+      reference.style.backgroundColor = 'var(--dsw-alias-bg-module-platform)';
+      reference.style.borderBottom = '0.5px solid var(--dsw-alias-border-l3)';
+      document.body.append(reference);
+      const expectedFill = document.documentElement.dataset.theme === 'dark' ? 'rgb(37, 38, 41)' : color(reference);
+      const expectedDivider = getComputedStyle(reference).borderBottom;
+      reference.remove();
       return { workspace: rect(workspace), header: rect(header), directory: rect(directory), document: rect(documentPane),
-        title: header.querySelector('h1')?.textContent, save: rect(header.querySelector('.setting-library-save-button')),
+        title: caption?.textContent, duplicateTitle: Boolean(header.querySelector('h1')),
+        titleCenter: (rect(caption).left + rect(caption).right) / 2, width: innerWidth, save: rect(header.querySelector('.setting-library-save-button')),
+        scope: scope && rect(scope), actions: rect(header.querySelector('.editor-directory-actions')),
         saveCount: workspace.querySelectorAll('.setting-library-save-button').length,
         directoryRadius: getComputedStyle(directory).borderRadius, documentRadius: getComputedStyle(documentPane).borderRadius,
         unifiedSurface: color(workspace) === color(directory) && color(directory) === color(documentPane),
+        filledInputs: [...documentPane.querySelectorAll('.rs-writing, .setting-writing-board')].every(node => color(node) === expectedFill),
+        searchOutlined: color(field) === 'rgba(0, 0, 0, 0)' && getComputedStyle(field).borderTopWidth === '1px',
+        scrollGap: rect(directory).right - rect(scrollArea).right,
+        dividersMatch: getComputedStyle(header).borderBottom === expectedDivider
+          && getComputedStyle(workspace.querySelector('.setting-pane-resizer')).borderInlineStart === expectedDivider,
         search: rect(directory.querySelector('.setting-directory-search input')), multiSelect: selection && {
           bounds: rect(selection), label: selection.getAttribute('aria-label'), text: selection.textContent.trim(), enabled: !selection.disabled,
         }, overflow: document.documentElement.scrollWidth > innerWidth };
     })()`);
     const near = (actual, expected) => Math.abs(actual - expected) < 1;
     const expectedWidth = Math.max(260, Math.min(480, layout.workspace.width - 388));
-    check(!layout.overflow && layout.title === label && layout.unifiedSurface && layout.saveCount === 1
+    check(!layout.overflow && layout.title === label && !layout.duplicateTitle && near(layout.titleCenter, layout.width / 2) && layout.unifiedSurface && layout.filledInputs && layout.searchOutlined && layout.saveCount === 1
+      && near(layout.scrollGap, 4) && layout.dividersMatch
       && layout.directoryRadius === '0px' && layout.documentRadius === '0px'
       && near(layout.header.width, layout.workspace.width) && near(layout.header.bottom, layout.directory.top)
       && near(layout.directory.top, layout.document.top) && near(layout.document.left - layout.directory.right, 1)
       && near(layout.directory.width, expectedWidth) && near(layout.document.bottom, layout.workspace.bottom)
-      && near(layout.save.right, layout.header.right - 28) && layout.search.top >= layout.header.bottom,
+      && near(layout.actions.left, layout.scope ? layout.scope.right + 14 : layout.header.left + 28)
+      && layout.save.right <= layout.header.right - 27 && layout.search.top >= layout.header.bottom,
     'Unified workspace geometry: ' + JSON.stringify(layout));
     const select = layout.multiSelect;
     check(hasSelection ? select?.enabled && select.label === '多选' && !select.text && select.bounds.left >= layout.search.right : !select,
@@ -122,7 +142,7 @@ app.whenReady().then(async()=>{
     await run(editor,"(()=>{const s=document.createElement('style');s.id='old-avatar-spacing';s.textContent='.preset-basic-card .preset-profile-editor-layout{justify-content:space-between}.preset-profile-editor-avatar > button{padding:2px 6px}';document.head.append(s)})()");
     const before=await avatarGeometry();report.avatarBefore=before;check(before.button.left-before.form.right>100&&Math.abs(before.image.left-before.overlay.left)>1,'Original avatar defect did not reproduce: '+JSON.stringify(before));report.actions.avatarDefectReproduced=true;
     await run(editor,"document.getElementById('old-avatar-spacing').remove()");await checkAvatar();report.actions.avatarAligned=true;
-    check(await run(editor,"!!document.querySelector('.preset-basic-document .preset-updates')&&document.querySelectorAll('.character-editor-navigation button').length===5"),'Merged basics');
+    check(await run(editor,"!!document.querySelector('.preset-basic-document .preset-updates')&&[...document.querySelectorAll('.character-editor-navigation button')].slice(-2).map(button=>button.textContent.trim()).join('/')==='正则/脚本'"),'Merged basics and script navigation');
     await input(editor,'.preset-profile-editor-layout input','合成独立窗口保存');await click(editor,'.preset-profile-editor-actions button[type=submit]');
     await wait(main,"document.querySelector('.preset-summary h1').textContent==='合成独立窗口保存'",'Existing service subscription did not refresh main');report.actions.profileSync=true;
     await category(editor,'工具');await click(editor,'.preset-tool-summary');

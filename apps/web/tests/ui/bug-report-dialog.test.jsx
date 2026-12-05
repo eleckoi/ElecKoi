@@ -125,7 +125,7 @@ afterEach(async () => {
 /** 重新渲染（`open` 由用例给），用于「关掉再打开」。 */
 async function renderDialog(open) {
   await act(async () => {
-    root.render(<BugReportDialog open={open} onClose={() => {}} onNotify={() => {}} />);
+    root.render(<BugReportDialog open={open} onClose={() => {}} />);
   });
 }
 
@@ -176,7 +176,7 @@ describe("bug report entry", () => {
   it("对话框能渲染；还没拿到预览时说明正在收集", async () => {
     const bridge = installBridge();
     bridge.bugReport.preview.mockImplementation(() => new Promise(() => {}));
-    const html = await renderElement(<BugReportDialog open onClose={() => {}} onNotify={() => {}} />);
+    const html = await renderElement(<BugReportDialog open onClose={() => {}} />);
     expect(html).toContain("报告问题");
     expect(html).toContain("正在收集…");
     expect(html).toContain('aria-modal="true"');
@@ -450,7 +450,6 @@ describe("从「运行错误」进来时带上那个码", () => {
       root.render(<BugReportDialog
         open
         onClose={() => {}}
-        onNotify={() => {}}
         initialNotes="看到「运行错误」：eleckoi/io/failed"
       />);
     });

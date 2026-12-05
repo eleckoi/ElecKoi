@@ -31,7 +31,8 @@ import java.util.concurrent.*;
 /** Platform UI only. The real Host owns pages, accounts, products and conversations. */
 public final class MainActivity extends Activity implements HostRuntimeService.Listener {
     private static final int PICK_FILES = 20, SAVE_FILE = 21, NOTIFICATIONS = 22, SAVE_DIAGNOSTICS = 23;
-    private static final int PICK_PLUGIN_ARCHIVE = 24;
+    private static final int PICK_PLUGIN_ARCHIVE = 24, MICROPHONE = 25;
+    private Consumer<Boolean> microphonePermissionResult;
     private AndroidDiagnostics diagnostics;
     private File pendingDiagnosticExport;
     private boolean diagnosticExportBusy;
@@ -150,6 +151,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
         } catch (IOException error) { throw new IllegalStateException("Packaged platform facade missing", error); }
         web = new PlatformBrowser(this, platformSource, new PlatformBridge(), new BrowserSurface.Listener() {
             public boolean sameHost(String url) { return MainActivity.this.sameHost(url); }
+            public void requestMicrophone(Consumer<Boolean> completion) { MainActivity.this.requestMicrophone(completion); }
             public void diagnostic(JSONObject event) { diagnostics.record(event); }
             public void external(String url) { MainActivity.this.openExternal(url); }
             public void failure(String message) { showFailure(message); }
@@ -524,7 +526,59 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
             showBackgroundSettings();
         }
     }
-    private void notificationSettings() { startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); }
+    private Intent notificationSettingsIntent() {
+        return new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+    }
+    private void notificationSettings() { startActivity(notificationSettingsIntent()); }
+    private boolean microphoneAllowed() {
+        return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+    }
+    private void requestMicrophone(Consumer<Boolean> completion) {
+        if (!startupActive || isFinishing() || isDestroyed() || web == null || !sameHost(web.getUrl())
+            || microphonePermissionResult != null) {
+            completion.accept(false);
+            return;
+        }
+        if (microphoneAllowed()) {
+            completion.accept(true);
+            return;
+        }
+        long generation = pageLoadGeneration;
+        microphonePermissionResult = allowed -> completion.accept(allowed && generation == pageLoadGeneration
+            && web != null && sameHost(web.getUrl()));
+        try { requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MICROPHONE); }
+        catch (RuntimeException error) {
+            finishMicrophoneRequest(false);
+            showOperationFailure("无法申请麦克风权限：" + error.getMessage());
+        }
+    }
+    private void finishMicrophoneRequest(boolean allowed) {
+        Consumer<Boolean> completion = microphonePermissionResult;
+        microphonePermissionResult = null;
+        if (completion != null) completion.accept(allowed);
+    }
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == MICROPHONE) finishMicrophoneRequest(grantResults.length == 1 && microphoneAllowed());
+    }
+    private String systemPermissionStatus() throws Exception {
+        return new JSONObject().put("microphone", microphoneAllowed())
+            .put("notifications", getSystemService(NotificationManager.class).areNotificationsEnabled())
+            .put("overlay", Settings.canDrawOverlays(this)).toString();
+    }
+    private void openSystemPermission(String permission) {
+        Intent destination = switch (permission) {
+            case "microphone" -> BackgroundRunSettings.application(this);
+            case "notifications" -> notificationSettingsIntent();
+            case "overlay" -> BackgroundRunProtection.overlaySettings(this);
+            default -> throw new IllegalArgumentException("Unsupported system permission");
+        };
+        runOnUiThread(() -> {
+            if (web == null || !sameHost(web.getUrl())) return;
+            try { startActivity(destination); }
+            catch (RuntimeException error) { showOperationFailure("无法打开系统权限设置：" + error.getMessage()); }
+        });
+    }
     private boolean sameHost(String url) {
         if (loadedUrl.isEmpty()) return false;
         try { URI expected = URI.create(loadedUrl), actual = URI.create(url);
@@ -728,6 +782,8 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
                     return null;
                 case "notificationSettings": notificationSettings(); return null;
                 case "replyNotificationStatus": return ReplyNotifications.status(MainActivity.this);
+                case "systemPermissionStatus": return systemPermissionStatus();
+                case "openSystemPermission": openSystemPermission(a.getString(0)); return null;
                 case "setReplyNotifications": return ReplyNotifications.setEnabled(MainActivity.this,a.getBoolean(0));
                 case "backgroundRunStatus": return BackgroundRunProtection.status(MainActivity.this);
                 case "setEnhancedBackground":
@@ -909,6 +965,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
         web.onPause(); super.onPause();
     }
     @Override protected void onDestroy() {
+        finishMicrophoneRequest(false);
         if (isFinishing()) diagnostics.sessionEnd();
         updates.removeObserver(updateListener);
         pageLoadGeneration++;

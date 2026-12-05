@@ -1,4 +1,4 @@
-import { ICON_SYMBOLS, IconCopyOutlineRegular, IconCopyOutlineMedium, IconRefreshOutlineRegular, IconRefreshOutlineMedium, IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives';
+import { ICON_SYMBOLS, IconCopyOutlineRegular, IconCopyOutlineMedium, IconRefreshOutlineRegular, IconRefreshOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives';
 import thoughtBulb from './thought-bulb.svg';
 import agentCopy from './agent-actions/copy.svg';
 import agentEdit from './agent-actions/edit.svg';
@@ -61,7 +61,6 @@ export const RefreshMessageIcon = ({ size = 16, className, emphasized = false })
   const Icon = emphasized ? IconRefreshOutlineMedium : IconRefreshOutlineRegular;
   return <Icon size={size} className={`message-action-wide-glyph${className ? ` ${className}` : ''}`} />;
 };
-export const MessageChevronRightIcon = ({ size = 18, className }) => <IconChevronRightOutlineRegular size={size} className={className} />;
 
 export function SearchSettingIcon({ size = 20, className }) {
   return <svg width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -69,8 +68,4 @@ export function SearchSettingIcon({ size = 20, className }) {
     <path d="M7 3.5V9l1.8-1.2L10.6 9V3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     <circle cx="16.6" cy="16.4" r="4.2" stroke="currentColor" strokeWidth="1.5" /><path d="m19.57 19.37 2.43 2.43" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
   </svg>;
-}
-
-export function ToolWrenchIcon({ size = 18, className }) {
-  return <svg width={size} height={size} className={className} viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M14 3.3a3.8 3.8 0 0 1-4.8 4.8l-5.1 5.1a1.6 1.6 0 1 1-2.3-2.3l5.1-5.1A3.8 3.8 0 0 1 11.7 1L9.4 3.3l2.3 2.3L14 3.3Z" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }

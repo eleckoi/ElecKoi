@@ -79,7 +79,7 @@ it('right-clicks preset prompts without opening or replacing the editor and keep
   await act(async () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true })));
   await click(rows()[0]); const inspector = document.querySelector('.editor-sidebar-pane.setting-document');
   await right(rows()[1]); expect(document.querySelector('.editor-sidebar-pane.setting-document')).toBe(inspector);
-  expect(inspector.querySelector('input[placeholder="条目标题/待命名"]').value).toBe('合成第一提示词');
+  expect(inspector.querySelector('.setting-document-title h2').textContent).toBe('合成第一提示词');
   await click([...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent.trim() === '删除'));
   expect(draft.entries.map(item => item.id)).toEqual(['first']);
   expect(document.querySelector('.editor-sidebar-pane.setting-document')).toBe(inspector);

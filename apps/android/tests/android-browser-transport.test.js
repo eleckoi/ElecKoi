@@ -19,6 +19,7 @@ function pageWithTransport(asyncTransport) {
     if (method === 'replyNotificationStatus') result = JSON.stringify({ enabled: true, allowed: false })
     if (method === 'setReplyNotifications') result = JSON.stringify({ enabled: args[0], allowed: false })
     if (method === 'backgroundRunStatus') result = JSON.stringify({ batteryExempt: false, backgroundRestricted: false, enhancedEnabled: false, overlayAllowed: false })
+    if (method === 'systemPermissionStatus') result = JSON.stringify({ microphone: false, notifications: true, overlay: false })
     if (method === 'setEnhancedBackground') result = JSON.stringify({ batteryExempt: false, backgroundRestricted: false, enhancedEnabled: args[0], overlayAllowed: false })
     if (method === 'beginFile') result = JSON.stringify({ success: true, result: 'synthetic-transfer' })
     if (['writeFile', 'finishFile', 'abortFile'].includes(method)) result = JSON.stringify({ success: true, result: '' })
@@ -33,6 +34,20 @@ function pageWithTransport(asyncTransport) {
 }
 
 describe.each([false, true])('shared Android facade with asynchronous transport=%s', asyncTransport => {
+  it('reads system permission status and opens each native permission independently', async () => {
+    const { dom, window, calls } = pageWithTransport(asyncTransport)
+    try {
+      const permissions = window.ElecKoiPlatform.systemPermissions
+      expect(await permissions.status()).toEqual({ microphone: false, notifications: true, overlay: false })
+      for (const permission of ['microphone', 'notifications', 'overlay']) await permissions.settings(permission)
+      expect(calls).toEqual([
+        { method: 'systemPermissionStatus', args: [] },
+        { method: 'openSystemPermission', args: ['microphone'] },
+        { method: 'openSystemPermission', args: ['notifications'] },
+        { method: 'openSystemPermission', args: ['overlay'] },
+      ])
+    } finally { dom.window.close() }
+  })
   it('keeps background preference changes separate from user-owned system permission settings', async () => {
     const { dom, window, calls } = pageWithTransport(asyncTransport)
     try {

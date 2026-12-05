@@ -46,6 +46,15 @@ body > [role="presentation"]:has(> .catalog-card-dialog) > [aria-hidden="true"]:
   width: 40px;
   height: 40px;
   padding: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.catalog-card-dialog .catalog-card-dialog-close:is(:hover, :active) {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);
+  color: var(--dsw-alias-label-primary);
 }
 
 .catalog-card-dialog[data-closing="true"] .catalog-card-dialog-close {

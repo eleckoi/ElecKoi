@@ -96,7 +96,7 @@ it('renames the selected global library through a dialog and preserves its draft
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(container.querySelector('.global-setting-library-name').textContent).toBe('合成改名库');
   expect(container.querySelector('.global-setting-library.is-current .global-setting-library-name').textContent).toBe('合成改名库');
-  expect(container.querySelector('input[placeholder="条目标题/待命名"]').value).toBe('合成共享条目');
+  expect(container.querySelector('.setting-document-title h2').textContent).toBe('合成共享条目');
   expect(collection.libraries[0]).toEqual(original); expect(globals.save).not.toHaveBeenCalled();
   globals.save.mockRejectedValueOnce(new Error('合成保存失败'));
   await click('保存');
@@ -120,7 +120,8 @@ it('uses the normal editor for imported contents and saves title, trigger, conte
   await click('合成共享库'); await selectEntry('合成共享条目');
   expect(container.querySelector('.setting-document-title')).toBeTruthy();
   expect(container.querySelector('[aria-label="新建"]').disabled).toBe(false);
-  await inputValue(container.querySelector('input[placeholder="条目标题/待命名"]'), '合成编辑标题');
+  await editorStep('设置');
+  await inputValue(container.querySelector('input[aria-label="设定名称"]'), '合成编辑标题');
   await editorStep('触发'); await click('常驻触发'); await click('指定插入位置');
   await editorStep('插入'); await click('选择设定插入点 1'); await click('AI');
   await editorStep('触发'); await click('关键词触发');
@@ -143,7 +144,8 @@ it('keeps equal source entry IDs in separate global libraries independent throug
   await switchScope('全局');
   await importFile(serializeSettingLibrary({ ...role, name: '合成第二库', entries: [{ ...collection.libraries[0].entries[0], title: '合成第二条目', content: '合成第二正文' }] }));
   await click('合成第二库'); await selectEntry('合成第二条目', '合成第二库');
-  await inputValue(container.querySelector('input[placeholder="条目标题/待命名"]'), '合成第二编辑');
+  await editorStep('设置');
+  await inputValue(container.querySelector('input[aria-label="设定名称"]'), '合成第二编辑');
   await click('合成共享库');
   const row = await selectEntry('合成共享条目');
   await act(async () => row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 20, clientY: 20 })));
@@ -169,7 +171,9 @@ it('creates ordinary settings with rules off in an imported library, retaining d
   await act(async () => folder.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 })));
   expect(menuLabels()).toEqual(['新建文件夹', '新建设定', '重命名', '删除']);
   await click('新建设定');
-  await inputValue(container.querySelector('input[aria-label="条目标题"]'), '合成设定');
+  await editorStep('设置');
+  await inputValue(container.querySelector('input[aria-label="设定名称"]'), '合成设定');
+  await editorStep('正文');
   await inputValue(container.querySelector('[role="textbox"][aria-label="设定正文"]'), '合成设定正文');
   globals.save.mockRejectedValueOnce(new Error('合成保存失败'));
   await click('保存'); expect(editorText(container.querySelector('[role="textbox"][aria-label="设定正文"]'))).toBe('合成设定正文');
@@ -222,12 +226,12 @@ it('right-clicks an imported entry without opening or switching the editor and d
   expect(container.querySelector('.setting-document-title')).toBeNull();
   await act(async () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true })));
   await act(async () => row('合成共享条目').click());
-  const title = container.querySelector('input[placeholder="条目标题/待命名"]');
+  const title = container.querySelector('.setting-document-title h2');
   await right('合成第二条目');
-  expect(title.value).toBe('合成共享条目');
+  expect(title.textContent).toBe('合成共享条目');
   expect(container.querySelector('.global-setting-library.is-current .global-setting-library-name').textContent).toBe('合成共享库');
   await click('删除', document.querySelector('[role="menu"]')); await click('删除', document.querySelector('[role="dialog"]'));
-  expect(container.querySelector('input[placeholder="条目标题/待命名"]').value).toBe('合成共享条目');
+  expect(container.querySelector('.setting-document-title h2').textContent).toBe('合成共享条目');
   await click('保存');
   expect(collection.libraries[0].entries).toHaveLength(1); expect(collection.libraries[1].entries).toHaveLength(0);
   expect(roles.save).not.toHaveBeenCalled();

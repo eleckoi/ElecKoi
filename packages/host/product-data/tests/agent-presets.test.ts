@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import Database from 'better-sqlite3'
 import { agentPresetContents, agentPresetEntries, agentPresetVersionContents, agentPresetVersionEntries, agentPresets } from '../src/storage/sqlite/schema/common'
+import { CURRENT_SCHEMA_VERSION } from '../src/storage/sqlite/schemaVersion'
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -308,7 +309,7 @@ describe('agent preset repository', () => {
     database.open()
     expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).not.toHaveProperty('migrationPending')
     const reopened = new AgentPresetRepository(database)
-    expect(database.native.pragma('user_version', { simple: true })).toBe(20)
+    expect(database.native.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION)
     expect(reopened.get(preset.id).entries.find(item => item.id === entry.id))
       .toMatchObject({ enabled: true, position: 'insert_point_2', content: bundledRoleplayPrompt })
     const transferred = JSON.parse(Buffer.from(reopened.export(preset.id, 'json').base64, 'base64').toString('utf8'))

@@ -348,6 +348,39 @@
         "relation": "provides"
       },
       {
+        "id": "eleckoiModelRequestTransforms",
+        "kind": "service",
+        "title": "角色请求消息处理",
+        "description": "注册有序的 Host 消息处理器，接收即将发送的主 Agent 与子 Agent 的完整消息列表。",
+        "mode": "register",
+        "scope": "host",
+        "relation": "provides",
+        "members": ["register"],
+        "owner": "eleckoiModelRequestTransforms"
+      },
+      {
+        "id": "eleckoiSettingSelectionTransforms",
+        "kind": "service",
+        "title": "角色设定候选筛选",
+        "description": "注册按顺序处理的设定筛选，直插、必读、关键词和工具读取共用结果。",
+        "mode": "register",
+        "scope": "host",
+        "relation": "provides",
+        "members": ["register"],
+        "owner": "eleckoiSettingSelectionTransforms"
+      },
+      {
+        "id": "eleckoiRoleplayReplyTransforms",
+        "kind": "service",
+        "title": "角色回复保存前处理",
+        "description": "注册按顺序处理的角色正文处理器，在会话保存前处理原生回复和回复工具正文。",
+        "mode": "register",
+        "scope": "host",
+        "relation": "provides",
+        "members": ["register"],
+        "owner": "eleckoiRoleplayReplyTransforms"
+      },
+      {
         "id": "eleckoiRequestPreviews",
         "kind": "service",
         "title": "运行期间请求预览",

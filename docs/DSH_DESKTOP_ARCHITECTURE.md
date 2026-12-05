@@ -32,7 +32,15 @@ PC 预设说明与更新记录的编辑复用公开 `EditorWritingBoard`，同�
 
 产品组合在官方 `system-prompt` 配置中显式设置 `includeHarnessIdentity: false`，关闭上游默认开启的固定 Harness 身份介绍；部署 `personaPrefix` 默认留空，不再声明模型名为 ElecKoi。桌面 Agent 组合与 SDK 兼容组合保持一致，SDK 仍接受明确的 `DSH_SYSTEM_PROMPT` 自定义值。该调整仅使用官方配置项，保留各工具、功能插件和预设自己的提示词注册，不修改 DSH 源码或增加依赖补丁。
 
-预设的常驻系统指令通过官方 `system-prompt/assemble` 进入 `sections` 首位，使用 `interpolate: false` 保留产品已经处理的文字和字面量模板标记；角色聊天与创作工作室都在官方循环记录 `system/message` 前完成组装。官方工具与环境说明随后保留。不得在 `llm/stream` 再重复追加常驻系统指令，否则实际请求与轨迹的初始／更新系统提示词会分离。请求预览重新组装当前系统提示词，不将历史系统提示词与当前预设再次拼接，也不改写旧轨迹。
+预设的常驻系统指令通过官方 `system-prompt/assemble` 进入 `sections` 首位，使用 `interpolate: false` 保留产品已经处理的文字和字面量模板标记；角色聊天与创作工作室都在官方循环记录 `system/message` 前完成组装。官方工具与环境说明随后保留。不得在 `llm/stream` 再重复追加常驻系统指令，否则实际请求与轨迹的初始／更新系统提示词会分离。请求记录在实际派发处采集交给 DSH 模型调用的消息。打开记录只读取该次采集结果。
+
+角色主 Agent 与子 Agent 在各自组装完成后共用发送前出口。直接插入与工具点名读取的设定共用 EJS 渲染规则，工具回执随下一步的完整消息进入作者脚本。发送前出口校验脚本变更的调用与回执配对。实际请求预览沿 Session 原始输入投影归组，并显示处理后的消息。脚本不可用时沿原消息发送，处理或校验失败时记录诊断并沿原消息发送。内部摘要继续沿用专用请求配置。
+
+Host 插件通过 `eleckoiModelRequestTransforms` 贡献模型请求消息处理。角色主 Agent 与子 Agent 都在作者脚本之后、普通发送阶段 EJS 之前交给 Host 处理。Host 依次等待已注册的处理器，校验每步结果，失败时记录插件 ID 并保留上一步结果。发送阶段渲染完成后交还官方循环。沿用已有 `projectModelRequest` 退役条件。上游提供等效的可变消息阶段并通过正式发送、重建与回归检查后，将分派移到上游入口并移除该补丁桥接。完整顺序见[角色对话的处理顺序](plugins/roleplay-pipeline.md)。
+
+带第一行标记 `<%# eleckoi:prepare %>` 的启用普通 EJS 设定在组装消息前按轮提前渲染。原始候选进入 `eleckoiSettingSelectionTransforms`，后续沿原有位置、关键词和读取规则取用设定。主、子 Agent 共用运行时设定选择，必读缓存与读取目录沿同一份已筛选库建立。保存与分支仍从产品数据的原始库读取。
+
+角色正文在官方 `llm/stream` 中通过 `eleckoiRoleplayReplyTransforms`。流式增量立即交给官方循环，完整正文处理后以完成块进入同一次流记录。原生正文与回复工具参数因此沿原 Session 事件一次提交，父会话从子 Agent 保存的同一份正式回复读取。
 
 创作预设提示词只使用文字常驻与 Agent 读取的必读／选读，目录继续由产品预设条目及分组提供，不映射工作区磁盘文件。预设编辑器对创作用途不显示关键词、EJS 或引用入口；角色扮演仍保留这些能力。工作室通过原有创作能力三工具发现和调用 `presetPrompts.glob/grep/read`，读取当前 Session 正式绑定的预设，不要求选择编辑角色，也不启用角色设定库／剧情变量工具。虚拟路径算法与角色设定读取共用；必读正文沿既有前置注入进入请求，读取回执核对实际发送时的编号、标题和正文。当前内容发生变化时直接返回新正文，避免引用尚未发送的文字。以 Agent 为弱键仅保存最近一次实际发送的库对象，预览组装不更新它，不新增 Session 事件、持久副本或逐轮缓存。目录、搜索和正文结果沿用原创作工具组的溢出保存与 `result` 续读／搜索入口，按 `next_offset` 直到末尾，不新增读取工具、总量或页数上限。
 
@@ -102,6 +110,8 @@ PC 选文件／拖入文件沿同版官方 InputBar：普通文件可取得本�
 ## 工作区目录
 
 应用入口位于 `apps/desktop`、`apps/desktop-host`、`apps/web`；公共合同位于 `packages/shared`，现有产品功能插件位于 `packages/client/features`，Host 数据与运行包位于 `packages/host`，Windows 原生源码位于 `native/windows-frame`。后续 Android 工程进入 `apps/android`，使用独立的平台构建和本地数据。目录决策见 [ADR 0028](adr/0028-multi-application-workspace.md) 和 [ADR 0030](adr/0030-package-responsibility-groups.md)。
+
+包对外的接口由清单 `exports` 声明，包内供其他模块使用的入口由所属包的 `imports` 声明。内部目录和文件按实际职责组织。 [ADR 0044](adr/0044-declared-module-entries.md)
 
 ## 要达到的结构
 

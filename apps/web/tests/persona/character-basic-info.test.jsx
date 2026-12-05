@@ -61,6 +61,9 @@ it('crops the selected cast portrait before uploading and keeps the old picture 
   const portrait = () => container.querySelector('.character-cast-inspector-portrait-art img').getAttribute('src')
   try {
     await act(async () => root.render(<Editor />))
+    expect(container.querySelectorAll('.character-cast-card-frame img')).toHaveLength(1)
+    expect(container.querySelector('.character-cast-circle-card').textContent).toContain('裁剪')
+    expect(container.querySelector('.character-cast-circle-card').textContent).not.toContain('与竖版共用原图')
     const source = new File(['source'], 'portrait.png', { type: 'image/png' })
     const input = container.querySelector('input[type="file"]')
     Object.defineProperty(input, 'files', { configurable: true, value: [source] })

@@ -4,7 +4,6 @@
 .editor-sidebar-layout.is-document-layout > .mobile-editor-document:has(> .setting-position-page) { gap: 0; overflow: hidden; }
 .mobile-editor-document > .setting-position-page { width: 100%; }
 .mobile-editor-document .setting-document-title { flex: 1; }
-.mobile-editor-document .setting-document-title input { min-width: 0; width: 100%; max-width: 100%; font-size: 16px; }
 .mobile-editor-document :is(.setting-glyph,.setting-folder-more) { min-width: 44px; min-height: 44px; }
 .mobile-editor-document .setting-entry-icons { top: 48px; max-width: min(280px, calc(100vw - 64px)); }
 .mobile-editor-document .setting-basic-icon-anchor .setting-entry-icons { left: 0; }

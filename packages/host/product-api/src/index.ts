@@ -1992,7 +1992,6 @@ export class ElecKoiCharacterConfigurationApi extends TypertRemoteService {
     this.recordChanges = ctx.eleckoiProductRecordChanges
   }
 
-
   /**
    * 读取明确归属的命名配置版本，脚本归档只在需要编辑版本时读取。
    * @param address - 类型、作用域与所属编号；全局使用空所属编号。

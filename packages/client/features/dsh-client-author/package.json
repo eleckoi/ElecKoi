@@ -51,7 +51,7 @@
         "id": "eleckoiAuthorRuntime",
         "kind": "service",
         "title": "原生作者运行环境",
-        "description": "启动正式脚本库中的原生程序，处理变量规则并绑定当前聊天的作者页面与输入框。",
+        "description": "启动正式脚本库中的原生程序，执行变量规则和发送前消息处理，并绑定当前聊天的作者页面与输入框。",
         "mode": "call",
         "scope": "client",
         "relation": "provides",

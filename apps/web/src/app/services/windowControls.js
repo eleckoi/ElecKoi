@@ -19,14 +19,6 @@ export function installResizePerformanceMode() {
   window.addEventListener("resize", markResizing, { passive: true });
 }
 
-export async function ensureInitialWindowSizeOnce() {
-  return false;
-}
-
-export async function showCurrentWindow() {
-  return undefined;
-}
-
 export const appWindow = {
   async minimize() {
     await window.dshDesktop?.windowControls?.minimize();

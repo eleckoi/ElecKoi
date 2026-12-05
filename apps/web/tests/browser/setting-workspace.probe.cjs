@@ -36,7 +36,7 @@ app.whenReady().then(async () => {
     win.setContentSize(width, 970); await win.loadURL(pathToFileURL(file).href + '?theme=' + theme);
     for(let i=0;i<80;i++){if(await evaluate('!!document.querySelector("[data-fixture-section=card]")'))break;await new Promise(r=>setTimeout(r,25));}
     await click('.character-editor-navigation [aria-label="设定库"]');
-    for(let i=0;i<80;i++){if(await evaluate('!!document.querySelector(".setting-document-title input")'))break;await new Promise(r=>setTimeout(r,25));}await settle();
+    for(let i=0;i<80;i++){if(await evaluate('!!document.querySelector(".setting-document-title h2")'))break;await new Promise(r=>setTimeout(r,25));}await settle();
   }
   try {
     for (const [width, theme] of [[1480,'light'], [900,'light'], [1480,'dark']]) {
@@ -113,11 +113,18 @@ app.whenReady().then(async () => {
       check(await evaluate('document.querySelectorAll(".setting-document-save").length===1 && !!document.querySelector(".setting-writing-board .cm-editor")'), 'Missing default body or unified save');
       if(width===1480&&theme==='light')await snap('content-light-1480');
       await select('合成书店'); await settings();
+      if (theme === 'light') {
+        check(await evaluate(`(() => {
+          const name = getComputedStyle(document.querySelector('[aria-label="设定名称"]').parentElement);
+          const switchTrack = getComputedStyle(document.querySelector('.setting-usage-primary .setting-property-options'));
+          return name.backgroundColor === switchTrack.backgroundColor && name.backgroundColor !== 'rgba(0, 0, 0, 0)';
+        })()`), 'The setting name field must use the same light fill as the trigger tabs');
+      }
       check(await evaluate('document.querySelector(".setting-keyword-details").open'), 'Matching rules must start expanded');
       const geometry = await evaluate(`(()=>{ const rect=s=>document.querySelector(s).getBoundingClientRect().toJSON(), style=s=>getComputedStyle(document.querySelector(s));
         const rows=[...document.querySelectorAll('.setting-rule-fields .setting-property-row')].filter(row=>!row.closest('.setting-usage-primary'));return {width:innerWidth,theme:${JSON.stringify(theme)},overflow:document.documentElement.scrollWidth>innerWidth,
           directory:rect('.setting-directory'),editor:rect('.setting-document'),workspace:rect('.character-editor-workspace'),header:rect('.character-studio-toolbar'),keyword:rect('.setting-keywords-inline > .setting-library-keyword-field > .setting-library-keyword-input'),
-          radii:[style('.setting-directory').borderRadius,style('.setting-document').borderRadius],heading:style('.setting-document-title input').fontSize,
+          radii:[style('.setting-directory').borderRadius,style('.setting-document').borderRadius],heading:style('.setting-document-title h2').fontSize,
           labels:rows.map(e=>({font:getComputedStyle(e.firstElementChild).fontSize,weight:getComputedStyle(e.firstElementChild).fontWeight})),
           aligned:rows.every(e=>Math.abs(e.children[1].getBoundingClientRect().left-rows[0].children[1].getBoundingClientRect().left)<1),
           keywordAligned:Math.abs(rect('.setting-keywords-inline > .setting-library-keyword-field > .setting-library-keyword-input').left-rows[0].children[1].getBoundingClientRect().left)<1,
@@ -172,7 +179,7 @@ app.whenReady().then(async () => {
       await input('[aria-label="搜索版本"]','合成版本');
       check(await evaluate('document.querySelectorAll(".editor-picker-row").length===1'), 'Version search must filter by name');
       await textClick('.editor-picker-row','v2 · 合成版本');await settle();
-      check(await evaluate('document.querySelector(".setting-document-title input").value==="另一版本条目" && window.workspaceCalls.role===1'), 'Version switch saved or lost active version');
+      check(await evaluate('document.querySelector(".setting-document-title h2").textContent==="另一版本条目" && window.workspaceCalls.role===1'), 'Version switch saved or lost active version');
       await click('.setting-version-button');await textClick('.editor-picker-row','v1 · 合成角色');
       await select('合成书店');await settings();check(await evaluate('document.querySelector("input[aria-label=扫描深度]").value==="4"'), 'Version switching lost draft body/settings');actions.version=true;
       const before=await evaluate('document.querySelector(".setting-directory").getBoundingClientRect().width');await evaluate('document.querySelector(".setting-pane-resizer").focus()');

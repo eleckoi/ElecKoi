@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { CharacterFrontendPanel } from '../../src/modules/authorFrontend/components/CharacterFrontendPanel.jsx';
 import { NativeFrontendProvider } from '../../src/modules/authorFrontend/hooks/NativeFrontendContext.jsx';
+import { EditorPresentationContext } from '../../src/ui/ui/EditorPresentationContext.jsx';
 import { ICON_SYMBOLS } from '@deepseek-ai/dsh-client-ui-primitives';
 
 const svgNamespace = 'http://www.w3.org/2000/svg';
@@ -33,7 +34,10 @@ const runtime = { mountProjectDocument:()=>()=>{} };
 window.renderPackages = (active=true, empty=false) => {
   const state={scope:'character',characterId,projects:empty?[]:[project],selectedProjectId:active?project.id:null,revision:1};
   const service={watch:(_owner,publish)=>{publish(state);return()=>{};},projects:{readFile:async(_owner,_id,{path})=>({ok:true,value:{content:path==='index.html'?source:'// '+path+'\n'+Array.from({length:180},(_,i)=>`const value${i} = ${i};`).join('\n')}})}};
-  flushSync(()=>root.render(<NativeFrontendProvider connection={connection(service)} authorConnection={connection(runtime)}>
-    <CharacterFrontendPanel key={`${active}:${empty}`} characterId={characterId}/></NativeFrontendProvider>));
+  flushSync(()=>root.render(<EditorPresentationContext.Provider value={{ characterStudio: innerWidth >= 600 }}>
+    <NativeFrontendProvider connection={connection(service)} authorConnection={connection(runtime)}>
+      <CharacterFrontendPanel key={`${active}:${empty}`} characterId={characterId}/>
+    </NativeFrontendProvider>
+  </EditorPresentationContext.Provider>));
   window.packageSeat=document.querySelector('.cf-packages');
 };

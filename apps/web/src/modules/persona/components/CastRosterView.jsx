@@ -27,7 +27,7 @@ export function CastRosterView({
   saveError,
   onSave,
 }) {
-  const { compact } = useEditorPresentation();
+  const { compact, sectionTitleInHeader } = useEditorPresentation();
   const [roleId, setRoleId] = useState('');
   const [detailOpen, setDetailOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -166,30 +166,32 @@ export function CastRosterView({
     setDeleteTarget(null);
   }
 
-  const deleteAction = selected && <Button data-dsh-control variant="outline" className="character-cast-pill-btn character-cast-delete"
-    disabled={deleteDisabled} onClick={() => setDeleteTarget(selected)}>{compact ? '删除角色' : '删除'}</Button>;
+  const deleteAction = selected && <Button data-dsh-control variant={compact ? 'outline' : 'ghost'} size={compact ? 'md' : 'sm'}
+    className={`character-cast-delete ${compact ? 'character-cast-pill-btn' : 'character-cast-delete-icon'}`}
+    aria-label={compact ? undefined : '删除角色'} title={compact ? undefined : '删除角色'}
+    icon={compact ? undefined : <Trash size={16} aria-hidden="true" />} disabled={deleteDisabled}
+    onClick={() => setDeleteTarget(selected)}>{compact ? '删除角色' : null}</Button>;
 
   return (
     <div className={`character-cast-studio${compact ? ' is-mobile-cast editor-heading-surface' : ''}`} aria-busy={saving || uploading || undefined}>
       <input ref={inputRef} type="file" accept="image/*" hidden onChange={selectPortrait} />
-      <div className="character-cast-left-col" hidden={detailVisible}>
-        <header className="character-cast-topbar">
-          {!compact && <h2>登场角色</h2>}
+      <header className="character-cast-topbar" hidden={detailVisible}>
+        {!compact && !sectionTitleInHeader && <h2>登场角色</h2>}
 
-          <div className="character-cast-topbar-right">
-            <EditorSearchInput className="character-cast-search" label="搜索角色" query={query} onQueryChange={setQuery} />
-            {!compact && <Button
-              data-dsh-control
-              variant="outline"
-              className="character-cast-pill-btn"
-              icon={<Plus size={15} />}
-              onClick={openAddRole}
-            >
+        <div className="character-cast-topbar-right">
+          <EditorSearchInput className="character-cast-search" label="搜索角色" query={query} onQueryChange={setQuery} />
+          {!compact && <>
+            <Button data-dsh-control variant="outline" className="character-cast-pill-btn" icon={<Plus size={15} />} onClick={openAddRole}>
               新建角色
-            </Button>}
-          </div>
-        </header>
+            </Button>
+            <Button data-dsh-control variant="primary" className="character-cast-pill-btn" disabled={!dirty || saving || uploading} onClick={onSave}>
+              保存更改
+            </Button>
+          </>}
+        </div>
+      </header>
 
+      <div className="character-cast-left-col" hidden={detailVisible}>
         <section ref={galleryRef} className="character-cast-gallery-pane" aria-label="角色立绘画廊">
           {matchingRoles.length || !keyword ? (
             <div className="character-cast-grid" role="group" aria-label="登场角色列表">
@@ -221,14 +223,6 @@ export function CastRosterView({
                           <Check size={12} weight="bold" />
                         </span>
                       )}
-                      {!compact && <span className="character-cast-card-circle-wrap" aria-hidden="true">
-                        <CastPortrait
-                          src={images(role.circleAssetId ?? role.portraitAssetId)}
-                          crop={role.crop}
-                          className="character-cast-circle character-cast-card-circle"
-                          iconSize={11}
-                        />
-                      </span>}
                     </div>
                     <span className="character-cast-card-name">{role.name || '未命名角色'}</span>
                   </button>
@@ -255,41 +249,13 @@ export function CastRosterView({
       </div>
 
       <aside className="character-cast-inspector" aria-label="角色详情编辑" hidden={compact && !detailVisible}>
-        {!compact && <header className="character-cast-inspector-topbar">
-          {selected ? (
-            <div className="character-cast-inspector-title-wrap">
-              <CastPortrait
-                src={images(selected.circleAssetId ?? selected.portraitAssetId)}
-                crop={selected.crop}
-                className="character-cast-circle character-cast-inspector-head-av"
-                iconSize={11}
-              />
-              <h3 title={selected.name || undefined}>{selected.name || '未命名角色'}</h3>
-            </div>
-          ) : (
-            <div className="character-cast-inspector-title-wrap">
-              <h3>角色详情</h3>
-            </div>
-          )}
-
-          <div className="character-cast-inspector-head-actions">
-            <Button
-              data-dsh-control
-              variant="primary"
-              className="character-cast-pill-btn"
-              disabled={!dirty || saving || uploading}
-              onClick={onSave}
-            >
-              保存更改
-            </Button>
-            {deleteAction}
-          </div>
-        </header>}
-
         {selected ? (
           <div className="character-cast-inspector-scroll" key={selected.id}>
             <div className="character-cast-inspector-block">
-              <span className="character-cast-field-label">竖版头像</span>
+              <div className="character-cast-portrait-heading">
+                <span className="character-cast-field-label">竖版头像</span>
+                {!compact && deleteAction}
+              </div>
               <div className="character-cast-inspector-portrait-slot">
                 <button
                   type="button"
@@ -342,7 +308,7 @@ export function CastRosterView({
                   />
                 </button>
                 <div className="character-cast-circle-card-meta">
-                  <span>{selected.portraitAssetId ? '与竖版共用原图' : '暂未上传原图'}</span>
+                  {!selected.portraitAssetId && <span>暂未上传原图</span>}
                   {(selected.crop || selected.circleAssetId) && (
                     <button
                       type="button"

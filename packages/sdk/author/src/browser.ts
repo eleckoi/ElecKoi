@@ -1,7 +1,7 @@
 import type { AuthorEventMap, AuthorEventName, AuthorSendAttachment, AuthorScriptCaller, ElecKoiAuthorApi } from './contracts'
 import { AuthorApiError } from './errors'
 import { applyAuthorVariablePatch, mergeAuthorVariableState, type AuthorVariableState } from './variables'
-import type { AuthorVariableRule } from './scripts'
+import type { AuthorPromptTransform, AuthorVariableRule } from './scripts'
 import type { AuthorRequestOptions } from './variable-bindings'
 import { serializeAuthorJsonObject, serializeAuthorJsonValue } from './json'
 export * from './scripts'
@@ -13,6 +13,7 @@ export interface AuthorHostAdapter {
   on(event: string, listener: (payload: unknown) => void): () => void
   isEventCurrent?(event: AuthorEventName, payload: unknown): boolean
   registerVariableRule?(rule: AuthorVariableRule): () => void
+  registerPromptTransform?(transform: AuthorPromptTransform): () => void
   registerButton?(button: { id: string; label: string; onClick(signal: AbortSignal): void | Promise<void> }): () => void
   registerScriptHandler?(action: string, handler: (request: { dataJson: string; caller: AuthorScriptCaller; signal: AbortSignal }) => Promise<string>): () => void
   dispose?(): void
@@ -264,6 +265,20 @@ export function installElecKoiAuthorApi(global: AuthorApiWindow, adapter = globa
       },
       openPanel: panel => call('ui.openPanel', { ...panel }),
       closePanel: id => call('ui.closePanel', { id })
+    }),
+    prompt: Object.freeze<ElecKoiAuthorApi['prompt']>({
+      registerTransform: transform => {
+        assertInvocation()
+        if (runtime.closed) throw new AuthorApiError('FRAME_CLOSED', '作者页面已经关闭')
+        if (!adapter?.registerPromptTransform) throw new AuthorApiError('PROMPT_TRANSFORMS_UNAVAILABLE', '只有启动中的原生脚本可以注册发送前处理')
+        if (!transform || typeof transform.id !== 'string' || !transform.id.trim() || typeof transform.run !== 'function') {
+          throw new AuthorApiError('INVALID_PARAMS', '发送前处理需要 id 和 run 函数')
+        }
+        const dispose = adapter.registerPromptTransform(transform)
+        const stop = () => { if (ruleStops.delete(stop)) dispose() }
+        ruleStops.add(stop)
+        return stop
+      }
     }),
     variables: Object.freeze<ElecKoiAuthorApi['variables']>({
       getState: (options = {}) => call('variables.getState', options), getConfig: () => call('variables.getConfig'),

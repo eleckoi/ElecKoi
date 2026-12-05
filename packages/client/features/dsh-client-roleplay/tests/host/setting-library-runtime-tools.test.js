@@ -11,6 +11,7 @@ import {
 } from "../../../../../../apps/desktop/resources/dsh/runtime-plugin-failure.mjs";
 import { ELECKOI_FAILURE_CODES as CONTRACT_FAILURE_CODES } from "../../../../../shared/src/contracts/errors/codes.ts";
 import { settingLibraryEntrySchema } from "../../../../../shared/src/contracts/settingLibrary/schemas.ts";
+import { SettingSelectionTransforms } from "../../src/host/setting-selection-transforms.mjs";
 
 const FAILURE_LINE_PREFIX = `${RUNTIME_PLUGIN_FAILURE_EVENT} `;
 
@@ -26,7 +27,7 @@ afterEach(() => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
 });
 
-async function tools({ extraEntries = [], history = [], variableState = {}, liveVariableState = false, configured = true, commit, logger } = {}) {
+async function tools({ extraEntries = [], history = [], variableState = {}, liveVariableState = false, configured = true, commit, logger, selectors } = {}) {
   const directory = mkdtempSync(join(tmpdir(), "eleckoi-setting-library-tools-"));
   directories.push(directory);
   const bridge = configured ? {
@@ -55,6 +56,7 @@ async function tools({ extraEntries = [], history = [], variableState = {}, live
   const publish = vi.fn();
   applySettingLibraryTools({
     eleckoiRuntimeContexts: contexts,
+    get: key => key === 'eleckoiSettingSelectionTransforms' ? selectors : undefined,
     tools: { register: (definition) => { registered.push(definition); return () => undefined; } },
     eleckoiProductData: { commitConversationRuntime },
     eleckoiCharacterConfigurationChanges: { publish },
@@ -94,6 +96,67 @@ function entry(overrides) {
 }
 
 describe("DSH character setting-library tools", () => {
+  it("renders EJS in both keyword fields before matching", async () => {
+    const keyword = '<%- getvar("地点") %>';
+    const body = "<%- getvar('线索') %>\n<%- '<' + '%= 99 %' + '>' %>";
+    const runtime = await tools({
+      liveVariableState: true,
+      history: [{ role: "user", content: "带船票去港口。" }],
+      variableState: { 地点: "港口", 证件: "船票", 线索: "仓库" },
+      extraEntries: [
+        entry({ id: "location", title: "地点规则", contentMode: "ejs", content: body,
+          agentReadStrategy: "keyword", keywords: [keyword], keywordCondition: "all",
+          conditionKeywords: ['<%- getvar("证件") %>'] }),
+      ],
+    });
+    const glob = runtime.byName.get("eleckoi_glob_setting_files");
+    const read = runtime.byName.get("eleckoi_read_setting_files");
+    const [found, result] = await Promise.all([glob.execute({}), read.execute({ paths: ["地点规则"] })]);
+    expect(found.required_entries.map(file => file.path)).toEqual(["世界/总览", "地点规则"]);
+    expect(result.files[0].content).toBe("仓库\n<%= 99 %>");
+    expect(runtime.state().library.entries.find(item => item.id === "location")).toMatchObject({ content: body, keywords: [keyword] });
+
+    runtime.updateVariables({ 地点: "港口", 证件: "护照", 线索: "仓库" });
+    expect((await glob.execute({})).required_entries.map(file => file.path)).toEqual(["世界/总览"]);
+  });
+
+  it("reports an invalid keyword template without activating the entry or blocking other settings", async () => {
+    const runtime = await tools({
+      history: [{ role: "user", content: "去港口。" }],
+      extraEntries: [
+        entry({ id: "broken", title: "坏预处理", content: "正文",
+          agentReadStrategy: "keyword", keywords: ["港口", "<% broken"] }),
+        entry({ id: "valid", title: "正常条目", content: "正常正文",
+          agentReadStrategy: "keyword", keywords: ["港口"] }),
+      ],
+    });
+    const glob = await runtime.byName.get("eleckoi_glob_setting_files").execute({});
+    expect(glob.required_entries.map(file => file.path)).toEqual(["世界/总览", "正常条目"]);
+    const read = await runtime.byName.get("eleckoi_read_setting_files").execute({ paths: ["坏预处理", "正常条目"] });
+    expect(read).toMatchObject({ status: "partial", files: [
+      { path: "坏预处理", content_delivery: "error", error: { code: "ejs_render_failed" } },
+      { path: "正常条目", content: "正常正文" },
+    ] });
+  });
+
+  it("uses the selected candidates for search, mandatory reads and exact paths", async () => {
+    const selectors = new SettingSelectionTransforms({})
+    selectors.register({ id: 'without-port', transform: candidates => candidates.filter(entry => entry.id !== 'city').map(entry => entry.id) })
+    selectors.register({ id: 'without-keyword', order: 1, transform: candidates => candidates.filter(entry => entry.id !== 'keyword').map(entry => entry.id) })
+    const runtime = await tools({
+      selectors,
+      history: [{ role: 'user', content: '合成关键词' }],
+      extraEntries: [entry({ id: 'keyword', title: '命中项', content: '命中正文', agentReadStrategy: 'keyword', keywords: ['合成关键词'] })]
+    })
+    const invoke = (name, params) => runtime.byName.get(name).execute(params)
+    const found = await invoke('eleckoi_glob_setting_files', { pattern: '**' })
+    expect(found.required_entries.map(file => file.path)).toEqual(['世界/总览'])
+    expect(found.files.map(file => file.path)).toEqual(['世界/总览'])
+    await expect(invoke('eleckoi_read_setting_files', { paths: ['世界/城市/港口'] })).resolves.toMatchObject({ status: 'not_found' })
+    await expect(invoke('eleckoi_read_setting_files', { paths: ['世界/总览'] })).resolves.toMatchObject({ status: 'ok' })
+    expect(runtime.state().library.entries.map(item => item.id)).toContain('city')
+  });
+
   it("uses keywordScanDepth as the message window for keyword matching", async () => {
     const runtime = await tools({
       history: [

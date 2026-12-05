@@ -39,4 +39,4 @@ export async function renderRegexEjs(input: RegexEjsInput, signal?: AbortSignal)
   })
 }
 
-export { hasRegexEjsOutput } from '@shared/foundation/regex/RegexEjsMarkers'
+export { hasRegexEjsOutput, omitRegexEjsBlocks } from '@shared/foundation/regex/RegexEjsMarkers'

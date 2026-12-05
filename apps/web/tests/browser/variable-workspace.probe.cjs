@@ -69,9 +69,18 @@ app.whenReady().then(async () => {
       if(await evaluate('!!document.querySelector("[role=dialog]")')){await evaluate('document.querySelector(".editor-management-close")?.click()');await settle();}actions.manager=true;
       await load(1480,'light');await click('.setting-toolbar-version-manage');await textClick('button','创建空白版本');await input('[placeholder=版本名称]','空白示例');await textClick('button','创建');
       await evaluate('document.querySelector("[role=dialog]").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');await settle();
-      await select('变量运行配置');check(await evaluate('document.querySelector("[aria-label=当前变量名称]")?.value==="变量运行配置" && document.querySelectorAll(".variable-tree-label").length===1'),'Empty version must retain the runtime configuration and a valid selection');actions.emptyVersion=true;await snap('empty-light-1480');
+      await select('变量运行配置');check(await evaluate('document.querySelector(".setting-document-title h2")?.textContent==="变量运行配置" && document.querySelectorAll(".variable-tree-label").length===1'),'Empty version must retain the runtime configuration and a valid selection');actions.emptyVersion=true;await snap('empty-light-1480');
       await load(1480,'light');await select('角色状态');await textClick('[role=tab]','对象内容');await input('[aria-label=对象内容]','not valid');await textClick('button','应用结构');check(await evaluate('!!document.querySelector("[role=alert]")'),'Invalid JSON not shown');await input('[aria-label=对象内容]','{"状态":"平静","体力":90}');await textClick('button','应用结构');check(await evaluate('!document.querySelector("[role=alert]") && document.querySelector(".vv-tree").textContent.includes("状态")'),'Object structure failed');actions.objectJson=true;
-      await click('[aria-label="新建变量或变量组"]');await textClick('[role=menuitem]','变量');check(await evaluate('document.querySelector("[aria-label=当前变量名称]").value.startsWith("新建变量")'),'Create failed');actions.create=true;
+      await click('[aria-label="新建变量或变量组"]');await textClick('[role=menuitem]','变量');
+      await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      const newVariable = await evaluate(`(() => {
+        const name = document.querySelector('.vv-properties [aria-label="当前变量名称"]');
+        return { value: name.value, active: document.activeElement?.getAttribute('aria-label'), focused: document.activeElement === name,
+          heading: document.querySelector('.setting-document-title h2').textContent,
+          headingInput: !!document.querySelector('.setting-document-title input') };
+      })()`);
+      check(newVariable.value.startsWith('新建变量') && newVariable.focused && newVariable.heading === newVariable.value && !newVariable.headingInput,
+        'New variables must focus the sole name field, with a plain title above it: ' + JSON.stringify(newVariable));actions.create=true;
       await click('[aria-label="当前变量操作"]');await textClick('[role=menuitem]','删除变量');check(await evaluate('!!document.querySelector(".product-dialog[role=dialog]")'),'Deletion confirmation missing');await textClick('.product-dialog button','取消');check(await evaluate('!document.querySelector(".product-dialog[role=dialog]")'),'Deletion cancel failed');actions.deleteCancel=true;
       await click('.setting-document-save');check(await evaluate('document.querySelector(".setting-document-save").disabled'),'Unified draft save failed');check(await evaluate('window.variableWorkspaceCalls===1 && !!window.variableWorkspaceSaved().variables.find(v=>v.title.startsWith("新建变量"))'),'Unified save did not commit the new definition');actions.save=true;
       await evaluate('document.querySelector("[aria-label=调整变量目录宽度]").focus()');win.webContents.sendInputEvent({type:'keyDown',keyCode:'RIGHT'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'RIGHT'});await settle();check(await evaluate('document.querySelector(".setting-directory").getBoundingClientRect().width')===496,'Directory resize failed');actions.resize=true;

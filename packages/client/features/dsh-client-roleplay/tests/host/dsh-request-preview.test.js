@@ -1,5 +1,6 @@
 import { officialTrajectoryFixture } from '../../../../../../tests/helpers/officialTrajectory.js'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as SpillPolicy from '@deepseek-ai/dsh-spill-policy'
 import { runtimeContextsFor } from '../../../../../../tests/helpers/runtime-contexts.js'
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,7 +8,7 @@ import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { Session, SessionId, SessionStore } from '@deepseek-ai/dsh-session'
 import { SessionProjectionRegistry } from '@deepseek-ai/dsh-session-projection'
-import LlmRuntime, { LlmAdapter, createUserMessage } from '@deepseek-ai/dsh-llm'
+import LlmRuntime, { LlmAdapter, createSystemMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { ToolRuntime } from '@deepseek-ai/dsh-tools'
 import { AgentRegistry } from '@deepseek-ai/dsh-agent'
@@ -16,7 +17,11 @@ import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-j
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installConversationContext, projectRequestInput, requestContextItems } from '../../src/host/conversation-context.mjs'
 import { RequestPreviewStore } from '../../src/host/request-preview.mjs'
+import { ModelRequestTransforms } from '../../src/host/model-request-transforms.mjs'
+import { SettingSelectionTransforms } from '../../src/host/setting-selection-transforms.mjs'
 import { inputContinuationsProjection } from '../../src/host/input-continuations-projection.mjs'
+import { apply as applySettingLibraryTools } from '../../src/host/setting-library-tools.mjs'
+import ToolResultStore from '../../src/host/tool-result-store.mjs'
 import { rewindDshSession } from '../../../../../host/runtime/src/sessionRewind'
 import { editDshSessionMessage } from '../../../../../host/runtime/src/sessionMessageEdit'
 import { readDshSessionLog } from '../../../../../host/runtime/src/trajectory'
@@ -32,6 +37,187 @@ const start = (session, turn, text) => {
 }
 
 describe('actual request previews retained only by the running Host', { timeout: 30_000 }, () => {
+  it.each(['inline', 'invalid script', 'spilled', 'prepared only spilled'])('transforms complete messages and then renders setting EJS (%s)', async mode => {
+    const breakPair = mode === 'invalid script'
+    const preparedOnly = mode === 'prepared only spilled'
+    const spill = mode === 'spilled' || preparedOnly
+    const root = mkdtempSync(join(tmpdir(), 'eleckoi-author-prompt-'))
+    cleanups.push(() => rmSync(root, { recursive: true, force: true }))
+    const ctx = new Context()
+    cleanups.push(() => ctx.fiber.dispose())
+    const sessionId = SessionId('synthetic-selected-settings')
+    const entry = (id, title, content, contentMode) => ({
+      id, title, content, contentMode, kind: 'normal', triggerMode: 'agent_tool', enabled: true, agentReadStrategy: 'normal'
+    })
+    const suffix = spill ? '合成溢出正文。'.repeat(6500) + '最后一句。' : ''
+    const template = '模板掷出 <%= Number("{{dice}}") || getvar("dice") %> 点。脚本标记 {{dice}}'
+      + (spill && !preparedOnly ? `<%- ${JSON.stringify(suffix)} %>` : '')
+    const early = '<%# eleckoi:prepare %>\n已准备 <%= getvar("dice") %> 点。脚本标记 {{dice}} <%- "<" + "%= 99 %" + ">" %>'
+    const earlyResult = '已准备 4 点。脚本标记 {{dice}} <%= 99 %>'
+    const entries = [
+      entry('plain', '骰子设定', '你掷出 {{dice}} 点。', 'plain_text'),
+      entry('ejs', '模板骰子', template, 'ejs'),
+      entry('prepare-selected', '提前选读', preparedOnly ? `${early}<%- ${JSON.stringify(suffix)} %>` : early, 'ejs')
+    ]
+    const paths = preparedOnly ? ['提前选读'] : entries.map(item => item.title)
+    const placed = { ...entry('placed', '直接骰点', '预先确定的点数 <%= Number("{{dice}}") || getvar("dice") %><%# eleckoi:prepare %>', 'ejs'),
+      triggerMode: 'always', position: 'instructions' }
+    const earlyPlaced = { ...entry('prepare-placed', '提前常驻', early, 'ejs'),
+      triggerMode: 'always', position: 'insert_point_2' }
+    const rejected = [
+      { ...placed, id: 'reject-placed', content: '被筛掉的常驻设定' },
+      { ...entry('reject-required', '被筛掉的必读', '秘密必读正文', 'plain_text'), agentReadStrategy: 'required' },
+      { ...entry('reject-keyword', '被筛掉的关键词', '秘密关键词正文', 'plain_text'), agentReadStrategy: 'keyword', keywords: ['骰子'] },
+      entry('reject-select', '被筛掉的选读', '秘密选读正文', 'plain_text')
+    ]
+    const library = { characterId: 'synthetic-character', groups: [], entries: [...entries, placed, earlyPlaced, ...rejected] }
+    const contexts = runtimeContextsFor(sessionId, { variables: { enabled: true, state: { dice: 4 } },
+      conversationContext: { settingLibrary: library }, settings: { enabled: true, history: [],
+      library } })
+    writeFileSync(join(root, `${sessionId}.json`), JSON.stringify({ model: {} }))
+    ctx.provide('eleckoiRuntimeContexts', contexts)
+    const selectors = new SettingSelectionTransforms(ctx)
+    const select = vi.fn(candidates => candidates.filter(candidate => !candidate.id.startsWith('reject-')).map(candidate => candidate.id))
+    selectors.register({ id: 'pick', transform: select })
+    selectors.register({ id: 'invalid', order: 10, transform: () => ['outside-the-library'] })
+    ctx.provide('eleckoiSettingSelectionTransforms', selectors)
+    ctx.provide('eleckoiModelRequestTransforms', new ModelRequestTransforms(ctx))
+    const observed = []
+    const plugin = (id, order, transform) => ({
+      name: id,
+      inject: ['eleckoiModelRequestTransforms'],
+      apply(scope) {
+        scope.effect(() => scope.eleckoiModelRequestTransforms.register({ id, order, transform }))
+      }
+    })
+    await ctx.plugin(plugin('verify-request', 30, (messages, request) => {
+      const marker = messages.at(-1).content[0].text
+      observed.push({ marker, turn: request.turn, step: request.step, sessionId: request.sessionId })
+      return [...messages.slice(0, -1), createSystemMessage(`${marker} → second`)]
+    }))
+    await ctx.plugin(plugin('break-tool-pair', 20, messages => messages.filter(message => message.role !== 'tool')))
+    await ctx.plugin(plugin('mark-request', 10, async messages => {
+      await Promise.resolve()
+      return [...messages, createSystemMessage('first')]
+    }))
+    const inputMessages = []
+    ctx.provide('eleckoiAuthorScriptsApi', { hasPromptTransforms: () => true, async transformPrompt(_, json) {
+      inputMessages.push(JSON.parse(json))
+      const messages = JSON.parse(json)
+      for (const message of messages) {
+        for (const block of message.content) if (block.type === 'text') block.text = block.text.replaceAll('{{dice}}', '5')
+      }
+      messages.unshift({ role: 'system', content: [{ type: 'text', text: 'Script-added instruction.' }] })
+      messages.push({ role: 'user', content: [{ type: 'text', text: 'Script-added input.' }] })
+      if (breakPair && messages.some(message => message.role === 'tool')) {
+        return JSON.stringify(messages.filter(message => !message.content.some(block => block.type === 'tool-call')))
+      }
+      return JSON.stringify(messages)
+    } })
+    for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry]) await ctx.plugin(plugin)
+    let saveSpill
+    if (spill) {
+      ctx.provide('sessionQuery', { readSession: vi.fn() })
+      await ctx.plugin(ToolResultStore, { root: join(root, 'spill'), cleanupPeriodDays: 0 })
+      await ctx.plugin(SpillPolicy, { maxInlineTokens: 700, pagedTools: ['eleckoi_read_setting_files'] })
+      saveSpill = vi.spyOn(ctx.spillStore, 'saveText')
+    }
+    await ctx.sessionProjections.register(inputContinuationsProjection)
+    await ctx.plugin(AgentLoop, { agents: [] })
+    applySettingLibraryTools(ctx)
+    const dispatched = []
+    class Adapter extends LlmAdapter {
+      async resolveModel(provider, id) { return { provider, id, name: id } }
+      async *stream(options) {
+        dispatched.push(options.messages)
+        const block = dispatched.length === 1
+          ? { type: 'tool-call', id: 'read-dice', name: 'eleckoi_read_setting_files', arguments: JSON.stringify({ paths }) }
+          : { type: 'text', text: '骰子已读取。' }
+        yield { type: 'block-start', index: 0, blockType: block.type }
+        if (block.type === 'tool-call') yield { type: 'tool-call-delta', index: 0, id: block.id, name: block.name, argumentsDelta: block.arguments }
+        else yield { type: 'text-delta', index: 0, text: block.text }
+        yield { type: 'block-end', index: 0, block }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      }
+    }
+    ctx.llm.registerAdapter(['synthetic'], new Adapter())
+    const handle = await ctx.agentLoop.createAgent(ctx, { sessionId, agentOptions: { provider: 'synthetic', model: 'synthetic' } })
+    const previews = store()
+    installConversationContext(handle.agent, root, previews, contexts)
+    handle.agent.followup(user('查阅骰子设定。'))
+    await handle.agent.whenIdle()
+
+    const tool = messages => messages.find(message => message.role === 'tool')
+    const files = message => JSON.parse(message.content[0].text).files.map(({ path, content }) => [path, content])
+    expect(dispatched).toHaveLength(2)
+    expect(observed).toEqual([
+      { marker: 'first', turn: 1, step: 1, sessionId },
+      { marker: 'first', turn: 1, step: 2, sessionId }
+    ])
+    expect(dispatched.map(messages => messages.at(-1).content[0].text)).toEqual(['first → second', 'first → second'])
+    expect(dispatched[0][0]).toMatchObject({ role: 'system', content: [{ type: 'text', text: 'Script-added instruction.' }] })
+    expect(dispatched[0].flatMap(message => message.content)).toContainEqual({ type: 'text', text: '预先确定的点数 5' })
+    expect(inputMessages[0].flatMap(message => message.content)).toContainEqual({ type: 'text', text: placed.content })
+    expect(inputMessages[0].flatMap(message => message.content)).toContainEqual({ type: 'text', text: earlyResult })
+    expect(dispatched[0].flatMap(message => message.content)).toContainEqual({ type: 'text', text: earlyResult.replace('{{dice}}', '5') })
+    expect(library.entries.find(item => item.id === 'prepare-placed').content).toBe(early)
+    expect(tool(dispatched[0])).toBeUndefined()
+    const original = paths.map(title => {
+      const { id, content } = entries.find(item => item.title === title)
+      return [title, id === 'prepare-selected' ? earlyResult + (preparedOnly ? suffix : '') : content]
+    })
+    expect(files(tool(inputMessages[1]))).toEqual(original)
+    const saved = handle.agent.session.snapshotEvents().find(event => event.type === 'tool/result').data.message
+    expect(files(saved)).toEqual(original)
+    expect(JSON.parse(saved.content[0].text).files.map(file => file.path)).toEqual(paths)
+    expect(JSON.stringify(dispatched)).not.toContain('被筛掉的')
+    expect(library.entries).toEqual(expect.arrayContaining(rejected))
+    expect(select).toHaveBeenCalledTimes(1)
+    if (spill) {
+      expect(saveSpill).toHaveBeenCalledOnce()
+      expect(tool(dispatched[1]).content[0].text).toContain('Full formatted result stored at:')
+      const [{ content, owner, source }] = saveSpill.mock.calls[0]
+      expect(owner.sessionId).toBe(sessionId)
+      expect(source.callId).toBe(saved.toolCallId)
+      const retainedFiles = JSON.parse(content).files
+      expect(retainedFiles.find(file => file.path === '提前选读').content).toBe(earlyResult.replace('{{dice}}', '5') + (preparedOnly ? suffix : ''))
+      if (!preparedOnly) expect(retainedFiles.find(file => file.path === '模板骰子').content).toBe(`模板掷出 5 点。脚本标记 5${suffix}`)
+      expect(content).not.toContain('setting_template_id')
+      const { locator } = await saveSpill.mock.results[0].value
+      const loaded = await ctx.spillStore.readResult({ file_path: locator, limit: Buffer.byteLength(content) },
+        { agent: handle.agent, signal: new AbortController().signal }, 'settings')
+      expect(loaded).toMatchObject({ next_offset: null, content })
+    } else if (breakPair) {
+      expect(files(tool(dispatched[1]))).toEqual([['骰子设定', '你掷出 {{dice}} 点。'], ['模板骰子', '模板掷出 4 点。脚本标记 {{dice}}'], ['提前选读', earlyResult]])
+      expect(JSON.stringify(dispatched[1])).not.toContain('Script-added')
+    } else {
+      expect(files(tool(dispatched[1]))).toEqual([['骰子设定', '你掷出 5 点。'], ['模板骰子', '模板掷出 5 点。脚本标记 5'], ['提前选读', earlyResult.replace('{{dice}}', '5')]])
+    }
+    expect(handle.agent.session.snapshotEvents().findLast(event => event.type === 'turn/end').data.reason.kind).toBe('completed')
+    expect(tool(dispatched[1]).toolCallId).toBe(saved.toolCallId)
+    expect(entries[1].content).toBe(template)
+    expect(JSON.stringify(handle.agent.session.deriveMessages())).not.toContain('first → second')
+    const records = previews.list(sessionId)
+    expect(records.map(({ round, request }) => [round, request])).toEqual([[1, 1], [1, 2]])
+    expect(records.map(({ id }) => previews.read(sessionId, id).items.at(-1).content)).toEqual(['first → second', 'first → second'])
+  })
+
+  it('cancels an in-flight Host transform and unregisters a disposed plugin', async () => {
+    const ctx = new Context()
+    cleanups.push(() => ctx.fiber.dispose())
+    const transforms = new ModelRequestTransforms(ctx)
+    const dispose = transforms.register({ id: 'waiting', transform: () => new Promise(() => {}) })
+    const controller = new AbortController()
+    const messages = [user('original')]
+    const request = { signal: controller.signal }
+    const pending = transforms.apply(messages, request)
+    const reason = new Error('cancelled')
+    controller.abort(reason)
+    await expect(pending).rejects.toBe(reason)
+    dispose()
+    await expect(transforms.apply(messages, {})).resolves.toBe(messages)
+  })
+
   it('captures actual official-loop dispatches, keeps edited and regenerated requests distinct, and restores no previews from disk', async () => {
     const root = mkdtempSync(join(tmpdir(), 'eleckoi-live-preview-'))
     cleanups.push(() => rmSync(root, { recursive: true, force: true }))
@@ -43,9 +229,17 @@ describe('actual request previews retained only by the running Host', { timeout:
         settingLibrary: { entries: [{ id: 'synthetic-standing', title: '合成常驻', enabled: true, triggerMode: 'always', position: 'instructions', content: '合成常驻 {{literal}}', order: 0 }] } }
       writeFileSync(join(root, `${sessionId}.json`), JSON.stringify({ model: { systemPrompt: instruction } }))
     }
-    write('合成指令一', '合成处理后的输入一')
+    write('合成指令一', '合成处理后的输入一 {{dice}}')
     const ctx = new Context()
     cleanups.push(() => ctx.fiber.dispose())
+    const transformPrompt = vi.fn(async (_, messagesJson) => {
+      const messages = JSON.parse(messagesJson)
+      for (const message of messages) for (const block of message.content) {
+        if (block.type === 'text') block.text = block.text.replaceAll('{{dice}}', '4')
+      }
+      return JSON.stringify(messages)
+    })
+    ctx.provide('eleckoiAuthorScriptsApi', { hasPromptTransforms: () => true, transformPrompt })
     for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry]) await ctx.plugin(plugin)
     await ctx.sessionProjections.register(inputContinuationsProjection)
     await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'sessions'), compression: 'none' })
@@ -73,6 +267,10 @@ describe('actual request previews retained only by the running Host', { timeout:
     await handle.agent.whenIdle()
     const catalog = previews.list(sessionId)
     expect(catalog.map(({ round, request }) => [round, request])).toEqual([[1, 1], [2, 1]])
+    expect(JSON.parse(transformPrompt.mock.calls[0][1])).toContainEqual(expect.objectContaining({
+      role: 'user', content: [{ type: 'text', text: '合成处理后的输入一 {{dice}}' }]
+    }))
+    expect(dispatched[0].flatMap(message => message.content).map(block => block.text)).toContain('合成处理后的输入一 4')
     for (const [index, request] of catalog.entries()) expect(previews.read(sessionId, request.id).items).toEqual(requestContextItems(dispatched[index]))
     const systemText = messages => messages.filter(message => message.role === 'system').flatMap(message => message.content).filter(block => block.type === 'text').map(block => block.text).join('\n\n')
     expect(systemText(dispatched[0])).toMatch(/^合成指令一\n\n/)
@@ -95,6 +293,7 @@ describe('actual request previews retained only by the running Host', { timeout:
 
     const sessionRoot = join(root, 'sessions')
     const inputs = events.filter(event => event.type === 'user/message' && event.data.source.kind === 'user')
+    expect(inputs[0].data.content[0].text).toBe('合成原始输入一')
     editDshSessionMessage(sessionRoot, sessionId, inputs[0].seq, 'user', '合成编辑后的历史输入')
     expect(previews.read(sessionId, catalog[1].id).items).toEqual(requestContextItems(dispatched[1]))
     rewindDshSession(sessionRoot, sessionId, 2, inputs[1].seq, true)

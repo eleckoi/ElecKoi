@@ -16,6 +16,7 @@ const htmlEscape = text => String(text).replace(/[&<>"']/g, char => ({ '&': '&am
 const localMethods = new Map([
   ['call', '按明确方法名调用同一 SDK；优先使用有类型的命名空间方法'],
   ['variables.registerRule', '运行脚本同步注册候选处理规则，返回撤回函数'],
+  ['prompt.registerTransform', '脚本启动时登记发送前消息列表处理函数，返回撤回函数'],
   ['ui.registerButton', '运行脚本同步注册聊天按钮，返回撤回函数'],
   ['scripts.registerHandler', '运行脚本登记自定义操作及处理函数，返回撤回函数'],
   ['events.on', '注册事件监听，返回撤回函数'],
@@ -94,7 +95,8 @@ export async function generateAuthorDocs(workspace = root, { check = false } = {
     for (const { method, node } of rows) {
       const description = descriptions.get(method)?.description ?? localMethods.get(method);
       const signature = renderType(node);
-      const owner = method === 'ui.registerButton' || method === 'variables.registerRule' || method === 'scripts.registerHandler' ? '仅运行脚本'
+      const scriptOnly = ['ui.registerButton', 'variables.registerRule', 'prompt.registerTransform', 'scripts.registerHandler'].includes(method);
+      const owner = scriptOnly ? '仅运行脚本'
         : method.startsWith('script.') || method.startsWith('ui.') ? '所属运行脚本及其面板' : '当前页面绑定的原生服务';
       const permission = descriptions.get(method)?.permission;
       if (descriptions.has(method) && !permission) throw new Error(`方法没有明确权限：${method}`);

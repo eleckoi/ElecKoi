@@ -2,7 +2,6 @@
 .setting-workspace { display: grid; grid-template-columns: var(--setting-directory-width, 480px) 8px minmax(0,1fr); height: 100%; min-height: 0; min-width: 0; color: var(--text); font-size: 14px; line-height: 1.5; }
 .setting-workspace.is-resizing, .setting-workspace.is-resizing * { cursor: col-resize !important; user-select: none !important; }
 .setting-workspace.is-character-studio {
-  --character-studio-divider: 1px solid var(--line);
   grid-template-columns: var(--setting-directory-width) 1px minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   background: var(--chat);
@@ -16,10 +15,10 @@
   min-height: 60px;
   padding: 12px 28px;
   margin: 0;
-  border-block-end: var(--character-studio-divider);
+  border-block-end: var(--editor-divider);
 }
 .character-studio-toolbar .editor-page-title :is(h1,h2) { margin: 0; font-size: 18px; line-height: 26px; font-weight: 500; }
-.character-studio-toolbar .setting-toolbar-group { align-items: center; gap: 8px; border: 0; }
+.character-studio-toolbar .setting-toolbar-group { flex-wrap: wrap; max-width: 100%; align-items: center; gap: 8px; border: 0; }
 .character-studio-toolbar .setting-toolbar-group .setting-toolbar-button {
   border: 1px solid var(--line-strong);
   border-radius: 999px;
@@ -30,17 +29,14 @@
 .character-studio-toolbar .setting-toolbar-group .setting-document-save { color: var(--chat); background: var(--text); border-color: transparent; }
 .character-studio-toolbar .setting-toolbar-group .setting-document-save:disabled { opacity: .4; }
 .is-character-studio > :is(.setting-directory,.setting-document) { border-radius: 0; }
-.is-character-studio > .setting-directory { --pane-inset: 14px; padding: 16px var(--pane-inset) 0; }
+.is-character-studio > .setting-directory { --pane-inset: 14px; --directory-scroll-gap: 4px; padding: 16px var(--pane-inset) 0; }
 .is-character-studio .setting-directory-search { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .is-character-studio .setting-directory-search .setting-search-input { flex: 1; width: auto; }
 .editor-directory-select { flex: none; width: 34px; min-width: 34px; min-height: 32px; padding-inline: 0; }
 .editor-directory-select[aria-pressed="true"] { background: var(--list); }
-.is-character-studio .setting-pane-resizer { border-inline-start: var(--character-studio-divider); }
+.is-character-studio .setting-pane-resizer { border-inline-start: var(--editor-divider); }
 .is-character-studio .setting-pane-resizer::before { content: ''; position: absolute; inset: 0 -4px; z-index: 1; }
 .is-character-studio .setting-pane-resizer::after { inset: 0; width: 1px; }
-@media (min-resolution: 1.25dppx) {
-  .setting-workspace.is-character-studio { --character-studio-divider: .5px solid var(--line); }
-}
 .setting-directory { --pane-inset: var(--editor-heading-inset-inline,16px); container-type: inline-size; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: var(--editor-heading-inset-top,16px) var(--pane-inset) 0; background: var(--chat); border-radius: 16px; overflow: hidden; }
 .setting-directory-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 8px; min-height: 34px; margin-bottom: 12px; }
 .setting-view-switch { width: 132px; flex-shrink: 0; }
@@ -91,7 +87,7 @@
 .setting-document-save { flex-shrink: 0; padding-inline: 12px; gap: 6px; }
 .setting-entry-heading { display: flex; flex-direction: column; align-items: stretch; gap: 12px; flex-shrink: 0; margin-bottom: 8px; }
 .setting-document-title { display: flex; min-width: 0; align-items: center; gap: 8px; }
-.setting-document-title input { field-sizing: content; border: 0; background: transparent; width: auto; min-width: 2em; max-width: 320px; padding: 0; color: var(--text); font-family: inherit; font-size: 16px; font-weight: 500; }
+.setting-document-title > h2 { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .setting-glyph-anchor { position: relative; }
 .setting-glyph { display: flex; align-items: center; justify-content: center; width: 28px; height: 32px; border: 0; border-radius: 6px; color: var(--text); background: transparent; padding: 0; }
 .setting-glyph:hover { background: var(--active); }
@@ -104,7 +100,9 @@
 .setting-writing-board .setting-library-content-heading { display: none; }
 .setting-writing-board { overflow: hidden; background: var(--writing-surface); border: 1px solid var(--dsw-alias-border-l2, var(--line-strong)); border-radius: 12px; box-shadow: none; }
 .setting-writing-board .setting-library-content-field > textarea { flex: 1; width: 100%; min-height: 0; resize: none; border: 0; border-radius: 0; padding: 26px 28px 28px; background: transparent; color: color-mix(in srgb, var(--text) 86%, var(--writing-surface)); font-size: 14px; line-height: 22px; }
-.setting-writing-board:focus-within { border-color: color-mix(in srgb, var(--blue) 40%, var(--dsw-alias-border-l2, var(--line-strong))); }
+.setting-writing-board:not(.editor-input-surface):focus-within { border-color: color-mix(in srgb, var(--blue) 40%, var(--dsw-alias-border-l2, var(--line-strong))); }
+.setting-writing-board.editor-input-surface { --writing-surface: var(--editor-input-surface); }
+.setting-writing-board.editor-input-surface .setting-editor-status { color: var(--editor-input-secondary); }
 .setting-editor-status { display: flex; justify-content: space-between; flex-shrink: 0; padding: 10px 24px 14px; font-size: 12px; color: var(--muted); }
 .setting-editor-status { align-items: center; }
 .setting-footer-tools { display: flex; align-items: center; gap: 16px; }
@@ -208,16 +206,16 @@
 .setting-icon-page-button { width: 28px; min-width: 28px; height: 28px; min-height: 28px; padding: 0; }
 @media (max-width: 1150px) {
   .setting-document { --pane-inset: 20px; }
-  .setting-document-title input { max-width: 220px; }
-}
-@media (max-width: 900px) {
-  .setting-document-title input { max-width: 170px; }
 }
 @media (prefers-reduced-motion: reduce) { .setting-pane-resizer::after { transition: none; } }
 .setting-workspace .setting-library-browser { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .setting-workspace .setting-library-tree { flex: 1; min-height: 0; overflow: auto; padding: 0; margin: 0; }
+.is-character-studio > .setting-directory :is(.rs-directory-content, .opening-directory-list, .preset-tools-list, .preset-prompt-tree) {
+  margin-inline-end: calc(var(--directory-scroll-gap) - var(--pane-inset));
+  padding-inline-end: calc(var(--directory-list-end-inset, 0px) + var(--pane-inset) - var(--directory-scroll-gap) - var(--dsh-scrollbar-width, 5px));
+  scrollbar-gutter: stable;
+}
 .is-character-studio .setting-directory .sidebar-scroll-area {
-  --directory-scroll-gap: 4px;
   flex: 1;
   height: auto;
   margin-inline-end: calc(var(--directory-scroll-gap) - var(--pane-inset));

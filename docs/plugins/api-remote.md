@@ -66,7 +66,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     writeFile: (owner: FrontendOwner, projectId: string, file: FrontendFileInput) => Promise<RemoteResult<FrontendWorkspace>>
   }
   interface TypertRemoteNamespace$656c65636b6f69417574686f7253637269707473 {
-    connect: (conversationId: string, version: string, signal?: AbortSignal) => RemoteStreamHandle<NativeAuthorRuleTask, NativeAuthorRuleReply>
+    connect: (conversationId: string, version: string, promptTransforms: boolean, signal?: AbortSignal) => RemoteStreamHandle<NativeAuthorRuleTask, NativeAuthorRuleReply>
     getSettings: (conversationId: string, version: string, identity: NativeAuthorScriptIdentity, target: 'script' | 'library', signal?: AbortSignal) => Promise<RemoteResult<NativeAuthorScriptSettings>>
     read: (conversationId: string) => Promise<RemoteResult<NativeAuthorScriptCatalog>>
     setSettings: (conversationId: string, version: string, identity: NativeAuthorScriptIdentity, target: 'script' | 'library', settingsJson: string, expectedRevision: number, signal?: AbortSignal) => Promise<RemoteResult<NativeAuthorScriptSettings>>
@@ -256,7 +256,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'eleckoiAuthorFrontends/updateProject': (owner: FrontendOwner, projectId: string, patch: FrontendJson) => Promise<RemoteResult<FrontendWorkspace>>
     'eleckoiAuthorFrontends/workspace': (owner: FrontendOwner) => Promise<RemoteResult<FrontendWorkspace>>
     'eleckoiAuthorFrontends/writeFile': (owner: FrontendOwner, projectId: string, file: FrontendFileInput) => Promise<RemoteResult<FrontendWorkspace>>
-    'eleckoiAuthorScripts/connect': (conversationId: string, version: string, signal?: AbortSignal) => RemoteStreamHandle<NativeAuthorRuleTask, NativeAuthorRuleReply>
+    'eleckoiAuthorScripts/connect': (conversationId: string, version: string, promptTransforms: boolean, signal?: AbortSignal) => RemoteStreamHandle<NativeAuthorRuleTask, NativeAuthorRuleReply>
     'eleckoiAuthorScripts/getSettings': (conversationId: string, version: string, identity: NativeAuthorScriptIdentity, target: 'script' | 'library', signal?: AbortSignal) => Promise<RemoteResult<NativeAuthorScriptSettings>>
     'eleckoiAuthorScripts/read': (conversationId: string) => Promise<RemoteResult<NativeAuthorScriptCatalog>>
     'eleckoiAuthorScripts/setSettings': (conversationId: string, version: string, identity: NativeAuthorScriptIdentity, target: 'script' | 'library', settingsJson: string, expectedRevision: number, signal?: AbortSignal) => Promise<RemoteResult<NativeAuthorScriptSettings>>
@@ -440,7 +440,7 @@ export declare const TYPERT_REMOTE: TypertRemoteInfo<{
   readonly 'eleckoiAuthorFrontends/updateProject': TypertRemoteMethod<{ readonly 'owner': FrontendOwner; readonly 'projectId': string; readonly 'patch': FrontendJson }, FrontendWorkspace>
   readonly 'eleckoiAuthorFrontends/workspace': TypertRemoteMethod<{ readonly 'owner': FrontendOwner }, FrontendWorkspace>
   readonly 'eleckoiAuthorFrontends/writeFile': TypertRemoteMethod<{ readonly 'owner': FrontendOwner; readonly 'projectId': string; readonly 'file': FrontendFileInput }, FrontendWorkspace>
-  readonly 'eleckoiAuthorScripts/connect': TypertRemoteMethod<{ readonly 'conversationId': string; readonly 'version': string }, NativeAuthorRuleTask, 'stream', NativeAuthorRuleReply>
+  readonly 'eleckoiAuthorScripts/connect': TypertRemoteMethod<{ readonly 'conversationId': string; readonly 'version': string; readonly 'promptTransforms': boolean }, NativeAuthorRuleTask, 'stream', NativeAuthorRuleReply>
   readonly 'eleckoiAuthorScripts/getSettings': TypertRemoteMethod<{ readonly 'conversationId': string; readonly 'version': string; readonly 'identity': NativeAuthorScriptIdentity; readonly 'target': 'script' | 'library' }, NativeAuthorScriptSettings>
   readonly 'eleckoiAuthorScripts/read': TypertRemoteMethod<{ readonly 'conversationId': string }, NativeAuthorScriptCatalog>
   readonly 'eleckoiAuthorScripts/setSettings': TypertRemoteMethod<{ readonly 'conversationId': string; readonly 'version': string; readonly 'identity': NativeAuthorScriptIdentity; readonly 'target': 'script' | 'library'; readonly 'settingsJson': string; readonly 'expectedRevision': number }, NativeAuthorScriptSettings>

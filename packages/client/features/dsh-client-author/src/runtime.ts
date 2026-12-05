@@ -330,7 +330,7 @@ export class NativeAuthorClient {
     try {
       await session.start()
       if (this.closed || revision !== this.revision || current.abort.signal.aborted) return
-      current.stream = authorRuleStream(this.options.remote, catalog.conversationId, catalog.version, current.abort.signal, () => {
+      current.stream = authorRuleStream(this.options.remote, catalog.conversationId, catalog.version, session.hasPromptTransforms, current.abort.signal, () => {
         if (this.current === current && !current.abort.signal.aborted) this.publish({ ...this.snapshot, status: 'starting', error: '' })
       })
       const iterator = current.stream[Symbol.asyncIterator]()
@@ -361,7 +361,7 @@ export class NativeAuthorClient {
         }
         if (task.kind === 'ready') { this.publish({ ...this.snapshot, status: 'ready', error: '' }); continue }
         if (task.kind === 'cancel') { current.session.cancel(task.runId); runs.delete(task.runId) }
-        else if (task.kind === 'process') {
+        else {
           runs.add(task.runId)
           // Delivery stays live while an asynchronous author rule is awaiting work.
           void (async () => {
@@ -371,12 +371,14 @@ export class NativeAuthorClient {
                 this.settingsSnapshotRevision++
                 current.session.updateSettings(task.scriptSettings)
               }
-              const stateJson = await current.session.apply(task.runId, task.stage, task.stateJson, task.beforeJson)
-              if (!signal.aborted && !current.abort.signal.aborted) await reply({ id: task.id, ok: true, stateJson })
+              const payload = task.kind === 'prompt'
+                ? { promptMessagesJson: await current.session.applyPrompt(task.runId, task.messagesJson) }
+                : { stateJson: await current.session.apply(task.runId, task.stage, task.stateJson, task.beforeJson) }
+              if (!signal.aborted && !current.abort.signal.aborted) await reply({ id: task.id, ok: true, ...payload })
             } catch (error) {
               if (!signal.aborted && !current.abort.signal.aborted) await reply({ id: task.id, ok: false, message: failureMessage(error) })
             } finally {
-              if (task.stage === 'afterSchema') runs.delete(task.runId)
+              if (task.kind === 'prompt' || task.stage === 'afterSchema') runs.delete(task.runId)
             }
           })().catch(error => { if (!signal.aborted && !current.abort.signal.aborted) this.fail(error) })
         }

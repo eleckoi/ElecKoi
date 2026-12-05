@@ -38,7 +38,7 @@ function isTextInput(target) {
   return Boolean(target?.closest?.("input, textarea, select, [contenteditable='true']"));
 }
 
-function destinationParent(config, selected) {
+function destinationParent(selected) {
   if (selected.kind === "object" && selected.value?.id !== "fixed-variable-initialization-object") return selected.value.id;
   if (selected.kind === "variable") return selected.value?.objectId || "";
   return "";
@@ -177,7 +177,7 @@ export const VariableConfigPanel = forwardRef(function VariableConfigPanel({ cha
   function clearClipboard() { clipboardRef.current = null; setClipboard(null); }
 
   function parentForNewNode() {
-    return destinationParent(configRef.current, selectedVariableNode(configRef.current, selectedKey));
+    return destinationParent(selectedVariableNode(configRef.current, selectedKey));
   }
 
   function addNode(kind, parentOverride) {
@@ -200,6 +200,7 @@ export const VariableConfigPanel = forwardRef(function VariableConfigPanel({ cha
       setSelectedKey(nodeKey("variable", variable.id));
     }
     openEditor();
+    if (!compact) requestAnimationFrame(() => nameInputRef.current?.select());
     setContextMenu(null);
   }
 

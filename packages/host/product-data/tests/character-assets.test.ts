@@ -10,6 +10,7 @@ import { CharacterAssetRepository } from '../src/domain/characterAssets'
 import { decodeCharacterCard } from '../src/domain/characterTransfer/characterCardFormats'
 import { readPngArchive, removePngArchive, writePngText } from '../src/storage/media/PngTextChunkCodec'
 import { readZipEntries } from '../src/storage/archive/readZipEntries'
+import { CURRENT_SCHEMA_VERSION } from '../src/storage/sqlite/schemaVersion'
 import { LocalMediaStore } from '@eleckoi/dsh-product-data/media'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -67,7 +68,7 @@ describe('character asset library', () => {
     expect(reopened.data.characterAssets().list('legacy').items).toHaveLength(1)
     const after = new Database(join(source.root, 'product.sqlite'), { readonly: true })
     try {
-      expect(after.pragma('user_version', { simple: true })).toBe(20)
+      expect(after.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION)
       expect(after.prepare('SELECT pendingLegacyMedia FROM character_cast_members').pluck().get()).toBe(0)
       expect(after.prepare('SELECT * FROM characters').all()).toEqual(card)
       expect(after.prepare('SELECT * FROM chat_sessions').all()).toEqual(chats)

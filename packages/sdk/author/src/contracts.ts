@@ -1,6 +1,6 @@
 import type { AuthorVariablePatch } from './variables'
 import type { AuthorEditorLibraryVersions, AuthorEditorLibrarySaveResult } from './editor-versions'
-import type { AuthorVariableRule } from './scripts'
+import type { AuthorPromptTransform, AuthorVariableRule } from './scripts'
 import type { AuthorAgentTrajectory } from './trajectory'
 export * from './trajectory'
 
@@ -435,6 +435,10 @@ export interface ElecKoiAuthorApi {
     /** Accepts a native document; relative resources resolve against the owning script file. */
     openPanel(panel: AuthorScriptPanel): Promise<{ id: string }>
     closePanel(id: string): Promise<{ closed: boolean }>
+  }
+  readonly prompt: {
+    /** Register during script startup. Updates only text in the model request. */
+    registerTransform(transform: AuthorPromptTransform): () => void
   }
   readonly variables: {
     getState(options?: { messageId?: string }): Promise<Record<string, unknown>>

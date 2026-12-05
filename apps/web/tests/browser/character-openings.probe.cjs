@@ -23,13 +23,13 @@ app.whenReady().then(async () => {
   async function checkCastInspector() {
     await evaluate('document.querySelector(\'button[aria-label="登场角色"]\').click()');
     const input = '.character-cast-role-name-input input';
-    const heading = '.character-cast-inspector-title-wrap h3';
+    const heading = '.character-cast-card.is-selected .character-cast-card-name';
     await wait(`!!document.querySelector(${JSON.stringify(input)})`);
     const measure = `(() => {
       const inspector = document.querySelector('.character-cast-inspector');
-      const title = inspector.querySelector(${JSON.stringify(heading)});
+      const title = document.querySelector(${JSON.stringify(heading)});
       const bounds = inspector.getBoundingClientRect();
-      const selectors = ['.character-cast-inspector-topbar', '.character-cast-inspector-head-actions',
+      const selectors = ['.character-cast-delete-icon',
         '.character-cast-inspector-portrait-btn', '.character-cast-role-name-input', '.character-cast-crop-action-btn'];
       return {
         width: bounds.width,
@@ -47,8 +47,52 @@ app.whenReady().then(async () => {
     if (after.outside.length || !after.truncated || before.width !== after.width || before.portraitWidth !== after.portraitWidth) {
       throw new Error('Long cast name widened the inspector content: ' + JSON.stringify({ before, after }));
     }
-    await evaluate('document.querySelector(".character-cast-inspector-head-actions button").click()');
+    const toolbar = await evaluate(`(() => {
+      const bar = document.querySelector('.character-cast-topbar');
+      const [create, save] = bar.querySelectorAll('button');
+      const bounds = bar.getBoundingClientRect();
+      const inspector = document.querySelector('.character-cast-inspector');
+      const inspectorBounds = inspector.getBoundingClientRect();
+      const gallery = document.querySelector('.character-cast-gallery-pane').getBoundingClientRect();
+      const reference = document.createElement('div');
+      reference.style.borderBottom = '0.5px solid var(--dsw-alias-border-l3)';
+      document.body.append(reference);
+      const divider = getComputedStyle(reference).borderBottom;
+      reference.remove();
+      const castDivider = getComputedStyle(inspector);
+      const deleteButton = inspector.querySelector('.character-cast-portrait-heading button[aria-label="删除角色"]');
+      const portrait = inspector.querySelector('.character-cast-inspector-portrait-btn').getBoundingClientRect();
+      const portraitHeading = inspector.querySelector('.character-cast-portrait-heading').getBoundingClientRect();
+      const createBox = create.getBoundingClientRect(), saveBox = save.getBoundingClientRect();
+      return { label: save.textContent.trim(), leftAligned: createBox.right <= saveBox.left && saveBox.right <= bounds.right,
+        sameRow: Math.abs(createBox.top - saveBox.top) < 1, enabled: !save.disabled,
+        sharedRow: Math.abs(bounds.right - inspectorBounds.right) < 1 && Math.abs(bounds.bottom - gallery.top) < 1
+          && inspectorBounds.top >= bounds.bottom && !inspector.querySelector('header'),
+        divider: getComputedStyle(bar).borderBottom === divider && (innerWidth > 900 ? castDivider.borderInlineStart : castDivider.borderTop) === divider,
+        deleteIcon: deleteButton?.disabled && deleteButton.querySelector('svg') && !deleteButton.textContent.trim()
+          && Math.abs(deleteButton.getBoundingClientRect().right - portraitHeading.right) < 1 && deleteButton.getBoundingClientRect().bottom <= portrait.top
+          && !inspector.querySelector('.character-cast-inspector-footer') };
+    })()`);
+    if (toolbar.label !== '保存更改' || !toolbar.leftAligned || !toolbar.sameRow || !toolbar.enabled
+      || !toolbar.sharedRow || !toolbar.divider || !toolbar.deleteIcon) {
+      throw new Error('Unexpected cast toolbar layout: ' + JSON.stringify(toolbar));
+    }
+    await evaluate('document.querySelector(".character-cast-topbar button:last-child").click()');
     await wait(`window.castSaved()[0].name === ${JSON.stringify(name)}`);
+    await evaluate('document.querySelector(".character-cast-topbar button").click()');
+    await wait('!!document.querySelector("#character-cast-new-role-name")');
+    await evaluate('document.querySelector("#character-cast-new-role-name").focus()');
+    await win.webContents.insertText('合成待删除角色');
+    await evaluate('document.querySelector("#character-cast-new-role-form").requestSubmit()');
+    await wait('!!document.querySelector(".character-cast-delete-icon:enabled")');
+    await evaluate('document.querySelector(".character-cast-delete-icon").click()');
+    await wait('Array.from(document.querySelectorAll("[role=dialog]")).some(dialog => dialog.textContent.includes("删除「合成待删除角色」？"))');
+    await evaluate(`Array.from(document.querySelectorAll('.character-cast-modal button')).find(button => button.textContent.trim() === '取消').click()`);
+    await wait('document.querySelector(".character-cast-card.is-selected .character-cast-card-name").textContent === "合成待删除角色"');
+    await evaluate('document.querySelector(".character-cast-delete-icon").click()');
+    await wait('Array.from(document.querySelectorAll(".character-cast-modal button")).some(button => button.textContent.trim() === "删除")');
+    await evaluate(`Array.from(document.querySelectorAll('.character-cast-modal button')).find(button => button.textContent.trim() === '删除').click()`);
+    await wait('document.querySelectorAll(".character-cast-card").length === 1 && document.querySelector(".character-cast-topbar button:last-child").disabled');
     return true;
   }
   try {
@@ -76,20 +120,56 @@ app.whenReady().then(async () => {
         await evaluate('document.fonts.ready');
         await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
         const check=(value,message)=>{if(!value)throw Error(message)}, actions={};
+        const surface = theme === 'dark' ? 'rgb(37, 38, 41)' : await evaluate(`(() => {
+          const reference = document.createElement('div');
+          reference.style.backgroundColor = 'var(--dsw-alias-bg-module-platform)';
+          document.body.append(reference);
+          const color = getComputedStyle(reference).backgroundColor;
+          reference.remove();
+          return color;
+        })()`);
+        const border = theme === 'dark' ? 'rgb(65, 68, 74)' : 'rgb(211, 211, 211)';
+        const focus = theme === 'dark' ? 'rgb(128, 159, 225)' : 'rgb(68, 108, 192)';
         const click=async selector=>{await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);await new Promise(r=>setTimeout(r,100))};
         const textClick=async (selector,text)=>{await evaluate(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(selector)})].find(e=>e.textContent.trim()===${JSON.stringify(text)});if(!e)throw Error('Missing '+${JSON.stringify(text)});e.click()})()`);await new Promise(r=>setTimeout(r,100))};
         const input=async(selector,value)=>{await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.focus();e.select()})()`);await win.webContents.insertText(value);await new Promise(r=>setTimeout(r,100))};
         const snapshot=async name=>{await evaluate('document.getAnimations().forEach(a=>a.finish())');await win.webContents.capturePage();await new Promise(r=>setTimeout(r,150));writeFileSync(join(dirname(reportPath),name+'.png'),(await win.webContents.capturePage()).toPNG())};
+        check(await evaluate(`(() => {
+          const heading = document.querySelector('.editor-window-caption h1');
+          const { left, right } = heading.getBoundingClientRect();
+          return heading.textContent === '开场白' && Math.abs((left + right) / 2 - innerWidth / 2) < 1
+            && !document.querySelector('.character-studio-toolbar h1');
+        })()`), 'Opening caption must be centered, with no duplicate workspace title');
         const layout=await evaluate(`(()=>{const r=s=>document.querySelector(s).getBoundingClientRect().toJSON();return {navigation:[...document.querySelectorAll('.character-editor-navigation button')].map(e=>e.getAttribute('aria-label')),directory:r('.setting-directory'),editor:r('.setting-document'),header:r('.character-studio-toolbar'),board:r('.opening-writing'),immersive:r('.setting-immersive-host button'),create:r('.setting-toolbar-create'),save:r('.setting-document-save'),overflow:document.documentElement.scrollWidth>innerWidth,editors:document.querySelectorAll('.cm-editor').length,font:getComputedStyle(document.querySelector('.cm-content')).fontSize,trees:document.querySelectorAll('.character-openings-panel [role=tree]').length,tabs:document.querySelectorAll('.character-openings-panel [role=tab]').length,switches:document.querySelectorAll('.character-openings-panel [role=switch]').length}})()`);
         check(!layout.overflow && layout.header.top===40 && layout.directory.top===layout.header.bottom && layout.editor.top===layout.header.bottom && layout.directory.width===Math.min(480,Math.max(260,layout.header.width-388)) && layout.editor.left-layout.directory.right===1 && layout.directory.bottom===layout.editor.bottom,'Opening desktop geometry: '+JSON.stringify(layout));
         check(await evaluate('!!document.querySelector(".opening-list-item .opening-card-excerpt")'), 'Opening list must show a body excerpt');
-        check(layout.create.right<layout.save.left && layout.editors===1 && layout.font==='14px' && !layout.trees && !layout.tabs && !layout.switches,'Flat list / single body / directory save');
+        check(Math.abs(layout.create.left-layout.header.left-28)<1 && layout.create.right<layout.save.left && layout.editors===1 && layout.font==='14px' && !layout.trees && !layout.tabs && !layout.switches,'Flat list / single body / directory save');
         check(await evaluate(`(() => {
           const add = document.querySelector('.opening-body-toolbar .opening-add-button');
           const search = document.querySelector('[aria-label="搜索开场白"]').parentElement;
           return add?.textContent.trim() === '添加段落' && !document.querySelector('[aria-label="预览开场白"]')
-            && getComputedStyle(search).backgroundColor === 'rgba(0, 0, 0, 0)';
+            && getComputedStyle(search).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(search).borderTopWidth === '1px'
+            && [document.querySelector('[aria-label="标题"]').parentElement,
+              document.querySelector('[aria-label="关联变量版本"]'), document.querySelector('.opening-writing')]
+              .every(field => getComputedStyle(field).backgroundColor === '${surface}');
         })()`), 'Opening actions and transparent search must match the editor');
+        check(await evaluate(`(() => {
+          const list = document.querySelector('.opening-directory-list');
+          const directory = list.closest('.setting-directory');
+          const card = list.querySelector('.opening-list-item');
+          const board = document.querySelector('.opening-writing');
+          return Math.abs(directory.getBoundingClientRect().right - list.getBoundingClientRect().right - 4) < 1
+            && getComputedStyle(card).borderTopColor === '${border}' && getComputedStyle(board).borderTopColor === '${border}';
+        })()`), 'The opening scrollbar must sit near the divider and cards must match the writing board border');
+        check(await evaluate(`(() => {
+          const select = document.querySelector('[aria-label="关联变量版本"]');
+          const style = getComputedStyle(select);
+          const singleBorder = style.borderTopWidth === '1px' && style.borderTopColor === '${border}' && style.boxShadow === 'none';
+          select.focus();
+          const focused = style.borderTopColor === '${focus}' && style.boxShadow === 'none';
+          select.blur();
+          return singleBorder && focused;
+        })()`), 'The linked variable picker must use one border, including on focus');
         check(layout.immersive.bottom<=layout.board.bottom && layout.immersive.right<=layout.board.right && layout.immersive.left>layout.board.left+layout.board.width/2,'Immersion should live inside lower right');
         await snapshot(`character-openings-${theme}-${width}`);
         await click('[aria-label="新建开场白"]');await input('[aria-label="标题"]','备用测试');
@@ -141,11 +221,48 @@ app.whenReady().then(async () => {
           await evaluate('document.querySelector(".opening-directory-list").dispatchEvent(new MouseEvent("mousedown",{bubbles:true,button:0}))');await wait('!!document.querySelector(".setting-document-empty")');check(await evaluate('!!document.querySelector(".setting-document-save") && !document.querySelector(".cm-editor")'),'Empty selection lost save or mounted body');await snapshot('character-openings-empty-selection');await click('[aria-label="新建开场白"]');await click('.setting-document-save');actions.emptySelection=true;
           await evaluate('document.querySelector("[aria-label=调整目录宽度]").focus()');win.webContents.sendInputEvent({type:'keyDown',keyCode:'RIGHT'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'RIGHT'});await new Promise(r=>setTimeout(r,100));check(await evaluate('document.querySelector(".setting-directory").getBoundingClientRect().width===496'),'Resize failed');actions.resize=true;
         }
-        await click('button[aria-label="设定库"]');await wait('!!document.querySelector(".is-setting-library .setting-workspace")');check(await evaluate('!document.querySelector(".opening-list-item") && !document.querySelector("[role=tree]").textContent.includes("开场白")'),'Openings leaked into settings tree');await click('button[aria-label="开场白"]');await wait('document.querySelectorAll(".opening-list-item").length===2');actions.reopen=true;
+        await click('button[aria-label="设定库"]');await wait('!!document.querySelector(".is-setting-library .setting-workspace")');check(await evaluate('!document.querySelector(".opening-list-item") && !document.querySelector("[role=tree]").textContent.includes("开场白")'),'Openings leaked into settings tree');
+        await textClick('.setting-library-tree-label', '合成设定');
+        await wait('!!document.querySelector(".is-setting-library .setting-writing-board")');
+        check(await evaluate(`(() => {
+          const board = document.querySelector('.is-setting-library .setting-writing-board');
+          const heading = getComputedStyle(document.querySelector('.is-setting-library .setting-document-title h2'));
+          const styles = getComputedStyle(board);
+          const bordered = styles.borderColor !== 'rgba(0, 0, 0, 0)' && parseFloat(styles.borderTopWidth) > 0 && styles.boxShadow === 'none';
+          board.querySelector('.cm-content').focus();
+          return bordered && styles.backgroundColor === '${surface}' && styles.boxShadow !== 'none'
+            && heading.backgroundColor === 'rgba(0, 0, 0, 0)' && heading.borderTopWidth === '0px'
+            && !document.querySelector('.is-setting-library .setting-document-title input');
+        })()`), 'The setting body must be filled while the heading has no fill or frame');
+        await click('button[aria-label="开场白"]');await wait('document.querySelectorAll(".opening-list-item").length===2');actions.reopen=true;
         actions.castLongName = await checkCastInspector();
         reports.push({desktop:true,width,height,theme,layout,actions});continue;
       }
 
+    }
+    win.setContentSize(1440, 900);
+    await win.loadURL(`${pathToFileURL(htmlPath).href}?catalog`);
+    for (const theme of ['light', 'dark']) for (const type of ['character', 'preset']) {
+      const trigger = `[data-catalog-trigger="${type}"]`;
+      await wait(`!!document.querySelector(${JSON.stringify(trigger)})`);
+      await evaluate(`document.documentElement.dataset.theme = '${theme}'; document.body.toggleAttribute('data-ds-dark-theme', '${theme}' === 'dark'); document.querySelector(${JSON.stringify(trigger)}).click()`);
+      await wait('!!document.querySelector(".catalog-card-dialog-close")');
+      await evaluate('document.getAnimations().forEach(animation => animation.finish())');
+      await win.webContents.capturePage();
+      await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      await wait(`document.querySelector('.catalog-card-dialog-close').getBoundingClientRect().width >= 39 && [...document.querySelectorAll('.catalog-card-dialog img')].every(image => image.complete)`);
+      const style = await evaluate(`(() => {
+        const close = document.querySelector('.catalog-card-dialog-close');
+        const css = getComputedStyle(close), background = css.backgroundColor;
+        const opacity = Number(background.match(/\\/ ([\\d.]+)/)?.[1] ?? 1);
+        return { radius: css.borderTopLeftRadius, width: css.width, height: css.height, opacity, label: close.getAttribute('aria-label'), focused: close === document.activeElement };
+      })()`);
+      if (style.radius !== '50%' || style.width !== style.height || style.opacity > .1 || style.label !== '关闭' || !style.focused) {
+        throw new Error('Catalog detail close must be round, lightly tinted and keyboard-accessible: ' + JSON.stringify({ type, theme, style }));
+      }
+      writeFileSync(join(dirname(reportPath), `catalog-${type}-${theme}.png`), (await win.webContents.capturePage()).toPNG());
+      await evaluate('document.querySelector(".catalog-card-dialog-close").click()');
+      await wait('!document.querySelector(".catalog-card-dialog")');
     }
     writeFileSync(reportPath, JSON.stringify(reports)); app.exit(0);
   } catch (error) {

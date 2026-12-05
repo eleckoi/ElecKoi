@@ -133,7 +133,26 @@ app.whenReady().then(async () => {
       writeFileSync(reportPath, JSON.stringify({ status: 'running', stage, measurements, actions }));
       await win.loadURL(pathToFileURL(join(directory, `${kind}.html`)).href + '?long=' + mode); await wait('.character-editor-navigation');
       await textClick('.character-editor-navigation button', kind === 'setting' ? '设定库' : kind === 'variable' ? '变量' : '开场白');
-      if (kind === 'variable') { await wait('.variable-tree-label'); await textClick('.variable-tree-label', '好感度'); }
+      if (kind === 'variable') {
+        await wait('.variable-tree-label');
+        await textClick('.variable-tree-label', '变量运行配置');
+        await wait('.vv-writing-board');
+        const surface = await run(`getComputedStyle(document.body).getPropertyValue('--editor-input-surface').trim()`);
+        const hasFill = selector => run(`(() => {
+          const reference = document.createElement('div');
+          reference.style.backgroundColor = ${JSON.stringify(surface)};
+          document.body.append(reference);
+          const color = getComputedStyle(reference).backgroundColor;
+          reference.remove();
+          const fields = [...document.querySelectorAll(${JSON.stringify(selector)})];
+          return fields.length > 0 && fields.every(field => getComputedStyle(field).backgroundColor === color);
+        })()`);
+        check(await hasFill('.vv-writing-board'), 'Variable initial state must use the editor fill');
+        await textClick('[role=tab]', '校验规则');
+        check(await hasFill('.vv-writing-board'), 'Variable validation rules must use the editor fill');
+        await textClick('.variable-tree-label', '好感度');
+        check(await hasFill('.vv-long-input'), 'Variable descriptions and update rules must use the editor fill');
+      }
       else if (kind === 'setting') {
         await click('.setting-library-tree-label[title="合成人设"]');
         if (!await run('!!document.querySelector(".cm-content[aria-label=设定正文]")')) {

@@ -34,6 +34,43 @@ async function readLibrary(ctx: Context, characterId: string): Promise<SettingLi
 
 Host 插件从 @eleckoi/dsh-product-api 导入 Context 贡献；业务数据类型从该包的 /types 导入。Client 不能注入 Host 服务，跨端使用 [DSH Remote](remote.md)。
 
+## 处理即将发送的角色对话消息
+
+Host 插件通过 `eleckoiModelRequestTransforms` 注册处理器。角色主 Agent 或子 Agent 组装请求后，Host 在作者脚本完成后、发送阶段 EJS 渲染前，把包含工具调用与回执的完整消息列表交给插件。实际请求记录取发送时的处理结果。各阶段与等待机制见[角色对话的处理顺序](roleplay-pipeline.md)。
+
+```ts
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@eleckoi/dsh-client-roleplay/host-types'
+
+export const inject = ['eleckoiModelRequestTransforms']
+
+export function apply(ctx: Context) {
+  ctx.effect(() => ctx.eleckoiModelRequestTransforms.register({
+    id: 'my-plugin/request-messages',
+    order: 10,
+    async transform(messages, request) {
+      request.signal?.throwIfAborted()
+      // Read-only observation. Return a new list to change what the model receives.
+      return undefined
+    },
+  }))
+}
+```
+
+处理器可以返回新的完整列表或返回 `undefined` 沿用收到的列表。新增消息提供唯一 `id`、`role`、`source` 和合法的 `content`；工具调用与结果保持配对。插件卸载时通过 effect 解除注册。处理器可能因同一步请求重新组装而再次执行，适合生成请求内容。会话历史仍由 DSH Session 管理。
+
+### 筛选本轮设定
+
+`eleckoiSettingSelectionTransforms.register({ id, order, transform })` 在关键词匹配前接收角色设定候选。已标记的正文 EJS 会在组装前单独提前渲染，筛选处理器收到的 `content` 是候选原稿。处理器返回要保留的候选 ID，或返回 `undefined` 沿用上一份结果。当前对话、根 Session 和本轮玩家输入从处理上下文读取。同一轮对同一份设定库复用筛选结果，直插、必读缓存、Glob、Grep、Read 和模板引用一起使用该结果。库被工具更新后，更新后的候选重新筛选。
+
+候选来自当前已启用且可直插或由工具读取的普通设定。关键词匹配、插入位置和读写权限仍按设定配置执行。筛选作用于本轮新取用的设定，原库和历史消息仍是各自的正式记录。
+
+### 处理保存前的角色回复
+
+`eleckoiRoleplayReplyTransforms.register({ id, order, transform })` 接收已经完成的角色正文。每段包含 `text`，回复工具提交的正文也会带有 `speaker`。处理器可按原段落顺序返回等量的正文字符串，或返回 `undefined` 保留已有结果。身份、工具调用标识和工具回执由原有逻辑管理。
+
+原生角色正文和回复工具走同一接口。DSH 继续发布流式片段，在保存前收到处理过的完成块。接着显示、续聊与回放都从正式 Session 读取已完成的正文。过程说明、其他工具调用和失败或取消的输出沿各自原有流程处理。
+
 ## 各服务负责什么
 
 | 服务 | 公开类型入口 | 做什么 |

@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import { resolvePlacedSettingTemplates } from '../../src/host/setting-library-tools.mjs'
 import { DELEGATED_REPLY_NOTICE, delegatedReplyNoticeText } from '../../src/host/roleplay-reply-tool.mjs'
 import { HIDDEN_TOOL_TIMELINE_PROMPT_POSITION_ID } from '../../../../../shared/src/contracts/presets/builtIns'
 
 import {
   installConversationContext,
+  finalizeConversationRequest,
   projectRequestInput,
   projectCurrentUserPrompt,
   projectRequestMessages,
@@ -32,6 +32,14 @@ function context(entries, promptPositions = []) {
     history: [],
     settingLibrary: { entries, promptPositions }
   }
+}
+
+async function requestWithTemplates(source, messages, history, state, host = {}) {
+  const projection = requestProjectionSnapshot(source)
+  const prepared = { messages: projectRequestInput(messages, projection, {}), plan: projection.plan,
+    settingLibrary: source.settingLibrary }
+  return finalizeConversationRequest(host, { id: 'synthetic-setting-request' }, { settings: { history } },
+    { messages }, prepared, { isSubagent: false, readVariables: () => ({ enabled: true, state }) })
 }
 
 describe('DSH conversation context', () => {
@@ -121,7 +129,7 @@ describe('DSH conversation context', () => {
   it('registers prompt assembly and request projection without adding setup messages', () => {
     const release = vi.fn()
     const agentCtx = { on: vi.fn(() => release) }
-    const agent = { ctx: agentCtx, id: 'synthetic-session' }
+    const agent = { ctx: agentCtx, id: 'synthetic-session', session: { header: {} } }
     const dispose = installConversationContext(agent, 'unused-root', { capture: vi.fn() })
     expect(agentCtx.on).toHaveBeenCalledWith('system-prompt/assemble', expect.any(Function))
     expect(agent.projectModelRequest).toEqual(expect.any(Function))
@@ -216,7 +224,7 @@ describe('DSH conversation context', () => {
       snapshotEvents: () => [{ seq: 9, type: 'step/start', time: 2_345, data: { turn: 2, step: 1 } }]
     }
     const agentCtx = {
-      sessionProjections: { stateOf: () => ({ inputs: [{ messageId: nativeMessages.findLast(item => item.source.kind === 'user').id }] }) },
+      sessionProjections: { stateOf: () => ({ inputs: [{ turn: 2, messageId: nativeMessages.findLast(item => item.source.kind === 'user').id }] }) },
       on: vi.fn(() => vi.fn())
     }
     agentCtx.eleckoiRuntimeContexts = contexts
@@ -238,7 +246,8 @@ describe('DSH conversation context', () => {
     nativeMessages.slice(0, -1).forEach((message, index) => expect(result.messages[index + 1]).toBe(message))
     expect(text(result.messages.at(-1))).toBe('当前问题（已处理）')
     expect(session.append).not.toHaveBeenCalled()
-    expect(previews.capture).toHaveBeenCalledWith(session, expect.objectContaining({ messages: result.messages }), [], { round: 1, turn: 2, step: 1 })
+    expect(previews.capture).toHaveBeenCalledWith(session, expect.objectContaining({ messages: result.messages }), [],
+      { round: 1, turn: 2, step: 1, inputMessageId: nativeMessages.findLast(item => item.source.kind === 'user').id })
     expect(text(nativeMessages.findLast(message => message.source.kind === 'user'))).toBe('当前问题')
     expect(recordedEvents.some(event => event.type === 'eleckoi/request-context')).toBe(false)
     expect(recordedEvents).toEqual([])
@@ -316,10 +325,11 @@ describe('DSH conversation context', () => {
   it('projects the full mixed body into the chosen position while keeping the saved template', async () => {
     const body = '首段\n<% if (getvar("oil") === 0) { %>灯塔熄灭。\n<% } %>尾段'
     const source = context([{ ...setting('mixed', body, 'insert_point_3', 1), contentMode: 'ejs' }])
-    const lit = await resolvePlacedSettingTemplates(source, [], { oil: 1 })
-    const dark = await resolvePlacedSettingTemplates(source, [], { oil: 0 })
-    expect(requestProjectionPlan(lit)).toEqual([expect.objectContaining({ anchor: 'insert_point_3', content: '首段\n尾段' })])
-    expect(requestProjectionPlan(dark)[0].content).toBe('首段\n灯塔熄灭。\n尾段')
+    const messages = [message('user', '当前输入', { kind: 'user' })]
+    const lit = await requestWithTemplates(source, messages, [], { oil: 1 })
+    const dark = await requestWithTemplates(source, messages, [], { oil: 0 })
+    expect(lit.map(text)).toEqual(['首段\n尾段', '当前输入'])
+    expect(dark.map(text)).toEqual(['首段\n灯塔熄灭。\n尾段', '当前输入'])
     expect(source.settingLibrary.entries[0].content).toBe(body)
   })
 
@@ -336,8 +346,8 @@ describe('DSH conversation context', () => {
     const requestFor = async (libraryContext, input) => {
       const messages = [message('user', '上一问', { kind: 'user' }),
         message('assistant', '上一答', { kind: 'model' }), message('user', input, { kind: 'user' })]
-      const rendered = await resolvePlacedSettingTemplates(libraryContext, visibleDialogueHistory(messages), {})
-      return projectRequestInput(messages, requestProjectionSnapshot({ ...rendered, historyMode: 'prefix' }), {}).map(text)
+      const rendered = await requestWithTemplates(libraryContext, messages, visibleDialogueHistory(messages), {})
+      return rendered.map(text)
     }
     expect(await requestFor(source, '午夜到了')).toEqual(['上一问', '上一答', '午夜到了'])
 
@@ -356,9 +366,9 @@ describe('DSH conversation context', () => {
       { ...setting('正常模板', '<%= "保留文字" %>', 'insert_point_3', 2), contentMode: 'ejs' }
     ])
     const warn = vi.fn()
-    const rendered = await resolvePlacedSettingTemplates(source, [], {}, { logger: { warn } })
     const messages = [message('user', '当前输入', { kind: 'user' })]
-    expect(projectRequestInput(messages, requestProjectionSnapshot(rendered), {}).map(text)).toEqual(['保留文字', '当前输入'])
+    const rendered = await requestWithTemplates(source, messages, [], {}, { logger: { warn } })
+    expect(rendered.map(text)).toEqual(['保留文字', '当前输入'])
     expect(warn).toHaveBeenCalledOnce()
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('getwi 找不到设定：缺失素材'))
     expect(source.settingLibrary.entries[0]).toEqual(broken)

@@ -1,6 +1,6 @@
 ---
 name: eleckoi-character-authoring
-description: 在 ElecKoi 创作工作室新建或修改角色卡、单人或多人登场角色、开场白、设定、变量、后台脚本、按钮面板或配置版本时使用。楼层界面、独立项目和资产按任务加载对应技能。
+description: 在 ElecKoi 创作工作室新建或修改角色卡、单人或多人登场角色、开场白、设定、变量、自定义宏、后台脚本、按钮面板或配置版本时使用。楼层界面、独立项目和资产按任务加载对应技能。
 ---
 
 # 角色卡创作
@@ -17,5 +17,9 @@ description: 在 ElecKoi 创作工作室新建或修改角色卡、单人或多�
 4. 保存后按实际回执核对。溢出沿 eleckoi_call_capability 的 result 续读，不再执行原写入。
 
 修改配置前读取 `references/configurations.md` 中的对应领域；需要原生脚本、按钮或 SDK 时再读取 `references/author-sdk.md`，按需查询 `references/author-sdk-reference.md`。通过 Host 文件读取工具访问这些随包文件，不假定当前工作区是 ElecKoi 源码，也不用 shell 直接读取 app.asar。
+
+## 自定义宏
+
+遇到占位符替换、骰子宏或带参数的宏，先读 `references/custom-macros.md`。用原生脚本的 `api.prompt.registerTransform` 处理发给模型的消息，用 `scripts` 能力保存和启用，并核对实际请求。普通 EJS 正文在宏展开后执行。需要在组装前计算某条设定正文时，在启用的 EJS 设定第一行写 `<%# eleckoi:prepare %>`，用法也在这份参考里。
 
 常规角色卡保留聊天楼层：正则将标记或文本转换成楼层 HTML，正文也可直接包含 HTML，使用 eleckoi-message-frontends。后台脚本可配套维护变量、监听事件、注册按钮和打开面板；按需读作者 SDK，不因此创建独立项目。需要自定义整套内容区交互结构时才使用 eleckoi-character-frontends。导入或整理素材用 eleckoi-character-assets，参考按任务读取。

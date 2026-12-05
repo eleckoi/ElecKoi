@@ -46,7 +46,7 @@ function ImportLibraryVersion({ onImportVersion, disabled }) {
   </>;
 }
 
-export function EditorLibraryWorkspace({ label, scope, ownerScope, ownerId, onScopeChange, panelId, config, query, onQueryChange, createItems, selection, saving, disabled, save, onManage, onImportVersion, onVersionChange, inspector, children, directoryHeading, directoryActions, className = '' }) {
+export function EditorLibraryWorkspace({ label, scope, ownerScope, ownerId, onScopeChange, panelId, config, versionless = false, query, onQueryChange, createItems, selection, saving, disabled, save, onManage, onImportVersion, onVersionChange, inspector, children, directoryHeading, directoryActions, className = '' }) {
   const tUi = useProductTranslation();
   const { characterStudio } = useEditorPresentation();
   const root = useRef(null), drag = useRef(null);
@@ -90,10 +90,10 @@ export function EditorLibraryWorkspace({ label, scope, ownerScope, ownerId, onSc
     <aside className="setting-directory editor-heading-surface" aria-label={tUi('{value0}目录', { value0: label })}>
       {!characterStudio && heading}
       <EditorDirectorySearch label={tUi('搜索{value0}', { value0: label })} query={query} onQueryChange={onQueryChange}
-        selection={characterStudio ? selection : undefined} disabled={saving || disabled || (!directoryHeading && !config)} />
+        selection={characterStudio ? selection : undefined} disabled={saving || disabled || (!directoryHeading && !config && !versionless)} />
       {children}
-      <EditorWorkspaceVersion key={scope} label={tUi('选择{value0}版本', { value0: label })} config={config}
-        disabled={saving} onSelect={onVersionChange} onManage={onManage} />
+      {!versionless && <EditorWorkspaceVersion key={scope} label={tUi('选择{value0}版本', { value0: label })} config={config}
+        disabled={saving} onSelect={onVersionChange} onManage={onManage} />}
     </aside>
     <div className={`setting-pane-resizer${resizing ? ' is-dragging' : ''}`} role="separator" aria-label={tUi('调整目录宽度')} aria-orientation="vertical" aria-valuemin={260} aria-valuemax={max} aria-valuenow={actualWidth} tabIndex={0}
       title={tUi('拖动调整目录宽度，双击恢复')} onPointerDown={event => { if (event.button !== 0) return; event.preventDefault(); drag.current = { x: event.clientX, width: actualWidth }; event.currentTarget.setPointerCapture?.(event.pointerId); setResizing(true); }}

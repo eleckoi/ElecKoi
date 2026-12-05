@@ -23,9 +23,10 @@ vi.mock('../../src/modules/variables/index.js', () => ({ VariableConfigPanel: ()
 vi.mock('../../src/modules/regex/index.js', () => ({ RegexRulesPanel: () => null }))
 vi.mock('../../src/app/services/windowControls.js', () => ({
   appWindow: { close: vi.fn() },
-  showCurrentWindow: () => Promise.resolve(),
 }))
-vi.mock('../../src/app/windows/shell/components/TitleBar.jsx', () => ({ TitleBar: () => null }))
+vi.mock('../../src/app/windows/shell/components/TitleBar.jsx', async importOriginal => ({
+  ...await importOriginal(), TitleBar: () => null,
+}))
 vi.mock('../../src/ui/ui/UnsavedChangesDialog.jsx', () => ({ UnsavedChangesDialog: ({ open, onSave, onDiscard, onCancel }) => open ? <div data-testid="unsaved-dialog">
   <button onClick={onSave}>保存并切换</button><button onClick={onDiscard}>放弃并切换</button><button onClick={onCancel}>留在当前页</button>
 </div> : null }))
@@ -57,6 +58,19 @@ afterEach(() => {
 })
 
 describe('character editor client extension', () => {
+  it('keeps both the desktop window caption and the asset library heading', async () => {
+    const character = { id: 'sample', name: '合成角色', persona: {} };
+    const host = document.createElement('div'); document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<CharacterEditorWindow embeddedCharacterId={character.id} characterConfiguration={{}}
+        characterCatalog={{ refresh: async () => ({ items: [character] }) }} />));
+      await act(async () => host.querySelector('button[aria-label="资产库"]').click());
+      expect(host.querySelector('.editor-window-caption h1')?.textContent).toBe('资产库');
+      expect(host.querySelector('.library-heading h1')?.textContent).toBe('资产库');
+    } finally { await act(() => root.unmount()); host.remove(); }
+  });
+
   it('exposes navigation, toolbar and assets through the real editor and guards pending drafts', async () => {
     const character = { id: 'sample', name: '合成角色', persona: {} };
     const close = vi.fn();
@@ -102,12 +116,14 @@ describe('character editor client extension', () => {
       await act(async () => root.render(<CharacterEditorWindow compact={compact} embeddedCharacterId="loading-card" characterCatalog={catalog} characterConfiguration={{}} />));
       const workspace = host.querySelector('.character-editor-workspace');
       expect(workspace.getAttribute('aria-busy')).toBe('true');
+      expect(host.querySelector('.editor-window-caption')).toBeNull();
       expect(workspace.querySelector('h1,h2')).toBeNull();
       expect(workspace.textContent).toBe('');
       await act(async () => complete({ items: [{ id: 'loading-card', name: '合成加载角色', persona: {} }] }));
       expect(workspace.querySelector('[data-testid="built-in-card"]').textContent).toBe('合成加载角色');
       expect(workspace.querySelector('h1,h2')).toBeNull();
       expect(workspace.hasAttribute('aria-busy')).toBe(false);
+      if (!compact) expect(host.querySelector('.editor-window-caption h1').textContent).toBe('基础资料');
     } finally { await act(async () => root.unmount()); host.remove(); }
   });
 
@@ -242,7 +258,7 @@ describe('character editor client extension', () => {
         characterCatalog={{ refresh: async () => ({ items: [character] }) }} characterConfiguration={{}} />));
       const navigation = node.querySelector('.character-editor-navigation');
       expect([...navigation.querySelectorAll('button')].map(button => button.getAttribute('aria-label')))
-        .toEqual(['基础资料', '登场角色', '开场白', '设定库', '变量', '正则', '脚本', '前端', '资产库', '分支设定']);
+        .toEqual(['基础资料', '登场角色', '开场白', '设定库', '变量', '正则', '脚本', '独立前端', '资产库', '分支设定']);
       const toggle = node.querySelector('.character-editor-sidebar-toggle');
       expect(toggle.getAttribute('aria-label')).toBe('收起侧边栏');
       await act(async () => toggle.click());

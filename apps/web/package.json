@@ -7,6 +7,25 @@
     "./dist/*": "./dist/*",
     "./package.json": "./package.json"
   },
+  "imports": {
+    "#modules/agent-tools": "./src/modules/agentTools/index.js",
+    "#modules/appearance": "./src/modules/appearance/index.js",
+    "#modules/author-frontend": "./src/modules/authorFrontend/index.js",
+    "#modules/auto-illustration": "./src/modules/autoIllustration/index.js",
+    "#modules/character-assets": "./src/modules/characterAssets/index.js",
+    "#modules/character-openings": "./src/modules/characterOpenings/index.js",
+    "#modules/chat": "./src/modules/chat/index.js",
+    "#modules/creator-studio": "./src/modules/creatorStudio/index.js",
+    "#modules/models": "./src/modules/models/index.js",
+    "#modules/persona": "./src/modules/persona/index.js",
+    "#modules/presets": "./src/modules/presets/index.js",
+    "#modules/regex": "./src/modules/regex/index.js",
+    "#modules/scripts": "./src/modules/scripts/index.js",
+    "#modules/setting-libraries": "./src/modules/settingLibraries/index.js",
+    "#modules/settings": "./src/modules/settings/index.js",
+    "#modules/updates": "./src/modules/updates/index.js",
+    "#modules/variables": "./src/modules/variables/index.js"
+  },
   "files": [
     "dist/**/*"
   ],
@@ -35,7 +54,9 @@
     "@eleckoi/dsh-web-search-tavily": "workspace:*",
     "@eleckoi/product-shared": "workspace:*",
     "@eleckoi/tavern-frontend": "workspace:*",
-    "ejs": "3.1.10"
+    "ejs": "3.1.10",
+    "gifenc": "1.0.3",
+    "gifwarp": "0.1.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",

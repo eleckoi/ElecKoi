@@ -10,6 +10,7 @@ import { SettingEntryIconPicker } from './SettingEntryIconPicker.jsx';
 import { MarkdownTextareaField } from './MarkdownTextareaField.jsx';
 import { CustomPositionManager } from './CustomPositionManager.jsx';
 import { EditorToggle } from '../../../ui/ui/EditorToggle.jsx';
+import { useEditorNameField } from '../../../ui/hooks/useEditorNameField.js';
 
 export function SettingLibraryDocument({ selected, library, nameInputRef, SelectedIcon, onUpdateGroup, onDeleteGroup, onUpdateEntry, onEntriesChange, dirty, saving, creatorPreset = false, presetPrompt = false, allowCustomPromptPositions = false, onPromptPositionsChange, titleReadOnly = false, readOnly = false, entryActions }) {
   const tUi = useProductTranslation();
@@ -36,6 +37,13 @@ export function SettingLibraryDocument({ selected, library, nameInputRef, Select
   const nameId = useId();
   const entry = selected.value, group = selected.kind === 'group';
   const fixed = !group && (FIXED_ENTRY_IDS.has(entry.id) || presetPrompt && isHiddenToolTimelineEntry(entry));
+  const title = group ? entry.name : entry.title;
+  const nameField = useEditorNameField(nameInputRef, () => {
+    setPositions(false);
+    setIconsOpen(false);
+    setRepairingOrder(false);
+    setView('settings');
+  }, fixed || titleReadOnly || readOnly || saving);
   const normal = !group && !fixed && !readOnly;
   const Glyph = group ? DshFolderClosedIcon : SelectedIcon;
   const showRuleSwitch = normal && entry.kind === 'normal';
@@ -66,8 +74,7 @@ export function SettingLibraryDocument({ selected, library, nameInputRef, Select
         <div className="setting-document-title"><div className="setting-glyph-anchor">
           {normal ? <button type="button" className="setting-glyph" disabled={titleReadOnly} aria-label={tUi('更改条目图标')} aria-expanded={iconsOpen === 'title'} onClick={() => setIconsOpen(iconsOpen === 'title' ? false : 'title')}><SettingEntryGlyph iconId={entry.iconId} size={21} /></button> : <Glyph size={21} />}
           {iconsOpen === 'title' && <SettingEntryIconPicker entry={entry} onChange={onUpdateEntry} onClose={() => setIconsOpen(false)} />}
-        </div><input ref={nameInputRef} aria-label={group ? tUi('文件夹名称') : tUi('条目标题')} placeholder={group ? tUi('文件夹名称') : tUi('条目标题/待命名')}
-          value={group ? entry.name : entry.title} readOnly={fixed || titleReadOnly || readOnly} onChange={event => updateName(event.target.value)} /></div>
+        </div><h2 title={title}>{title || tUi('未命名')}</h2></div>
         <div className="setting-document-actions">
           {entryActions}
           {group && <Menu open={folderMenuOpen} portal dense onClose={() => setFolderMenuOpen(false)}
@@ -85,8 +92,8 @@ export function SettingLibraryDocument({ selected, library, nameInputRef, Select
       </div>}
     </header>
     {group ? <div className="setting-settings-board setting-group-settings"><section className="setting-entry-basics"><h2>{tUi('基本信息')}</h2>
-      <div className="setting-property-row"><label className="setting-property-label" htmlFor={nameId}>{tUi('名称')}</label><div className="setting-identity-control"><Input data-dsh-control className="setting-entry-name" id={nameId} value={entry.name} onChange={event => updateName(event.target.value)} /></div></div>
-    </section></div> : readOnly || view === 'content' || fixed ? <div className="setting-writing-board">
+      <div className="setting-property-row"><label className="setting-property-label" htmlFor={nameId}>{tUi('名称')}</label><div className="setting-identity-control"><Input ref={nameField} data-dsh-control className="setting-entry-name" id={nameId} aria-label={tUi('文件夹名称')} value={entry.name} readOnly={titleReadOnly || readOnly} disabled={saving} onChange={event => updateName(event.target.value)} /></div></div>
+    </section></div> : readOnly || view === 'content' || fixed ? <div className="setting-writing-board editor-input-surface">
       {normal ? <ContentSection entry={entry} onChange={onUpdateEntry} creatorPreset={creatorPreset} presetPrompt={presetPrompt} toolbarHost={toolbarHost} immersiveHost={immersiveHost} /> :
         <MarkdownTextareaField label={entry.kind === 'history_compaction' ? tUi('摘要模板') : tUi('设定正文')}
           placeholder={entry.kind === 'history_compaction' ? tUi('填写摘要模板') : tUi('填写设定正文')} fullWidth
@@ -99,7 +106,7 @@ export function SettingLibraryDocument({ selected, library, nameInputRef, Select
           <div className="setting-identity-control">{normal && <div className="setting-basic-icon-anchor"><Button data-dsh-control variant="outline" className="setting-basic-icon-button"
             disabled={titleReadOnly} aria-label={tUi('选择条目图标')} aria-expanded={iconsOpen === 'settings'} onClick={() => setIconsOpen(iconsOpen === 'settings' ? false : 'settings')}><SettingEntryGlyph iconId={entry.iconId} size={20} /><CaretDown size={12} /></Button>
             {iconsOpen === 'settings' && <SettingEntryIconPicker entry={entry} onChange={onUpdateEntry} onClose={() => setIconsOpen(false)} />}</div>}
-            <Input data-dsh-control id={nameId} className="setting-entry-name" readOnly={titleReadOnly} aria-label={tUi('设定名称')} value={entry.title} onChange={event => updateName(event.target.value)} /></div></div>
+            <Input ref={nameField} data-dsh-control id={nameId} className="setting-entry-name" readOnly={titleReadOnly} disabled={saving} aria-label={tUi('设定名称')} value={entry.title} onChange={event => updateName(event.target.value)} /></div></div>
       </section>
       {normal && <section className="setting-reading-settings">
         {!showRuleSwitch ? <h2>{tUi('读取与触发')}</h2> : <div className="setting-rule-heading">

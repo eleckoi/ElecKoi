@@ -170,6 +170,19 @@ closePanel(id: string): Promise<{
 }>;
 ```
 
+## prompt
+
+### prompt.registerTransform
+
+脚本启动时登记发送前消息列表处理函数，返回撤回函数
+
+作用域：仅运行脚本。本地函数操作，不经过通用方法请求。
+
+```ts
+/** Register during script startup. Updates only text in the model request. */
+registerTransform(transform: AuthorPromptTransform): () => void;
+```
+
 ## variables
 
 ### variables.getState
@@ -1574,6 +1587,46 @@ export interface AuthorPresetCatalog {
 }
 ```
 
+### AuthorPromptBlock
+
+```ts
+/** A native request block. Its other fields depend on the block type. */
+export interface AuthorPromptBlock {
+    type: string;
+    [field: string]: unknown;
+}
+```
+
+### AuthorPromptMessage
+
+```ts
+/** A message in the current model request, independent of saved chat history. */
+export interface AuthorPromptMessage {
+    id?: string;
+    role: 'system' | 'developer' | 'user' | 'assistant' | 'tool';
+    content: AuthorPromptBlock[];
+    source?: {
+        kind: string;
+        [field: string]: unknown;
+    };
+    toolCallId?: string;
+    isError?: boolean;
+}
+```
+
+### AuthorPromptTransform
+
+```ts
+export interface AuthorPromptTransform {
+    id: string;
+    run(context: {
+        readonly conversationId: string;
+        messages: AuthorPromptMessage[];
+        readonly signal: AbortSignal;
+    }): void | Promise<void>;
+}
+```
+
 ### AuthorRunAccepted
 
 ```ts
@@ -2021,6 +2074,10 @@ export interface ElecKoiAuthorApi {
         closePanel(id: string): Promise<{
             closed: boolean;
         }>;
+    };
+    readonly prompt: {
+        /** Register during script startup. Updates only text in the model request. */
+        registerTransform(transform: AuthorPromptTransform): () => void;
     };
     readonly variables: {
         getState(options?: {

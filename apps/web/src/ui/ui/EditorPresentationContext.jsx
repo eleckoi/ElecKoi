@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState } from 'react';
+import '../styles/editor-input-surfaces.css';
 
 export const EDITOR_DIRECTORY_DEFAULT_WIDTH = 480;
 

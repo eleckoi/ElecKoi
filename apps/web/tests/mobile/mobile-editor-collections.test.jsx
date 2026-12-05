@@ -41,7 +41,7 @@ it.each(['scripts'].flatMap(kind => ['character', 'preset'].map(scope => ({ kind
   await act(() => groups[0].querySelector(kind === 'scripts' ? '.script-list-name' : '.editor-library-name').click());
   expect(node.querySelector('.editor-page-detail')).toBeNull();
   await click('编辑');
-  expect(node.querySelector('[aria-label="脚本名称"]').value).toBe(`合成${scope}条目`);
+  expect(node.querySelector('.setting-document-title h2').textContent).toBe(`合成${scope}条目`);
 
   await click('返回');
   expect(node.querySelector('.editor-page-list').hidden).toBe(false);
@@ -74,7 +74,7 @@ it.each(['scripts'].flatMap(kind => ['character', 'preset'].map(scope => ({ kind
       const name = names().querySelector('span');
       name.click(); name.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     });
-    expect(node.querySelector('[aria-label="脚本名称"]').value).toBe(`合成${scope}条目`);
+    expect(node.querySelector('.setting-document-title h2').textContent).toBe(`合成${scope}条目`);
     await click('返回');
     const control = node.querySelectorAll('.editor-library-group')[0].querySelector('.editor-library-rows input[type=checkbox]');
     await act(() => { control.click(); control.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); });
@@ -95,7 +95,7 @@ it.each(['character', 'preset'])('scripts $s opens folders and nested scripts on
   for (const label of ['合成文件夹', '合成子脚本']) {
     const name = [...node.querySelectorAll('.script-list-name')].find(button => button.textContent === label);
     await act(() => { name.click(); name.click(); name.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); });
-    expect(node.querySelector('[aria-label="脚本名称"]').value).toBe(label);
+    expect(node.querySelector('.setting-document-title h2').textContent).toBe(label);
     await click('返回');
   }
 });
@@ -134,14 +134,14 @@ it.each(['scripts'].flatMap(kind => ['character', 'preset'].flatMap(scope => [fa
       expect(node.querySelector('.mobile-editor-action-menu')).toBeTruthy();
       expect(directory.querySelectorAll('.is-selected')).toHaveLength(1);
     } else {
-      await press(node.querySelector('[aria-label="脚本名称"]'));
+      await press(node.querySelector('.setting-document-title h2'));
       expect(directory.querySelectorAll('.is-selected')).toHaveLength(1);
     }
     await press(directory);
     expect(directory.querySelector('.is-selected')).toBeNull();
     expect(node.querySelector('.mobile-editor-action-menu')).toBeNull();
     if (compact) expect([...node.querySelectorAll('.mobile-editor-actions button')].find(button => button.textContent === '编辑').disabled).toBe(true);
-    else expect(node.querySelector('.setting-document [aria-label="脚本名称"]')).toBeNull();
+    else expect(node.querySelector('.setting-document .setting-document-title h2')).toBeNull();
     await press(names()[0]);
     await press(directory.querySelector(compact ? '.editor-library-heading' : '.rs-library-heading'));
     expect(directory.querySelector('.is-selected')).toBeNull();

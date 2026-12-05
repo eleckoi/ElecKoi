@@ -285,7 +285,6 @@ export function MobileWindow(props) {
         open={reportProblem.dialogProps.open}
         onClose={reportProblem.dialogProps.onClose}
         initialNotes={reportProblem.dialogProps.initialNotes}
-        onNotify={chat.notify}
       />
       <AppUpdateController updates={appUpdates} />
       <HistoryModal open={chat.historyOpen} sessions={chat.sessions} sessionId={chat.sessionId} chatCharacter={chat.chatCharacter} conversationModel={props.conversations}

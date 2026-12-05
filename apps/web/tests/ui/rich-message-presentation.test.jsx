@@ -33,6 +33,42 @@ async function signal(frame, type, payload = {}) {
 }
 
 describe('settled rich message presentation', () => {
+  it.each(['roleplay', 'agent'])('renders a user display replacement in the %s layout after the sent message is confirmed', async layoutMode => {
+    const user = { ...message, id: 'synthetic-user', role: 'user', content: 'I draw my sword. `<FINAL>`\n\n[ACTION]' };
+    const projected = 'I draw my sword.\n\n' + decorateRichDisplayReplacement('<section>Player action</section>');
+    const draw = value => act(() => root.render(<MessageBubble message={value} layoutMode={layoutMode} />));
+    await draw({ ...user, pending: true });
+    expect(container.querySelector('iframe')).toBeNull();
+    await draw({ ...user, displayContent: projected });
+    const frame = container.querySelector('.message.mine iframe');
+    expect(frame?.srcdoc).toContain('<section>Player action</section>');
+    expect(container.textContent).toContain('I draw my sword.');
+    expect(container.textContent).toContain('<FINAL>');
+    expect(container.textContent).toContain('[ACTION]');
+    await signal(frame, 'eleckoi:frontend-ready');
+    await signal(frame, 'eleckoi:rich-height', { height: 80 });
+    expect(container.textContent).toContain('I draw my sword.');
+    expect(container.textContent).not.toContain('[ACTION]');
+    expect(frame.closest('.rich-message-staging').getAttribute('aria-hidden')).toBe('false');
+  });
+
+  it('renders an HTML document sent directly by the user and updates it on edit', async () => {
+    const user = { ...message, id: 'synthetic-user', role: 'user' };
+    const body = label => `\`\`\`html\n<!doctype html><html><body><button>${label}</button></body></html>\n\`\`\``;
+    await render({ ...user, content: body('Open') });
+    const initial = container.querySelector('iframe');
+    expect(initial?.srcdoc).toContain('<button>Open</button>');
+    await signal(initial, 'eleckoi:frontend-ready');
+    await signal(initial, 'eleckoi:rich-height', { height: 80 });
+    await render({ ...user, content: body('Close') });
+    const edited = container.querySelector('iframe');
+    expect(initial.isConnected).toBe(false);
+    expect(edited?.srcdoc).toContain('<button>Close</button>');
+    await signal(edited, 'eleckoi:frontend-ready');
+    await signal(edited, 'eleckoi:rich-height', { height: 85 });
+    expect(edited.closest('.rich-message-staging').getAttribute('aria-hidden')).toBe('false');
+  });
+
   it('retains the committed document during a configuration replacement, then swaps without returning to raw text', async () => {
     await render({ ...message, displayContent });
     const previous = [...container.querySelectorAll('iframe')];

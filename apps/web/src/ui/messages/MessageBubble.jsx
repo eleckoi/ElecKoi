@@ -84,10 +84,8 @@ async function animateOpeningSlide(article, followups, fromX, toX, freezeAtEnd =
 
 function MessagePresentation({ message, content, streaming, renderMessageContent }) {
   const presentation = useMemo(
-    () => message.role === "assistant" && !streaming
-      ? detectRichMessagePresentation(content || "", false)
-      : null,
-    [content, message.role, streaming],
+    () => streaming ? null : detectRichMessagePresentation(content || "", false),
+    [content, streaming],
   );
   const renderMarkdown = (source, key) => {
     const markdown = normalizeMarkdownForRendering(source || "");
@@ -102,11 +100,11 @@ function MessagePresentation({ message, content, streaming, renderMessageContent
       streaming,
     }, content);
   };
-  if (message.role !== "assistant") return renderMarkdown(content, "message");
   if (!presentation) return renderMarkdown(content, "message");
+  const rawContent = message.content || '';
   const fallback = message.generatedImageAttachments?.length
     ? presentation.parts.filter(part => part.kind === 'markdown').map(part => part.source).join('\n')
-    : message.roleplayReply ? message.content || '' : finalReplyText(message.content || '');
+    : message.role === 'assistant' && !message.roleplayReply ? finalReplyText(rawContent) : rawContent;
   return <SettledRichPresentation message={message} presentation={presentation} renderMarkdown={renderMarkdown} fallback={fallback} />;
 }
 

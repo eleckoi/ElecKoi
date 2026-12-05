@@ -6,6 +6,7 @@ import '../styles/product-dialogs.css';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RotateLeftIcon, RotateRightIcon } from "../icons/index.jsx";
 import { resolveFailure } from "../../utils/failureText.js";
+import { cropGif, isGifFile } from './cropGif.js';
 import { encodeCropPng } from './encodeCropPng.js';
 
 const STAGE_WIDTH = 440;
@@ -217,6 +218,17 @@ export function AvatarCropModal({
       const sourceY = clamp((cropTop - imageTop) / scale, 0, orientedSize.height);
       const sourceWidth = cropWidth / scale;
       const sourceHeight = cropHeight / scale;
+      const outputHeight = Math.round(outputWidth * cropHeight / cropWidth);
+
+      if (isGifFile(file)) {
+        const [blob] = await cropGif(file, [{
+          x: sourceX, y: sourceY, width: sourceWidth, height: sourceHeight,
+          outputWidth, outputHeight, rotation: normalizedRotation, circle: outputShape === "circle",
+        }], encoding.signal);
+        encoding.signal.throwIfAborted();
+        await onSave?.(new File([blob], `${fileBaseName(file)}-cropped.gif`, { type: blob.type }), file);
+        return;
+      }
 
       orientedCanvas = document.createElement("canvas");
       orientedCanvas.width = orientedSize.width;
@@ -229,7 +241,7 @@ export function AvatarCropModal({
 
       canvas = document.createElement("canvas");
       canvas.width = outputWidth;
-      canvas.height = Math.round(outputWidth * cropHeight / cropWidth);
+      canvas.height = outputHeight;
       const context = canvas.getContext("2d");
       if (!context) throw new DesktopError(ELECKOI_FAILURE_CODES.inputUnsupported, "当前设备无法处理图片", { what: "设备上的图片处理能力" });
       if (outputShape === "circle") {

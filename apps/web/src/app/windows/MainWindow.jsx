@@ -55,7 +55,7 @@ export class MainPageErrorBoundary extends Component {
   }
 }
 
-export function MainWindow({ nativeFrame, onStartupReady, conversations, characters, characterConfiguration, models, persona, presets, creatorStudio, renderCreatorStudioConversation, settingsSections = [], navigation, rightbar, renderSettingsSection, renderLanguageSettings, renderTypographySettings, renderUserProfileEditor, renderCharacterPageSection, renderConversationList, renderPresetEditorSection, renderRoleplay }) {
+export function MainWindow({ nativeFrame, onStartupReady, conversations, characters, characterConfiguration, models, persona, presets, creatorStudio, renderCreatorStudioConversation, settingsSections = [], navigation, renderSettingsSection, renderLanguageSettings, renderTypographySettings, renderUserProfileEditor, renderCharacterPageSection, renderConversationList, renderPresetEditorSection, renderRoleplay }) {
   const tUi = useProductTranslation();
   const chat = useChatClient({ conversations, characters, models, persona, navigation });
   const appearance = useWindowAppearance({ notify: chat.notify });
@@ -267,7 +267,6 @@ export function MainWindow({ nativeFrame, onStartupReady, conversations, charact
         open={reportProblem.dialogProps.open}
         onClose={reportProblem.dialogProps.onClose}
         initialNotes={reportProblem.dialogProps.initialNotes}
-        onNotify={chat.notify}
       />
       {/* 出错的那一刻也能报告（决定 17）：没有报告服务时不传，按钮不渲染。 */}
       <AppToast

@@ -73,7 +73,7 @@ app.whenReady().then(async () => {
       await checkSectionTitle(character ? '设定库' : '预设提示词');
       check(await run("Array.from(document.querySelectorAll('.mobile-editor-actions [role=toolbar] button')).map(e=>e.textContent).join(',')==='新建,编辑,移动,删除,更多'"), 'Touch actions missing');
       await click('.setting-library-tree-row'); await edit();
-      check(await run("document.querySelector('.mobile-header h1').textContent === document.querySelector('.setting-document-title input').value"), 'Detail title did not replace the section title');
+      check(await run("document.querySelector('.mobile-header h1').textContent === document.querySelector('.setting-document-title h2').textContent"), 'Detail title did not replace the section title');
       const data = await checkDocument('Prompt document');
       check(data.titleFont==='16px', 'Mobile title font');
       await click('.setting-glyph');
@@ -100,9 +100,10 @@ app.whenReady().then(async () => {
             const style = getComputedStyle(search);
             return { twoColumns: first.top === second.top && third.top > second.top,
               gap: search.getBoundingClientRect().top - document.querySelector('.mobile-header').getBoundingClientRect().bottom,
-              radius: style.borderRadius, background: style.backgroundColor };
+              radius: style.borderRadius, background: style.backgroundColor, border: style.borderTopWidth };
           })()`);
-          check(castLayout.twoColumns && castLayout.gap === 8 && castLayout.background === 'rgba(0, 0, 0, 0)', 'Cast layout: '+JSON.stringify(castLayout));
+          check(castLayout.twoColumns && castLayout.gap === 8 && castLayout.background === 'rgba(0, 0, 0, 0)'
+            && castLayout.border === '1px', 'Cast layout: '+JSON.stringify(castLayout));
           const scrollTop = await run(`(() => {
             const gallery = document.querySelector('.character-cast-gallery-pane');
             gallery.scrollTop = gallery.scrollHeight;
@@ -136,7 +137,12 @@ app.whenReady().then(async () => {
         await back();
         await category('开场白',true); await wait("!!document.querySelector('.opening-list-main')",'Openings');
         await checkSectionTitle('开场白');
-        check(await run(`getComputedStyle(document.querySelector('[aria-label="搜索开场白"]').parentElement).backgroundColor === 'rgba(0, 0, 0, 0)'`), 'Opening search must have a transparent background');
+        check(await run(`(() => {
+          const field = document.querySelector('[aria-label="搜索开场白"]').parentElement;
+          const styles = getComputedStyle(field);
+          return styles.backgroundColor === 'rgba(0, 0, 0, 0)'
+            && parseFloat(styles.borderTopWidth) > 0 && styles.borderColor !== 'rgba(0, 0, 0, 0)';
+        })()`), 'Opening search must be transparent with an outline');
         await click('.opening-list-main'); await edit(); await checkDocument('Opening document');
         check(await run(`!document.querySelector('[aria-label="预览开场白"]')`), 'Opening preview entry must be absent');
         check(await run("!document.querySelector('.opening-writing .rs-writing-heading')&&document.querySelector('.opening-body-label').textContent==='开场白正文'"),'Opening label inside input');
