@@ -9,6 +9,7 @@ const sourceSubstitutions = {
 }
 
 const publicRendererPackages = new Set([
+  '@deepseek-ai/dsh-client-store',
   '@deepseek-ai/dsh-client-ui-primitives',
   '@deepseek-ai/dsh-api-workspace-controller/default-workspace',
 ])

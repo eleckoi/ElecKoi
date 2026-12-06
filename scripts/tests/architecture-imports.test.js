@@ -75,17 +75,19 @@ describe('Declared source module entries', () => {
 })
 
 describe('Official Renderer package boundary', () => {
-  it('admits the public pure Client UI entry while retaining Host and SDK restrictions', () => {
+  it('admits public Client UI and snapshot utilities while retaining Host and SDK restrictions', () => {
     const imports = moduleImports(`
       import { IconSendOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives';
       export { IconCheckOutlineRegular } from "@deepseek-ai/dsh-client-ui-primitives";
+      import { createSnapshotStore, shallowEqual } from '@deepseek-ai/dsh-client-store';
       const documentation = "@deepseek-ai/dsh-sdk";
     `)
-    expect(imports).toEqual(['@deepseek-ai/dsh-client-ui-primitives'])
+    expect(imports).toEqual(['@deepseek-ai/dsh-client-ui-primitives', '@deepseek-ai/dsh-client-store'])
     expect(imports.some(isForbiddenRendererDshImport)).toBe(false)
     expect(imports.some(isDshRuntimeImport)).toBe(false)
     for (const specifier of ['@deepseek-ai/dsh-sdk', '@deepseek-ai/dsh-sdk-client',
       '@deepseek-ai/dsh-host-webserver', '@deepseek-ai/dsh-client-connection',
+      '@deepseek-ai/dsh-client-store/src/index', '@deepseek-ai/dsh-client-store-other',
       '@deepseek-ai/dsh-client-ui-primitives/src/icons', '@deepseek-ai/dsh-client-ui-primitives-other']) {
       expect(isForbiddenRendererDshImport(specifier), specifier).toBe(true)
       expect(isDshRuntimeImport(specifier), specifier).toBe(true)
