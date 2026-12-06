@@ -89,10 +89,18 @@ window.__ModuleLoader__.load({
     const viewSeatName = name => name.startsWith('conversation.input.model.') ? `eleckoi.roleplay.${name}`
       : name === 'conversation.view' ? 'eleckoi.roleplay.session.view' : `eleckoi.roleplay.view.${name}`
 
+    function sameSessionFields(left, right) {
+      return left === right || Boolean(left && right)
+        && Object.keys(left).length === Object.keys(right).length
+        && Object.keys(left).every(key => Object.hasOwn(right, key) && Object.is(left[key], right[key]))
+    }
+
     function RoleplaySessionView({
       matched, sessionId, useSession, useSessionStatus, useInput, renderSlot, renderSlotChain
     }) {
-      const session = useSession(snapshot => snapshot)
+      // The official Session can publish a new snapshot on a transient chunk
+      // without changing its fields. Chat's keyed nodes carry the actual delta.
+      const session = useSession(snapshot => snapshot, sameSessionFields)
       const input = useInput(snapshot => snapshot)
       const pendingInteraction = useSessionStatus(snapshot => snapshot.get(sessionId)?.pendingInteraction)
       const renderRoleplayMessage = React.useCallback((owner, content) => renderSlotChain(
@@ -151,11 +159,11 @@ window.__ModuleLoader__.load({
       matched = { ...matched, props: { ...matched.props, renderConversationContent } }
       const openSession = matched.openRoleplaySession ?? openMainSession
       const runtimeSessionId = matched.props.runtimeSessionId
-      React.useSyncExternalStore(conversations.subscribeDetails, conversations.getDetailsSnapshot)
+      const ready = React.useSyncExternalStore(conversations.subscribeDetails,
+        () => conversations.getSessionReference(runtimeSessionId))
       const retained = React.useRef(null)
       // The catalog publishes loaded messages only after its Session is ready.
       // Reuse that reference instead of opening a second asynchronous UI binding.
-      const ready = conversations.getSessionReference(runtimeSessionId)
       React.useLayoutEffect(() => {
         if (!matched.props.conversationId) {
           retained.current?.reference.release()
@@ -215,12 +223,17 @@ window.__ModuleLoader__.load({
         const retainedStatsKeys = new Set(['sessionStats', 'tokenUsage', 'contextPressure', 'contextBreakdown'])
         function useDisplayStats(ownerProps) {
           const conversations = ctx.eleckoiConversations
-          const details = React.useSyncExternalStore(conversations.subscribeDetails, conversations.getDetailsSnapshot)
-          const snapshot = React.useSyncExternalStore(conversations.subscribeStats, conversations.getStatsSnapshot)
-          const stats = ownerProps.sessionId === details.runtimeSessionId && snapshot.id === details.id
-            ? snapshot.stats : null
-          return { stats, useProjection: (key, selector, equal) => {
-            const value = ownerProps.useProjection(key, selector, equal)
+          const { sessionId, useProjection } = ownerProps
+          const conversationId = React.useSyncExternalStore(conversations.subscribeDetails, () => {
+            const details = conversations.getDetailsSnapshot()
+            return sessionId === details.runtimeSessionId ? details.id : null
+          })
+          const stats = React.useSyncExternalStore(conversations.subscribeStats, () => {
+            const snapshot = conversations.getStatsSnapshot()
+            return snapshot.id === conversationId ? snapshot.stats : null
+          })
+          const useDisplayedProjection = React.useCallback((key, selector, equal) => {
+            const value = useProjection(key, selector, equal)
             const selected = React.useRef({ value, key })
             // The conversation owns the hand-off across a writer rewind.
             // A projection hook belongs to only one Session binding generation.
@@ -231,7 +244,8 @@ window.__ModuleLoader__.load({
               selected.current = { value: next, key }
             }
             return selected.current.value
-          } }
+          }, [stats, useProjection])
+          return { stats, useProjection: useDisplayedProjection }
         }
         const projectedViewChildren = new Set()
         const projectConversationSeat = (source, target, options = {}) => {
@@ -254,18 +268,18 @@ window.__ModuleLoader__.load({
                 return React.createElement(entry.component, { ...ownerProps, renderSlot, renderSlotChain })
               }
               if (source === 'conversation.composer.dock' && ['activity', 'usage'].includes(entry.options.id)) {
-                const display = useDisplayStats(ownerProps)
+                const { stats, useProjection: useDisplayedProjection } = useDisplayStats(ownerProps)
                 const adjustment = ownerProps.useProjection('eleckoiHistoryStatsAdjustment')
                 const identities = ownerProps.useProjection('eleckoiInputContinuations')
                 const roundIndex = React.useMemo(() => createInputRoundIndex(identities), [identities])
-                if (ownerProps.generationStatsEnabled === false) return null
-                const useProjection = (key, selector, equal) => {
-                  if (key !== 'sessionStats' || display.stats) return display.useProjection(key, selector, equal)
-                  return display.useProjection(key, value => {
+                const useProjection = React.useCallback((key, selector, equal) => {
+                  if (key !== 'sessionStats' || stats) return useDisplayedProjection(key, selector, equal)
+                  return useDisplayedProjection(key, value => {
                     const adapted = adaptChatSessionStats(value, adjustment, roundIndex)
                     return typeof selector === 'function' ? selector(adapted) : adapted
                   }, equal)
-                }
+                }, [stats, useDisplayedProjection, adjustment, roundIndex])
+                if (ownerProps.generationStatsEnabled === false) return null
                 return React.createElement(entry.component, { ...ownerProps, useProjection })
               }
               if (source === 'conversation.composer' || source === 'conversation.composer.bar') {

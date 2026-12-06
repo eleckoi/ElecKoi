@@ -109,6 +109,35 @@ describe('native generation observation', () => {
     r.observer.dispose()
   })
 
+  it('reuses settled process and statistics through consecutive details and body publications', () => {
+    const r = harness()
+    const stringify = vi.spyOn(JSON, 'stringify')
+    const clone = vi.spyOn(globalThis, 'structuredClone')
+    try {
+      const process = Array.from({ length: 16 }, (_, index) => ({ id: `saved-tool-${index}`, kind: 'tool',
+        toolName: 'synthetic_read', summary: '已读取设定', detail: '合成内容'.repeat(400), status: 'complete' }))
+      r.stats = { id: 'synthetic-chat', stats: { sessionStats: { steps: 16, turns: 1 } } }
+      r.feed([start()])
+      r.stream = { ...r.stream, status: 'running', process }
+      stringify.mockClear(); clone.mockClear()
+      for (let index = 1; index <= 120; index++) {
+        r.changed()
+        r.stream = { ...r.stream, content: '字'.repeat(index) }
+        r.changed()
+      }
+      expect(stringify.mock.calls.filter(([value]) => value?.id?.startsWith?.('saved-tool-'))).toHaveLength(0)
+      expect(clone.mock.calls.filter(([value]) => (value as { steps?: number })?.steps === 16)).toHaveLength(0)
+      expect(r.events.filter(event => event.name === 'agent.process.updated')).toHaveLength(process.length)
+      expect(r.events.filter(event => event.name === 'agent.output.delta')).toHaveLength(120)
+      r.stream = { ...r.stream, process: [...process.slice(0, -1), { ...process.at(-1), detail: '更新后的结果' }] }
+      expect(r.events.filter(event => event.name === 'agent.process.updated').at(-1)?.payload.item.detail).toBe('更新后的结果')
+      r.stats = { id: 'synthetic-chat', stats: { sessionStats: { steps: 17, turns: 1 } } }
+      expect(r.events.filter(event => event.name === 'agent.generation.stats').at(-1)?.payload.stats.steps).toBe(17)
+    } finally {
+      r.observer.dispose(); stringify.mockRestore(); clone.mockRestore()
+    }
+  })
+
   it('does not let a late older message completion set a newer run idle', async () => {
     const r = harness(); r.feed([start(), assistant(), end()]); r.selected.details.messages = [message()]; r.changed()
     r.feed([start(2, 10)]); r.stream = { ...r.stream, status: 'running', dshTurn: 2 }

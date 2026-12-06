@@ -1,4 +1,5 @@
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives';
+import { createSnapshotStore, shallowEqual } from '@deepseek-ai/dsh-client-store';
 import { useProductTranslation } from "../../../app/i18n/ProductLocaleContext.jsx";
 import { ELECKOI_FAILURE_CODES } from "@shared/contracts/errors/codes";
 import { DesktopError } from "@shared/foundation/DesktopError";
@@ -19,7 +20,7 @@ import { MessageBubble } from "../../../ui/messages/MessageBubble.jsx";
 import { ConfirmationDialog } from "../../../ui/ui/ConfirmationDialog.jsx";
 import logoIcon from "../../../assets/eleckoi-app-icon.png";
 import { DshNewChatIcon } from "../../../ui/icons/dshComposerIcons.jsx";
-import { lazy, memo, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, lazy, memo, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   chatDisplayCssVariables,
   roleplayFloorNumbers,
@@ -46,6 +47,8 @@ const noAuthorRuntime = () => null;
 const emptyAuthorUi = { buttons: [], panel: null };
 const noAuthorUi = () => emptyAuthorUi;
 const visibleMessage = new WeakMap();
+const emptyMessages = [];
+const RoleplayRowsContext = createContext(null);
 
 function hasChatRow(message) {
   if (!visibleMessage.has(message)) visibleMessage.set(message, message.role !== 'assistant' || message.pending
@@ -69,12 +72,8 @@ export function ChatPanel({
   persona,
   messages,
   input,
-  setInput,
-  inputImages = [],
-  inputFiles = [],
   isSending,
   onNotify,
-  onSend,
   onCreateChat,
   onOpenHistory,
   onOpenChatBackground,
@@ -103,9 +102,15 @@ export function ChatPanel({
 }) {
   const tUi = useProductTranslation();
   const widthPreference = useConversationWidthPreference();
-  const [processMessage, setProcessMessage] = useState(null);
+  const [processSelection, setProcessSelection] = useState(null);
+  const processOpenId = useRef(0);
   const [processTarget, setProcessTarget] = useState(null);
-  const closeProcess = useCallback(() => setProcessMessage(null), []);
+  const processMessage = processSelection?.message;
+  const openProcess = useCallback(message => setProcessSelection({ id: ++processOpenId.current, message }), []);
+  const closeProcess = useCallback(() => setProcessSelection(null), []);
+  const dismissProcess = useCallback(() => {
+    setProcessSelection(current => current === processSelection ? null : current);
+  }, [processSelection]);
   useEffect(() => { closeProcess(); }, [conversationId, runtimeSessionId, closeProcess]);
   const [fallbackView, setFallbackView] = useState("chat");
   const activeView = dshConversation ? dshConversation.activeView : fallbackView;
@@ -154,56 +159,55 @@ export function ChatPanel({
     nativeAuthorRuntime?.getUiSnapshot || noAuthorUi, noAuthorUi);
   const nativeAuthorStatus = useSyncExternalStore(nativeAuthorRuntime?.subscribe || noAuthorSubscription,
     nativeAuthorRuntime?.getSnapshot || noAuthorRuntime, noAuthorRuntime);
-  const inputStateRef = useRef(input);
-  inputStateRef.current = input;
   const authorPresentation = useRef();
-  authorPresentation.current = { conversationId, title: currentTitle, messages, isGenerating: isSending, persona, chatDisplay };
-  useEffect(() => {
-    if (!nativeAuthorRuntime || !conversationId) return undefined;
+  const authorActions = useRef();
+  const messageActions = useRef();
+  const canOpenBackground = Boolean(onOpenChatBackground);
+  const canOpenHistory = Boolean(onOpenHistory);
+  useLayoutEffect(() => {
+    authorPresentation.current = { conversationId, title: currentTitle, messages, isGenerating: isSending, persona, chatDisplay };
+    authorActions.current = { onOpenChatBackground, onOpenHistory };
+    messageActions.current = { onEditMessage, onBranchMessage, onEditOpening, onSelectOpening, onRegenerate };
+  });
+  useLayoutEffect(() => {
+    if (!nativeAuthorRuntime || !conversationModel || !conversationId) return undefined;
+    const readDraft = () => conversationModel.readInputDraft(conversationId);
+    const writeDraft = text => ({ text: conversationModel.writeInputDraft(conversationId, text) });
     const handlers = {
-      'input.get': () => ({ text: inputStateRef.current || '' }),
-      'input.set': params => { const text = String(params.text ?? ''); inputStateRef.current = text; setInput(text); return { text }; },
-      'input.append': params => { const text = String(inputStateRef.current || '') + String(params.text ?? ''); inputStateRef.current = text; setInput(text); return { text }; },
-      'input.clear': () => { inputStateRef.current = ''; setInput(''); return { text: '' }; },
-      'input.send': async () => {
-        const text = inputStateRef.current;
-        if (!String(text || '').trim() && !inputImages.length && !inputFiles.length) return { submitted: false };
-        if (!onSend) throw new DesktopError(ELECKOI_FAILURE_CODES.internal, '当前对话没有发送入口。', { what: '对话发送入口' });
-        return { submitted: await onSend({ preventDefault() {} }, text) !== false };
-      },
+      'input.get': () => ({ text: readDraft() }),
+      'input.set': params => writeDraft(params.text),
+      'input.append': params => writeDraft(readDraft() + params.text),
+      'input.clear': () => writeDraft(''),
+      'input.send': () => ({ submitted: conversationModel.submitInput(conversationId) }),
       'presentation.current': () => authorPresentation.current,
       'ui.showProcess': params => {
         const message = authorPresentation.current.messages.find(value => value.id === params.id);
         if (!message) throw new DesktopError(ELECKOI_FAILURE_CODES.lookupNotFound, `显示消息不存在：${params.id}`, { what: '显示消息' });
-        setProcessMessage(message); return null;
+        openProcess(message); return null;
       }
     };
-    if (onOpenChatBackground) handlers['ui.openBackground'] = () => { onOpenChatBackground(); return null; };
-    if (onOpenHistory) {
-      handlers['ui.openHistory'] = () => { onOpenHistory(); return null; };
+    if (canOpenBackground) handlers['ui.openBackground'] = () => { authorActions.current.onOpenChatBackground(); return null; };
+    if (canOpenHistory) {
+      handlers['ui.openHistory'] = () => { authorActions.current.onOpenHistory(); return null; };
       handlers['chats.openHistory'] = handlers['ui.openHistory'];
     }
-    const stops = [];
-    if (nativeAuthorRuntime) {
-      const readDraft = () => conversationModel.readInputDraft(conversationId);
-      const writeDraft = text => ({ text: conversationModel.writeInputDraft(conversationId, text) });
-      stops.push(nativeAuthorRuntime.registerChatUi(conversationId, { ...handlers,
-        'input.get': () => ({ text: readDraft() }),
-        'input.set': params => writeDraft(params.text),
-        'input.append': params => writeDraft(readDraft() + params.text),
-        'input.clear': () => writeDraft(''),
-        'input.send': () => ({ submitted: conversationModel.submitInput(conversationId) }),
-      }));
-    }
-    return () => stops.forEach(stop => stop());
-  }, [nativeAuthorRuntime, conversationModel, conversationId, setInput, onSend, onOpenChatBackground, onOpenHistory, inputImages.length, inputFiles.length]);
+    return nativeAuthorRuntime.registerChatUi(conversationId, handlers);
+  }, [nativeAuthorRuntime, conversationModel, conversationId, canOpenBackground, canOpenHistory, openProcess]);
 
+  // The row can keep its memoized props while parent handlers still use the latest chat state.
+  const rowActions = useMemo(() => ({
+    edit: (...args) => messageActions.current.onEditMessage?.(...args),
+    branch: (...args) => messageActions.current.onBranchMessage?.(...args),
+    editOpening: (...args) => messageActions.current.onEditOpening?.(...args),
+    selectOpening: (...args) => messageActions.current.onSelectOpening?.(...args),
+  }), []);
+  const selectOpening = onSelectOpening ? rowActions.selectOpening : undefined;
   const displayedMessages = useMemo(() => messages.filter(hasChatRow), [messages]);
   const regenerateFrom = useCallback(async (message) => {
-    const result = await onRegenerate?.(message);
+    const result = await messageActions.current.onRegenerate?.(message);
     if (result !== false) setTrajectoryRevision((revision) => revision + 1);
     return result;
-  }, [onRegenerate]);
+  }, []);
   const bindMessageScrollElement = useCallback((element) => {
     scrollRef.current?.classList.remove('message-area');
     element?.classList.add('message-area');
@@ -254,13 +258,13 @@ export function ChatPanel({
         if (!pagerButton.disabled) pagerButton.click();
         return;
       }
-      onSelectOpening?.(openingMessage, options[nextIndex].id);
+      selectOpening?.(openingMessage, options[nextIndex].id);
     };
     window.addEventListener("keydown", switchOpening);
     return () => window.removeEventListener("keydown", switchOpening);
-  }, [deleteMode, input, isSending, onSelectOpening, openingMessage, processMessage]);
+  }, [deleteMode, input, isSending, selectOpening, openingMessage, processMessage]);
 
-  const { layout: layoutMode, profile } = resolveChatDisplayProfile(chatDisplay);
+  const { layout: layoutMode, profile } = useMemo(() => resolveChatDisplayProfile(chatDisplay), [chatDisplay]);
   const previousMessages = useRef();
   const floorNumbers = useMemo(() => {
     const previous = previousMessages.current;
@@ -316,7 +320,7 @@ export function ChatPanel({
     event?.preventDefault();
     event?.stopPropagation();
     if (isSending || !displayedMessages.some((message) => message.id !== "opening")) return;
-    setProcessMessage(null);
+    closeProcess();
     setDeleteFromMessageId("");
     setDeleteMode(true);
   }
@@ -389,7 +393,7 @@ export function ChatPanel({
     : residentComposer;
 
   const rowProps = {
-    conversationId, messages: displayedMessages, layoutMode, profile, avatarShape,
+    conversationId, layoutMode, profile, avatarShape,
     userAvatar, assistantAvatar,
     openingCharacter: pageView?.chat?.chatBackgroundCharacter?.id === characterId ? pageView?.chat?.chatBackgroundCharacter : undefined,
     userPinImage: persona.user_portrait || persona.user_square || userAvatar,
@@ -398,50 +402,29 @@ export function ChatPanel({
     onEditCharacter: characterId ? editChatCharacter : undefined,
     showRoleplayTimestamp: chatDisplay?.roleplay_timestamps_enabled !== false,
     showRoleplayFloor: chatDisplay?.roleplay_message_floors_enabled !== false,
-    floorNumbers, latestAssistantIndex, deleteFromIndex,
-    onOpenProcess: setProcessMessage, onEditMessage, onBranchMessage, branchDisabled: branching || isSending,
-    onEditOpening: isSending ? undefined : onEditOpening,
-    onSelectOpening: isSending ? undefined : onSelectOpening,
+    onOpenProcess: openProcess, onEditMessage: onEditMessage ? rowActions.edit : undefined,
+    onBranchMessage: onBranchMessage ? rowActions.branch : undefined, branchDisabled: branching || isSending,
+    onEditOpening: !isSending && onEditOpening ? rowActions.editOpening : undefined,
+    onSelectOpening: isSending ? undefined : selectOpening,
     onRegenerate: regenerateFrom, deleteMode, deleteFromMessageId,
     onSelectDeleteFrom: setDeleteFromMessageId, runtimeSessionId,
     renderRoleplaySlot, renderRoleplayMessage, loadImage, onRegenerateImage: isSending ? undefined : regenerateImage, onOpenFile: openFile,
   };
-  const opening = <MessageList {...rowProps} openingOnly />;
-  const officialChat = isSwitchingChat ? null : renderRoleplaySlot?.("eleckoi.roleplay.chat", {
-    ...dshConversation?.viewOwner,
-    before: opening,
-    runningStatusTarget: null,
-    followTailRequestId: scrollRequest?.source === "regeneration" ? scrollRequest.revision : undefined,
-    renderChatNode: (owner, renderOfficial, renderIndex) => {
-      const { node } = owner;
-      const seat = selectRoleplayChatSeat(displayedMessages, runtimeSessionId, node);
-      if (seat && !seat.item.conversationId) seat.item = { ...seat.item, conversationId };
-      const turn = officialProcessTurn(owner);
-      const answer = roleplayAnswerForTurn(displayedMessages, runtimeSessionId, turn);
-      const part = officialProcessPart(owner, answer);
-      const waitingForBody = seat?.item.role === "assistant" && seat.item.pending
-        && !String(seat.item.displayContent ?? seat.item.content ?? "").trim()
-        && !seat.item.roleplayBlocks?.length;
-      const row = seat === undefined ? undefined
-        : seat && !waitingForBody ? <MessageList {...rowProps} seat={seat} officialNode /> : null;
-      if (processTarget && processMessage?.runtimeSessionId === runtimeSessionId
-        && processMessage.dshTurn === turn && part && renderOfficial) {
-        return <>{row}<OfficialProcessNode target={processTarget} owner={owner} renderOfficial={renderOfficial}
-          part={part} index={renderIndex} onInspect={closeProcess} /></>;
-      }
-      return part ? row ?? null : row;
-    },
-    renderPendingInput: ({ input: pendingInput }) => {
-      const seat = selectRoleplayPendingInput(displayedMessages, runtimeSessionId, pendingInput);
-      return <MessageList {...rowProps} seat={{ ...seat, item: { ...seat.item, conversationId } }} />;
-    },
-  });
 
   const renderChatContent = (characterFrontend, hasSelectedProject) => {
     const customChat = activeView === 'chat' && hasSelectedProject;
-    const fallback = characterFrontend ?? officialChat ?? opening;
-    const chatContent = isSwitchingChat || activeView !== 'chat' ? null
-      : renderRoleplaySlotChain?.('eleckoi.roleplay.chat.frontend', { characterId, conversationId, fallback }, { fallback }) ?? fallback;
+    const chatContent = isSwitchingChat || activeView !== 'chat' ? null : (
+      <RoleplayTranscript rows={{ messages: displayedMessages, rowProps, floorNumbers, latestAssistantIndex, deleteFromIndex,
+        processTarget: processMessage?.runtimeSessionId === runtimeSessionId ? processTarget : null,
+        processTurn: processMessage?.dshTurn, closeProcess }}
+        viewOwner={dshConversation?.viewOwner} renderSlot={renderRoleplaySlot}
+        followTailRequestId={scrollRequest?.source === "regeneration" ? scrollRequest.revision : undefined}>
+        {nativeChat => {
+          const fallback = characterFrontend ?? nativeChat;
+          return renderRoleplaySlotChain?.('eleckoi.roleplay.chat.frontend', { characterId, conversationId, fallback }, { fallback }) ?? fallback;
+        }}
+      </RoleplayTranscript>
+    );
     return <div className="chat-conversation-body native-roleplay-content" data-roleplay-view={activeView}
       data-character-frontend={customChat || undefined} aria-busy={isSwitchingChat || undefined}>
       {renderRoleplaySlot?.('eleckoi.roleplay.background', { wallpaper: chatWallpaper, activeView })}
@@ -480,7 +463,7 @@ export function ChatPanel({
                 <div className="chat-running-seat" data-chat-running-seat="">
                   {liveProcess ? <div className="chat-composer-process">
                     <AgentProcessStatus key={liveReply ? 'process' : 'waiting'} presentation={liveProcess}
-                      onClick={liveReply ? () => setProcessMessage(liveReply) : undefined} />
+                      onClick={liveReply ? () => openProcess(liveReply) : undefined} />
                   </div> : null}
                 </div>
                 {dshInputZone ? renderRoleplaySlot?.("eleckoi.roleplay.conversation.input.dock", dshInputZone) : null}
@@ -526,12 +509,13 @@ export function ChatPanel({
       {activeView === "chat" && pinnedAvatar ? <PinnedAvatar src={pinnedAvatar.src} name={pinnedAvatar.name} containerRef={chatPanelRef} onClose={() => setPinnedAvatar(null)} /> : null}
       {processMessage ? (
         <AgentProcessDialog
+          key={processSelection.id}
           message={messages.find((item) => (
             item.id === processMessage.id
             || item.renderKey === (processMessage.renderKey || processMessage.id)
           )) || processMessage}
           onContentTarget={setProcessTarget}
-          onClose={closeProcess}
+          onClose={dismissProcess}
         />
       ) : null}
       {variablesOpen ? <VariableViewerDialog key={conversationId} isSending={isSending} conversationId={conversationId} conversationModel={conversationModel} onClose={() => setVariablesOpen(false)} onNotify={onNotify} /> : null}
@@ -558,10 +542,127 @@ export function ChatPanel({
   );
 }
 
+/** DSH keeps its keyed Chat seats; only the product presentation is selected here. */
+function RoleplayTranscript({ rows, viewOwner, renderSlot, followTailRequestId, children }) {
+  const [source] = useState(() => createSnapshotStore(rows));
+  // Match the committed product data to the native seats before the browser paints.
+  useLayoutEffect(() => {
+    const previous = source.getSnapshot();
+    const rowProps = shallowEqual(previous.rowProps, rows.rowProps) ? previous.rowProps : rows.rowProps;
+    const next = { ...rows, rowProps };
+    if (!shallowEqual(previous, next)) source.set(next);
+  }, [source, rows]);
+  const { inspectCall, viewRequest, openView, completeViewRequest } = viewOwner ?? {};
+  const opening = useMemo(() => <RoleplayOpening />, []);
+  const chat = useMemo(() => renderSlot?.("eleckoi.roleplay.chat", {
+    inspectCall, viewRequest, openView, completeViewRequest,
+    before: opening, runningStatusTarget: null, followTailRequestId,
+    renderChatNode: renderRoleplayNode, renderPendingInput: renderRoleplayPendingInput,
+  }), [renderSlot, inspectCall, viewRequest, openView, completeViewRequest, opening, followTailRequestId]);
+  return <RoleplayRowsContext.Provider value={source}>{children(chat ?? opening)}</RoleplayRowsContext.Provider>;
+}
+
+function useRoleplayRow(select) {
+  const source = useContext(RoleplayRowsContext);
+  const read = useMemo(() => {
+    let snapshot, selection;
+    return () => {
+      const next = source.getSnapshot();
+      if (next === snapshot) return selection;
+      const selected = select(next);
+      if (!shallowEqual(selection, selected)) selection = selected;
+      snapshot = next;
+      return selection;
+    };
+  }, [source, select]);
+  return useSyncExternalStore(source.subscribe, read, read);
+}
+
+function renderRoleplayNode(owner, renderOfficial, index) {
+  return <RoleplayNode owner={owner} renderOfficial={renderOfficial} index={index} />;
+}
+
+function renderRoleplayPendingInput({ input }) {
+  return <RoleplayPendingInput input={input} />;
+}
+
+function RoleplayNode({ owner, renderOfficial, index }) {
+  const select = useCallback(snapshot => {
+    const { messages, rowProps, processTarget, processTurn } = snapshot;
+    const seat = selectRoleplayChatSeat(messages, rowProps.runtimeSessionId, owner.node);
+    const turn = officialProcessTurn(owner);
+    const target = processTurn === turn ? processTarget : null;
+    const answer = target || seat === undefined ? roleplayAnswerForTurn(messages, rowProps.runtimeSessionId, turn) : undefined;
+    const part = target || seat === undefined ? officialProcessPart(owner, answer) : null;
+    const waiting = seat?.item.role === 'assistant' && seat.item.pending
+      && !String(seat.item.displayContent ?? seat.item.content ?? '').trim() && !seat.item.roleplayBlocks?.length;
+    return { ...selectRoleplayRow(snapshot, waiting ? null : seat),
+      fallback: seat === undefined && !part, target: part ? target : null, part, closeProcess: snapshot.closeProcess };
+  }, [owner]);
+  const row = useRoleplayRow(select);
+  if (row.fallback) return renderOfficial?.() ?? null;
+  return <>
+    {row.item ? <MessageList {...row.rowProps} seat={row} officialNode /> : null}
+    {row.target && renderOfficial ? <OfficialProcessNode target={row.target} owner={owner} renderOfficial={renderOfficial}
+      part={row.part} index={index} onInspect={row.closeProcess} /> : null}
+  </>;
+}
+
+function RoleplayPendingInput({ input }) {
+  const select = useCallback(snapshot => {
+    const { messages, rowProps } = snapshot;
+    const seat = selectRoleplayPendingInput(messages, rowProps.runtimeSessionId, input);
+    if (seat.item.conversationId !== rowProps.conversationId) seat.item = { ...seat.item, conversationId: rowProps.conversationId };
+    return selectRoleplayRow(snapshot, seat);
+  }, [input]);
+  const row = useRoleplayRow(select);
+  return <MessageList {...row.rowProps} seat={row} />;
+}
+
+function selectOpeningRow(snapshot) {
+  const index = snapshot.messages.findIndex(item => item.id === 'opening');
+  return selectRoleplayRow(snapshot, index >= 0 ? { item: snapshot.messages[index], index } : null);
+}
+
+function RoleplayOpening() {
+  const row = useRoleplayRow(selectOpeningRow);
+  return row.item ? <MessageList {...row.rowProps} seat={row} /> : null;
+}
+
+const ownedRoleplayItems = new WeakMap();
+
+function selectRoleplayRow(snapshot, seat) {
+  if (!seat) return { item: null };
+  const { messages, rowProps } = snapshot;
+  const { index } = seat;
+  let { item } = seat;
+  if (!item.conversationId) {
+    let owned = ownedRoleplayItems.get(item);
+    if (!owned || owned.conversationId !== rowProps.conversationId) {
+      owned = { ...item, conversationId: rowProps.conversationId };
+      ownedRoleplayItems.set(item, owned);
+    }
+    item = owned;
+  }
+  return { rowProps, item, index, ...roleplayRowDisplay(snapshot, rowProps, item, index, messages) };
+}
+
+function roleplayRowDisplay({ latestAssistantIndex, deleteFromIndex, floorNumbers }, { layoutMode, profile }, item, index, messages) {
+  const nextRole = messages[index + 1]?.role;
+  return {
+    spacingAfter: nextRole ? layoutMode === 'agent' && item.role === 'user' && nextRole === 'assistant'
+      ? profile.reply_spacing : profile.turn_spacing : 0,
+    selectedForDelete: deleteFromIndex >= 0 && index >= deleteFromIndex,
+    isLatestAssistant: index === latestAssistantIndex,
+    floorNumber: layoutMode === 'agent' ? undefined
+      : floorNumbers?.numbers[index] ?? floorNumbers?.next ?? messageFloorNumber(messages, index),
+  };
+}
+
 export function MessageList({
   conversationId,
   entering,
-  messages,
+  messages = emptyMessages,
   seat,
   officialNode = false,
   openingOnly = false,
@@ -629,15 +730,11 @@ export function MessageList({
         if (event.target === event.currentTarget) setIsEntering(false);
       }}
     >
-      {rows.map(({ item, index }) => {
+      {rows.map((row) => {
+        const { item, index } = row;
         const rowKey = item.renderKey || item.id || `${item.role || "message"}-${item.created_at || index}`;
-        const selectedForDelete = deleteFromIndex >= 0 && index >= deleteFromIndex;
-        const nextRole = messages[index + 1]?.role;
-        const spacingAfter = nextRole
-          ? layoutMode === "agent" && item.role === "user" && nextRole === "assistant"
-            ? profile.reply_spacing
-            : profile.turn_spacing
-          : 0;
+        const { spacingAfter, selectedForDelete, isLatestAssistant, floorNumber } = row.rowProps ? row
+          : roleplayRowDisplay({ latestAssistantIndex, deleteFromIndex, floorNumbers }, { layoutMode, profile }, item, index, messages);
         return <MessageRow
           key={rowKey}
           item={item}
@@ -655,8 +752,8 @@ export function MessageList({
           assistantPinImage={assistantPinImage}
           userName={userName}
           assistantName={assistantName}
-          isLatestAssistant={index === latestAssistantIndex}
-          floorNumber={floorNumbers?.numbers[index] ?? floorNumbers?.next ?? messageFloorNumber(messages, index)}
+          isLatestAssistant={isLatestAssistant}
+          floorNumber={floorNumber}
           showRoleplayTimestamp={showRoleplayTimestamp}
           showRoleplayFloor={showRoleplayFloor}
           onOpenProcess={onOpenProcess}

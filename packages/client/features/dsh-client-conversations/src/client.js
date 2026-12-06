@@ -117,8 +117,8 @@ window.__ModuleLoader__.load({
         && sameProcess(left?.process, right?.process)
     }
 
-    function sameDisplayProjection(left, id, input) {
-      return left?.id === id && left.input.length === input.length
+    function sameDisplayProjection(left, id, input, pendingReply) {
+      return left?.id === id && left.pendingReply === pendingReply && left.input.length === input.length
         && left.input.every((message, index) => sameDisplayInput(message, input[index]))
     }
 
@@ -1446,12 +1446,19 @@ window.__ModuleLoader__.load({
         const projectDisplay = this.remote?.eleckoiConversations?.projectDisplay
         if (this.disposed || !id || typeof projectDisplay !== 'function') return null
         const input = this.displayProjectionInput(details.messages || [])
+        const regeneration = this.activeRequests.get(id)?.regenerationInput
+        const last = details.messages?.at(-1)
+        // Rewinding leaves the selected input at the tail until DSH publishes
+        // the replacement reply. That reply already occupies one display depth.
+        const pendingReply = Boolean(regeneration && last?.role === 'user'
+          && last.runtimeSessionId === regeneration.runtimeSessionId
+          && last.sessionEventSeq === regeneration.eventSeq)
         // Live text is rendered directly. Keep its row for depth calculations,
         // but only settled text changes request a regex display projection.
-        if (sameDisplayProjection(this.displayProjectionSignature, id, input)) return this.displayProjectionPromise
-        this.displayProjectionSignature = { id, input }
+        if (sameDisplayProjection(this.displayProjectionSignature, id, input, pendingReply)) return this.displayProjectionPromise
+        this.displayProjectionSignature = { id, input, pendingReply }
         const generation = ++this.displayProjectionGeneration
-        const operation = projectDisplay.call(this.remote.eleckoiConversations, id, input).then((response) => {
+        const operation = projectDisplay.call(this.remote.eleckoiConversations, id, input, pendingReply).then((response) => {
           const results = this.unwrap(response, '生成消息显示内容失败。')
           if (!Array.isArray(results)) throw productFailure(ELECKOI_FAILURE_CODES.dataShapeInvalid, '消息显示投影返回的数据格式不正确。', { what: '消息显示投影结果' })
           const current = this.detailsSnapshot
@@ -2620,6 +2627,10 @@ window.__ModuleLoader__.load({
             if (request.regenerationInput && reference?.binding && this.sessionTarget) {
               this.acceptOfficialSession(input.conversationId, reference.sessionId, reference.binding.session, this.sessionTarget)
             } else this.publishDetails(this.detailsSnapshot, this.officialProjectionSignature)
+            const current = this.detailsSnapshot
+            if (current.status === 'ready' && current.details && this.displayProjectionSignature?.pendingReply) {
+              this.scheduleDisplayProjection(current.id, current.details)
+            }
           }
           request.rewindEventSeq = undefined
           if (request.statsPending && this.detailsSnapshot.id === input.conversationId
@@ -2724,7 +2735,9 @@ window.__ModuleLoader__.load({
 
       async runOfficialRegeneration(input, request) {
         if (!Number.isSafeInteger(input.eventSeq)) throw productFailure(ELECKOI_FAILURE_CODES.lookupNotFound, '找不到这条输入对应的 DSH 消息。', { what: '这条输入对应的 DSH 消息' })
-        request.regenerationInput = { eventSeq: input.eventSeq, runtimeSessionId: this.runtimeSessionId(input.conversationId) }
+        const current = this.detailsSnapshot
+        const runtimeSessionId = current.id === input.conversationId ? current.runtimeSessionId : this.runtimeSessionId(input.conversationId)
+        request.regenerationInput = { eventSeq: input.eventSeq, runtimeSessionId }
         request.statsPending = this.statsSnapshot.id === input.conversationId && Boolean(this.statsSnapshot.stats)
         this.primeRewindRequest(input, request)
         if (this.detailsSnapshot.id === input.conversationId) {

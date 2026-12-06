@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import React, { act } from 'react'
+import React, { act, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
 import { useChatSessions } from '../../src/modules/chat/hooks/useChatSessions.js'
@@ -226,8 +226,12 @@ describe('DSH chat live rendering', () => {
     document.body.append(container)
     const root = createRoot(container)
     let chat
+    const committedBody = []
     function Probe() {
       chat = useChatSessions(props)
+      useLayoutEffect(() => {
+        committedBody.push(container.querySelector('[data-role="assistant"] .bubble')?.textContent ?? '')
+      })
       return React.createElement('div', null, chat.messages.map(message =>
         React.createElement('div', { key: message.renderKey || message.id, 'data-role': message.role },
           React.createElement(MessageBubble, { message, layoutMode: 'agent' }))))
@@ -249,15 +253,27 @@ describe('DSH chat live rendering', () => {
       expect(container.querySelector('[data-role="assistant"] .bubble')).toBeNull()
       const liveArticle = container.querySelector('[data-role="assistant"] article')
       const settledUserDuringStream = chat.messages[0]
+      committedBody.length = 0
+      for (const partial of ['参', '参数', '参数片段']) {
+        await act(() => {
+          stream = { ...stream, process: [{ ...search, arguments: partial }] }
+          publishChat()
+        })
+      }
+      // The stream transport can update ahead of the message projection.
+      // Its process payload alone must not wake the window that owns the chat.
+      expect(committedBody).toEqual([])
       await act(async () => emitStream('', 'running', [{ ...reasoning, status: 'complete' }, search]))
       expect(chat.messages[0]).toMatchObject({ id: settledUserDuringStream.id, content: settledUserDuringStream.content })
       expect(chat.messages.find(message => message.pending).process).toMatchObject([
         { id: 'reasoning-1', status: 'complete' }, { id: 'search-1', status: 'running' }
       ])
       expect(container.querySelector('[data-role="assistant"] article')).toBe(liveArticle)
+      committedBody.length = 0
       await act(async () => {
         emitStream('正在读取', 'running', [{ ...reasoning, status: 'complete' }, { ...search, status: 'complete' }])
       })
+      expect(committedBody[0]).toBe('正在读取')
       expect(chat.messages[0]).toMatchObject({ id: settledUserDuringStream.id, content: settledUserDuringStream.content })
       expect([...container.querySelectorAll('p')].map(node => node.textContent)).toEqual(['读取文件', '正在读取'])
       expect(container.querySelector('.agent-process-inline')).toBeNull()

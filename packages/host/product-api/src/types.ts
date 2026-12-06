@@ -1005,7 +1005,8 @@ export interface ElecKoiProductDataStore {
   readConversationDetails(conversationId: string, beforeSequence?: number, limit?: number): ConversationDetailsMetadata
   projectConversationMessages(
     conversationId: string,
-    messages: ConversationMessageDisplayInput[]
+    messages: ConversationMessageDisplayInput[],
+    pendingReply?: boolean
   ): ConversationMessageDisplayResult[]
   readVariableTimeline(conversationId: string, sessionMessages?: ConversationVariableTimelineMessage[]): VariableViewerTimeline
   readConversationVariableConfiguration(conversationId: string): ConversationVariableConfiguration

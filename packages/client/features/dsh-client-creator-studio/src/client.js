@@ -477,16 +477,19 @@ window.__ModuleLoader__.load({
       const studioSeat = name => name === 'conversation.input.model.label' ? 'eleckoi.creator-studio.model.label'
         : name.startsWith('eleckoi.creator-studio.') ? name : `eleckoi.creator-studio.${name.replace(/^conversation\./, '')}`
       function useDisplayStats(owner) {
-        const { retainedStats } = React.useSyncExternalStore(conversations.subscribe, conversations.getSnapshot)
-        const stats = retainedStats?.sessionId === owner.sessionId ? retainedStats.values : null
-        return (key, selector, equal) => {
-          const value = owner.useProjection(key, selector, equal)
+        const { sessionId, useProjection } = owner
+        const stats = React.useSyncExternalStore(conversations.subscribe, () => {
+          const retained = conversations.getSnapshot().retainedStats
+          return retained?.sessionId === sessionId ? retained.values : null
+        })
+        return React.useCallback((key, selector, equal) => {
+          const value = useProjection(key, selector, equal)
           const selected = React.useRef({ value, key })
           const next = stats && retainedStatsKeys.includes(key)
             ? typeof selector === 'function' ? selector(stats[key]) : stats[key] : value
           if (selected.current.key !== key || !(equal || Object.is)(selected.current.value, next)) selected.current = { value: next, key }
           return selected.current.value
-        }
+        }, [stats, useProjection])
       }
       const projected = new Set()
       function projectSeat(source, target, entryId, override) {

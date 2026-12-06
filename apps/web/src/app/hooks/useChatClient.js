@@ -22,11 +22,11 @@ export function useChatClient({ conversations, characters: characterCatalog, mod
 
   // `failure` 是可选的结构化失败（`resolveFailure` 的产物）：错误对话框要显示码与详情，
   // 只给一句话会把码丢掉。
-  function notify(type, message, failure = null) {
+  const notify = useCallback((type, message, failure = null) => {
     const id = ++noticeSequence.current;
     setNotice({ id, type, message, failure });
     // Official Toast owns its hold, fade and completion; errors remain until dismissed.
-  }
+  }, []);
 
   const dismissNotice = useCallback(() => setNotice(null), []);
 

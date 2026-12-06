@@ -1,5 +1,6 @@
 import type { AuthorEventMap, AuthorEventName, AuthorGenerationIdentity, AuthorGenerationStats } from '@eleckoi/author-sdk'
-import type { ElecKoiConversations, ConversationGenerationChange, ConversationGenerationEvent, ConversationStatsSnapshot } from '@eleckoi/dsh-client-conversations/client'
+import type { ElecKoiConversations, ConversationGenerationChange, ConversationGenerationEvent,
+  ConversationProcessItem, ConversationStatsSnapshot, ConversationStreamSnapshot } from '@eleckoi/dsh-client-conversations/client'
 import { publicMessage } from './messages.js'
 
 export function nativeGenerationStats(source: ConversationStatsSnapshot['stats']): AuthorGenerationStats | null {
@@ -22,7 +23,10 @@ interface Observation {
   content: string
   sequence: number
   state: 'starting' | 'streaming'
-  process: Map<string, string>
+  stream?: ConversationStreamSnapshot
+  processItems?: readonly ConversationProcessItem[]
+  process: Map<string, { item: ConversationProcessItem; key: string }>
+  statsSource: ConversationStatsSnapshot['stats']
   statsKey: string
 }
 
@@ -89,10 +93,12 @@ export class NativeGenerationEvents {
   private begin(change: ConversationGenerationChange, event: Extract<ConversationGenerationEvent, { type: 'turn/start' }>): void {
     if (this.observations.get(event.data.turn)?.startSeq === event.seq) return
     const baseline = this.conversations.getStatsSnapshot()
-    const stats = baseline.id === change.conversationId ? nativeGenerationStats(baseline.stats) : null
+    const statsSource = baseline.id === change.conversationId ? baseline.stats : null
+    const stats = nativeGenerationStats(statsSource)
     const record: Observation = { identity: { conversationId: change.conversationId, runId: change.runtimeSessionId,
       generationId: this.createId(), turn: event.data.turn }, startSeq: event.seq, finishing: false,
-      messageId: '', content: '', sequence: 0, state: 'starting', process: new Map(), statsKey: stats ? JSON.stringify(stats) : '' }
+      messageId: '', content: '', sequence: 0, state: 'starting', process: new Map(),
+      statsSource, statsKey: stats ? JSON.stringify(stats) : '' }
     this.observations.set(event.data.turn, record)
     this.emit('agent.state.changed', { ...record.identity, state: 'starting' })
   }
@@ -113,7 +119,9 @@ export class NativeGenerationEvents {
           this.emit('agent.run.failed', { ...record.identity, messageId: record.messageId, code: 'GENERATION_FAILED', message: stream.error })
           this.retire(record, 'error', stream.error); continue
         }
-        if (!record.ended && stream.status === 'running') {
+        // Transcript and stream notifications can describe the same immutable publication.
+        if (!record.ended && stream.status === 'running' && record.stream !== stream) {
+          record.stream = stream
           if (record.state !== 'streaming') {
             record.state = 'streaming'; this.emit('agent.state.changed', { ...record.identity, state: 'streaming' })
           }
@@ -124,12 +132,7 @@ export class NativeGenerationEvents {
             this.emit('agent.output.delta', { ...record.identity, messageId: record.messageId,
               sequence: record.sequence, operation, delta, accumulated: record.content })
           }
-          for (const item of stream.process) {
-            const key = JSON.stringify(item)
-            if (record.process.get(item.id) === key) continue
-            record.process.set(item.id, key)
-            this.emit('agent.process.updated', { ...record.identity, messageId: record.messageId, item })
-          }
+          if (record.processItems !== stream.process) this.updateProcess(record, stream.process)
         }
       }
       if (record.ended) this.complete(record)
@@ -137,12 +140,25 @@ export class NativeGenerationEvents {
     this.publishStats()
   }
 
+  private updateProcess(record: Observation, items: readonly ConversationProcessItem[]): void {
+    record.processItems = items
+    for (const item of items) {
+      const previous = record.process.get(item.id)
+      if (previous?.item === item) continue
+      const key = JSON.stringify(item)
+      record.process.set(item.id, { item, key })
+      if (previous?.key !== key) this.emit('agent.process.updated', { ...record.identity, messageId: record.messageId, item })
+    }
+  }
+
   private publishStats(): void {
-    const snapshot = this.conversations.getStatsSnapshot(), stats = nativeGenerationStats(snapshot.stats)
-    if (!stats) return
+    const snapshot = this.conversations.getStatsSnapshot()
     const stream = this.conversations.getStreamSnapshot(), record = this.observations.get(stream.dshTurn!)
     if (!record || record.ended || !this.current(record) || snapshot.id !== record.identity.conversationId
-      || stream.id !== snapshot.id || stream.runId !== record.identity.runId) return
+      || stream.id !== snapshot.id || stream.runId !== record.identity.runId || record.statsSource === snapshot.stats) return
+    record.statsSource = snapshot.stats
+    const stats = nativeGenerationStats(snapshot.stats)
+    if (!stats) return
     const key = JSON.stringify(stats)
     if (record.statsKey === key) return
     record.statsKey = key; this.emit('agent.generation.stats', { ...record.identity, stats })

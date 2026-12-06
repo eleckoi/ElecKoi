@@ -165,14 +165,19 @@ function runtimeFixture({ firstTurn = false } = {}) {
 }
 
 describe('regeneration with the official Session client projection', () => {
-  it('keeps a retained regex iframe mounted throughout regeneration using the existing display projection cache', async () => {
+  it.each(['complete', 'cancelled'])('keeps depth-filtered cards mounted until a regeneration is %s', async mode => {
     vi.stubGlobal('React', React)
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     const runtime = runtimeFixture()
     const rich = '<!-- eleckoi:rich-replacement:start --><section>Retained card</section><!-- eleckoi:rich-replacement:end -->'
-    runtime.remote.eleckoiConversations.projectDisplay = async (_id, input) => ({ ok: true,
-      value: input.map(message => ({ id: message.id, sourceContent: message.content,
-        displayContent: message.content.includes('前轮回复') ? rich : message.content, variableStateJson: message.variableStateJson })) })
+    const projectDisplay = vi.fn(async (_id, input, pendingReply) => ({ ok: true,
+      value: input.map((message, index) => {
+        const depth = input.length - index - 1 + Number(Boolean(pendingReply))
+        const matches = (message.content.includes('前轮回复') && depth >= 2) || (message.content === '本轮输入' && depth >= 1)
+        return { id: message.id, sourceContent: message.content,
+          displayContent: matches ? rich : message.content, variableStateJson: message.variableStateJson }
+      }) }))
+    runtime.remote.eleckoiConversations.projectDisplay = projectDisplay
     const state = { status: 'ready', error: '', methods: [] }
     window.__ElecKoiHtmlResources = { assetsBaseUrl: '/eleckoi/html/', sdk: frontendLibraries,
       getSnapshot: () => state, subscribe: () => () => {}, realm: { release() {} } }
@@ -187,27 +192,37 @@ describe('regeneration with the official Session client projection', () => {
     function Probe() {
       chat = useChatSessions(props)
       return <section>{chat.messages.map(message => {
-        const document = message.role === 'assistant'
-          ? detectRichMessagePresentation(message.displayContent ?? message.content, false)?.parts.find(part => part.kind === 'rich')?.document
-          : null
+        const document = detectRichMessagePresentation(message.displayContent ?? message.content, false)?.parts.find(part => part.kind === 'rich')?.document
         return document ? <RichMessageFrame key={message.renderKey || message.id} message={message} document={document} />
           : <p key={message.renderKey || message.id}>{message.displayContent ?? message.content}</p>
       })}</section>
     }
     try {
       await act(async () => { root.render(<Probe />); await flush() })
-      const frame = container.querySelector('iframe')
-      expect(frame).not.toBeNull()
-      const source = frame.srcdoc
-      const stable = () => { expect(container.querySelector('iframe')).toBe(frame); expect(frame.srcdoc).toBe(source) }
+      const frames = Array.from(container.querySelectorAll('iframe'))
+      expect(frames).toHaveLength(2)
+      const sources = frames.map(frame => frame.srcdoc)
+      const stable = () => {
+        expect(Array.from(container.querySelectorAll('iframe'))).toEqual(frames)
+        expect(frames.map(frame => frame.srcdoc)).toEqual(sources)
+      }
       let regenerating
       await act(async () => { regenerating = chat.regenerateReply({ targetMessageId: 'reply-2-7' }); await flush() })
+      expect(projectDisplay.mock.lastCall[2]).toBe(true)
       stable()
+      if (mode === 'cancelled') {
+        await act(async () => { chat.stopSend(); runtime.completePreparation(); await regenerating; await flush() })
+        expect(projectDisplay.mock.lastCall[2]).toBe(false)
+        expect(container.querySelector('iframe')).toBeNull()
+        expect(props.notify).not.toHaveBeenCalled()
+        return
+      }
       await act(async () => { runtime.completePreparation(); await flush() })
       stable()
       await act(async () => { runtime.live('<FINAL>合成新回复'); await flush() })
       stable()
       await act(async () => { runtime.complete('<FINAL>合成新回复</FINAL>'); await regenerating; await flush() })
+      expect(projectDisplay.mock.lastCall[2]).toBe(false)
       stable()
       expect(props.notify).not.toHaveBeenCalled()
     } finally {

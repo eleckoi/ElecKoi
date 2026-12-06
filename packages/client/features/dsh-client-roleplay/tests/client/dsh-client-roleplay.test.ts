@@ -308,7 +308,13 @@ describe('ElecKoi roleplay client contribution', () => {
     const sessionResult = sessionComponent({
       matched,
       sessionId: reference.sessionId,
-      useSession: (selector: (snapshot: unknown) => unknown) => selector(sessionSnapshot),
+      useSession: (selector: (snapshot: unknown) => unknown, equal: (left: unknown, right: unknown) => boolean) => {
+        const selected = selector(sessionSnapshot)
+        expect(equal(selected, selector({ ...sessionSnapshot }))).toBe(true)
+        expect(equal(selected, selector({ ...sessionSnapshot, running: true }))).toBe(false)
+        expect(equal(selected, selector({ ...sessionSnapshot, pendingSubmissions: [{ id: 'new-input' }] }))).toBe(false)
+        return selected
+      },
       useSessionStatus: (selector: (snapshot: Map<string, unknown>) => unknown) => selector(new Map([
         [reference.sessionId, { pendingInteraction }]
       ])),

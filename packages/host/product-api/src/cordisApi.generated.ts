@@ -801,9 +801,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: '操作结果，结构见返回类型；失败抛出错误。',
       },
       {
-        signature: '@Remote projectDisplay( conversationId: string, messages: ConversationMessageDisplayInput[] ): ConversationMessageDisplayResult[]',
+        signature: '@Remote projectDisplay( conversationId: string, messages: ConversationMessageDisplayInput[], pendingReply?: boolean ): ConversationMessageDisplayResult[]',
         description: '根据正则和变量计算消息的显示正文。',
-        parameters: [{ name: 'conversationId', description: 'ElecKoi 聊天编号。' }, { name: 'messages', description: '需要计算显示正文的消息列表。' }],
+        parameters: [{ name: 'conversationId', description: 'ElecKoi 聊天编号。' }, { name: 'messages', description: '需要计算显示正文的消息列表。' }, { name: 'pendingReply', description: '正在替换末尾输入的回复，且正式回复楼层尚未出现。' }],
         returns: '操作结果，结构见返回类型；失败抛出错误。',
       },
       {

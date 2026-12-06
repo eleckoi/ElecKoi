@@ -44,7 +44,7 @@ const { RawChatView, ChatFlow, ChatReading, ChatViewport, ScrollFollow, TurnNavi
   return modules[name]
 }))
 
-export { ChatReading, ChatViewport, ScrollFollow, TurnNavigator, mergeTurnRailItems, ActivityPill, ManualCompactionNodeView }
+export { ChatFlow, ChatReading, ChatViewport, ScrollFollow, TurnNavigator, mergeTurnRailItems, ActivityPill, ManualCompactionNodeView }
 export function ChatView(props) {
   return React.createElement(RawChatView, { ...props, renderSlot: (name, owner, options) => {
     if (name !== 'conversation.chat.flow') return props.renderSlot(name, owner, options)

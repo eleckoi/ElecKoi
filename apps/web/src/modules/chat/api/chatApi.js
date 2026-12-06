@@ -46,7 +46,7 @@ function mapMessage(message) {
   return mapped;
 }
 
-function mapConversation(conversation, metadata = conversation.metadata || {}) {
+export function mapConversation(conversation, metadata = conversation.metadata || {}) {
   const characterPersona = metadata.characterPersona || {};
   return {
     id: conversation.id,

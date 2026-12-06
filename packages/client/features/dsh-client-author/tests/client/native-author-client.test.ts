@@ -1204,6 +1204,18 @@ describe('native author Client ownership and interaction', () => {
     expect(r.runtime.getSnapshot()).toMatchObject({ status: 'ready', error: '', scriptStatuses: {} })
     expect(r.frames).toHaveLength(0)
     expect(r.remote.eleckoiAuthorScripts.connect).not.toHaveBeenCalled()
+    const onRuntimeChange = vi.fn()
+    const stop = r.runtime.subscribe(onRuntimeChange)
+    for (let index = 1; index <= 100; index++) {
+      const messages = [...r.selected.details.messages.slice(0, 1),
+        { id: 'synthetic-reply', role: 'assistant', status: 'streaming', content: '合成'.repeat(index) }]
+      r.selected = { ...r.selected, details: { ...r.selected.details, messages } }; r.changed()
+    }
+    // The explicit refresh runs after any work queued by the details listener.
+    await r.runtime.refresh()
+    expect(r.remote.eleckoiAuthorScripts.read).toHaveBeenCalledTimes(2)
+    expect(onRuntimeChange).toHaveBeenCalledOnce()
+    stop()
     r.selected = { ...r.selected, id: 'synthetic-other-chat' }
     r.catalog = { ...r.catalog, conversationId: 'synthetic-other-chat', version: 'synthetic-empty-other' }
     await r.runtime.refresh()
@@ -1406,7 +1418,10 @@ describe('native author Client ownership and interaction', () => {
     const pending = new Promise<never>((_resolve, reject) => { rejectRead = reject })
     r.remote.eleckoiAuthorScripts.read.mockImplementationOnce(() => pending)
     if (source === 'configuration') for (const listener of r.libraryListeners) listener()
-    else r.changed()
+    else {
+      r.selected.details.metadata.characterId = 'synthetic-reassigned-character'
+      r.changed()
+    }
     await vi.waitFor(() => expect(r.remote.eleckoiAuthorScripts.read).toHaveBeenCalledTimes(2))
     r.selected = { id: '', status: 'idle', details: null }; r.changed()
     rejectRead(new Error('Synthetic deleted conversation'))
@@ -1418,6 +1433,7 @@ describe('native author Client ownership and interaction', () => {
   it('continues reporting a catalog failure while its chat is still active', async () => {
     const r = harness(); await r.runtime.start()
     r.remote.eleckoiAuthorScripts.read.mockRejectedValueOnce(new Error('Synthetic active read failure'))
+    r.selected.details.metadata.characterId = 'synthetic-reassigned-character'
     r.changed()
     await vi.waitFor(() => expect(r.runtime.getSnapshot().status).toBe('error'))
     expect(r.report).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: 'Synthetic active read failure' }))

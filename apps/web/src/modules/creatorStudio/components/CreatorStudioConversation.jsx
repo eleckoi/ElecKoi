@@ -1,6 +1,7 @@
 import { useProductTranslation } from "../../../app/i18n/ProductLocaleContext.jsx";
 import { useCallback, useEffect, useState } from 'react';
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives';
+import { shallowEqual } from '@deepseek-ai/dsh-client-store';
 import { RoleplayInputMenu, AgentToolsDialog } from '../../chat/index.js';
 import { openPresetManagerWindow } from '../../presets/index.js';
 import { DshEntryActionsMenu } from '../../../ui/ui/DshEntryActionsMenu.jsx';
@@ -11,7 +12,7 @@ import { CreatorStudioHero } from './CreatorStudioHero.jsx';
 export function CreatorStudioConversation({ model, editing = false, presetCatalog, title, onCreate, onSelectCharacter, onError,
   sessionId, useSession, useInput, useWorkspaces, useSessionStatus, useProjection, useInspectCall, useConversationViews, useEntryPins, useEntryActions, setPinned, useStore, actions, openView, selectView, renderHeaderSlot, renderSlot, renderSlotChain, renderFactorySlot }) {
   const tUi = useProductTranslation();
-  const session = useSession(value => value), input = useInput(value => value);
+  const session = useSession(value => value, shallowEqual), input = useInput(value => value);
   // A log rewrite can publish an empty baseline before its replacement turn.
   // Only settle into the new-chat layout after the message operation finishes.
   const hero = session.blank && !editing;

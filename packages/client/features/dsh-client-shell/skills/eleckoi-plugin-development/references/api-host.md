@@ -1009,9 +1009,10 @@ Source: [`packages/host/product-api/src/index.ts`](../../packages/host/product-a
  * 根据正则和变量计算消息的显示正文。
  * @param conversationId - ElecKoi 聊天编号。
  * @param messages - 需要计算显示正文的消息列表。
+ * @param pendingReply - 正在替换末尾输入的回复，且正式回复楼层尚未出现。
  * @returns 操作结果，结构见返回类型；失败抛出错误。
  */
-@Remote projectDisplay( conversationId: string, messages: ConversationMessageDisplayInput[] ): ConversationMessageDisplayResult[]
+@Remote projectDisplay( conversationId: string, messages: ConversationMessageDisplayInput[], pendingReply?: boolean ): ConversationMessageDisplayResult[]
 
 /**
  * 读取各聊天楼层的变量状态。

@@ -71,3 +71,20 @@ it('has no modification action on steering or machine input and hides an open ed
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(model.editUserMessage).not.toHaveBeenCalled();
 });
+
+it('does not re-read the input text on unrelated Studio catalog and statistics updates', async () => {
+  const content = original.data.content;
+  const readContent = vi.fn(() => content);
+  Object.defineProperty(original.data, 'content', { get: readContent });
+  await mount();
+  expect(readContent).toHaveBeenCalled();
+  readContent.mockClear();
+  const publish = fields => act(() => { state = { ...state, ...fields }; listeners.forEach(fn => fn()); });
+  for (let index = 0; index < 8; index++) {
+    await publish({ items: [{ title: String(index) }], retainedStats: { sessionId: 'studio-a' } });
+  }
+  expect(readContent).not.toHaveBeenCalled();
+  expect(button('修改用户输入').disabled).toBe(false);
+  await publish({ editingSessionId: 'studio-a' });
+  expect(button('修改用户输入').disabled).toBe(true);
+});

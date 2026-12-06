@@ -228,7 +228,15 @@ export class NativeAuthorClient {
   /** @internal */
   async start(): Promise<void> {
     this.generation.start()
+    const readScriptOwner = () => {
+      const selected = this.options.conversations.getDetailsSnapshot()
+      return { id: selected.id, active: this.isActive(selected), characterId: selected.details?.metadata?.characterId }
+    }
+    let owner = readScriptOwner()
     this.stops.push(this.options.conversations.subscribeDetails(() => {
+      const next = readScriptOwner()
+      if (next.id === owner.id && next.active === owner.active && next.characterId === owner.characterId) return
+      owner = next
       void this.refresh().catch(failureAlreadyPublished)
     }))
     this.stops.push(this.options.libraries.subscribeChanges(() => {

@@ -163,7 +163,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     importArchive: (characterId: string, json: string) => Promise<RemoteResult<string>>
     list: (signal?: AbortSignal) => Promise<RemoteResult<ConversationSummary[]>>
     preparePrompt: (conversationId: string, text: string, signal?: AbortSignal) => Promise<RemoteResult<{ runtimeSessionId: string; operationId: string; }>>
-    projectDisplay: (conversationId: string, messages: ConversationMessageDisplayInput[]) => Promise<RemoteResult<ConversationMessageDisplayResult[]>>
+    projectDisplay: (conversationId: string, messages: ConversationMessageDisplayInput[], pendingReply?: boolean) => Promise<RemoteResult<ConversationMessageDisplayResult[]>>
     readGeneratedImage: (conversationId: string, batchId: string, frameId: number, attachmentId: string, signal?: AbortSignal) => Promise<RemoteResult<{ mediaType: string; data: string; }>>
     regenerateImage: (conversationId: string, batchId: string, frameId: number, signal?: AbortSignal) => Promise<RemoteResult<void>>
     regenerateMessage: (conversationId: string, eventSeq: number, requestId: string, replacementMessage?: string) => Promise<RemoteResult<{ runtimeSessionId: string; prepared: true; operationId: string; }>>
@@ -341,7 +341,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'eleckoiConversations/importArchive': (characterId: string, json: string) => Promise<RemoteResult<string>>
     'eleckoiConversations/list': (signal?: AbortSignal) => Promise<RemoteResult<ConversationSummary[]>>
     'eleckoiConversations/preparePrompt': (conversationId: string, text: string, signal?: AbortSignal) => Promise<RemoteResult<{ runtimeSessionId: string; operationId: string; }>>
-    'eleckoiConversations/projectDisplay': (conversationId: string, messages: ConversationMessageDisplayInput[]) => Promise<RemoteResult<ConversationMessageDisplayResult[]>>
+    'eleckoiConversations/projectDisplay': (conversationId: string, messages: ConversationMessageDisplayInput[], pendingReply?: boolean) => Promise<RemoteResult<ConversationMessageDisplayResult[]>>
     'eleckoiConversations/readGeneratedImage': (conversationId: string, batchId: string, frameId: number, attachmentId: string, signal?: AbortSignal) => Promise<RemoteResult<{ mediaType: string; data: string; }>>
     'eleckoiConversations/regenerateImage': (conversationId: string, batchId: string, frameId: number, signal?: AbortSignal) => Promise<RemoteResult<void>>
     'eleckoiConversations/regenerateMessage': (conversationId: string, eventSeq: number, requestId: string, replacementMessage?: string) => Promise<RemoteResult<{ runtimeSessionId: string; prepared: true; operationId: string; }>>
@@ -525,7 +525,7 @@ export declare const TYPERT_REMOTE: TypertRemoteInfo<{
   readonly 'eleckoiConversations/importArchive': TypertRemoteMethod<{ readonly 'characterId': string; readonly 'json': string }, string>
   readonly 'eleckoiConversations/list': TypertRemoteMethod<{  }, ConversationSummary[]>
   readonly 'eleckoiConversations/preparePrompt': TypertRemoteMethod<{ readonly 'conversationId': string; readonly 'text': string }, { runtimeSessionId: string; operationId: string; }>
-  readonly 'eleckoiConversations/projectDisplay': TypertRemoteMethod<{ readonly 'conversationId': string; readonly 'messages': ConversationMessageDisplayInput[] }, ConversationMessageDisplayResult[]>
+  readonly 'eleckoiConversations/projectDisplay': TypertRemoteMethod<{ readonly 'conversationId': string; readonly 'messages': ConversationMessageDisplayInput[]; readonly 'pendingReply'?: boolean }, ConversationMessageDisplayResult[]>
   readonly 'eleckoiConversations/readGeneratedImage': TypertRemoteMethod<{ readonly 'conversationId': string; readonly 'batchId': string; readonly 'frameId': number; readonly 'attachmentId': string }, { mediaType: string; data: string; }>
   readonly 'eleckoiConversations/regenerateImage': TypertRemoteMethod<{ readonly 'conversationId': string; readonly 'batchId': string; readonly 'frameId': number }, void>
   readonly 'eleckoiConversations/regenerateMessage': TypertRemoteMethod<{ readonly 'conversationId': string; readonly 'eventSeq': number; readonly 'requestId': string; readonly 'replacementMessage'?: string }, { runtimeSessionId: string; prepared: true; operationId: string; }>

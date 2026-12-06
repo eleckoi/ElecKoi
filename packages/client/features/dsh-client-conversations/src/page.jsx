@@ -43,12 +43,8 @@ export function MessagesPage({ headerLeading, submitOnEnter = true } = {}) {
       persona={chat.chatPersona}
       messages={chat.messages}
       input={chat.input}
-      setInput={chat.setInput}
-      inputImages={chat.inputImages}
-      inputFiles={chat.inputFiles}
       isSending={chat.isSending}
       onNotify={chat.notify}
-      onSend={chat.sendMessage}
       onCreateChat={chat.createChat}
       onOpenHistory={chat.openHistory}
       onOpenChatBackground={openChatBackground}

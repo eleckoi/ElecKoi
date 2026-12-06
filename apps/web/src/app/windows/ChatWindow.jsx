@@ -39,6 +39,7 @@ export function ChatWindow({ conversations, characters, characterConfiguration, 
           renderRoleplay={renderRoleplay}
           hasActiveChat={Boolean(chat.sessionId || chat.chatCharacter?.character_id)}
           conversationId={chat.sessionId}
+          conversationModel={conversations}
           presetCatalog={presets}
           isSwitchingChat={chat.isSwitchingChat}
           runtimeSessionId={chat.runtimeSessionId}
@@ -48,12 +49,8 @@ export function ChatWindow({ conversations, characters, characterConfiguration, 
           persona={chat.chatPersona}
           messages={chat.messages}
           input={chat.input}
-          setInput={chat.setInput}
-          inputImages={chat.inputImages}
-          inputFiles={chat.inputFiles}
           isSending={chat.isSending}
           onNotify={chat.notify}
-          onSend={chat.sendMessage}
           onCreateChat={chat.createChat}
           onOpenHistory={chat.openHistory}
           onOpenChatBackground={() => {

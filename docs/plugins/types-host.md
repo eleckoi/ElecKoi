@@ -834,7 +834,7 @@ export interface CreatorStudioMessage {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:1168](../../packages/host/product-api/src/types.ts#L1168)
+源码：[packages/host/product-api/src/types.ts:1169](../../packages/host/product-api/src/types.ts#L1169)
 
 ## CreatorStudioSession
 
@@ -846,7 +846,7 @@ export interface CreatorStudioSession {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:1167](../../packages/host/product-api/src/types.ts#L1167)
+源码：[packages/host/product-api/src/types.ts:1168](../../packages/host/product-api/src/types.ts#L1168)
 
 ## CreatorStudioSessionSummary
 
@@ -859,7 +859,7 @@ export interface CreatorStudioSessionSummary extends CreatorStudioSession {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:1169](../../packages/host/product-api/src/types.ts#L1169)
+源码：[packages/host/product-api/src/types.ts:1170](../../packages/host/product-api/src/types.ts#L1170)
 
 ## DisplayPreferencesSnapshot
 
@@ -872,7 +872,7 @@ export interface DisplayPreferencesSnapshot {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:1161](../../packages/host/product-api/src/types.ts#L1161)
+源码：[packages/host/product-api/src/types.ts:1162](../../packages/host/product-api/src/types.ts#L1162)
 
 ## DisplayPreferenceValue
 
@@ -880,7 +880,7 @@ export interface DisplayPreferencesSnapshot {
 export type DisplayPreferenceValue = null | boolean | number | string | DisplayPreferenceValue[] | { [key: string]: DisplayPreferenceValue; };
 ```
 
-源码：[packages/host/product-api/src/types.ts:1158](../../packages/host/product-api/src/types.ts#L1158)
+源码：[packages/host/product-api/src/types.ts:1159](../../packages/host/product-api/src/types.ts#L1159)
 
 ## EditorLibraryAddress
 
@@ -1969,7 +1969,7 @@ export type WebSearchMode = 'automatic' | 'provider_native' | 'tavily' | 'deepse
 export type WorkspaceFileEdit = { kind: 'mkdir'; name: string; } | { kind: 'rename'; entry: WorkspaceFileSelection; name: string; } | { kind: 'delete'; entries: WorkspaceFileSelection[]; } | { kind: 'copy' | 'move'; entries: WorkspaceFileSelection[]; destination: string[]; };
 ```
 
-源码：[packages/host/product-api/src/types.ts:1179](../../packages/host/product-api/src/types.ts#L1179)
+源码：[packages/host/product-api/src/types.ts:1180](../../packages/host/product-api/src/types.ts#L1180)
 
 ## WorkspaceFileEntry
 
@@ -1984,7 +1984,7 @@ export interface WorkspaceFileEntry {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:1170](../../packages/host/product-api/src/types.ts#L1170)
+源码：[packages/host/product-api/src/types.ts:1171](../../packages/host/product-api/src/types.ts#L1171)
 
 ## WorkspaceFileExport
 
@@ -1992,7 +1992,7 @@ export interface WorkspaceFileEntry {
 export type WorkspaceFileExport = { kind: 'file'; name: string; mime: string; } | { kind: 'chunk'; data: string; } | { kind: 'complete'; };
 ```
 
-源码：[packages/host/product-api/src/types.ts:1184](../../packages/host/product-api/src/types.ts#L1184)
+源码：[packages/host/product-api/src/types.ts:1185](../../packages/host/product-api/src/types.ts#L1185)
 
 ## WorkspaceFileImport
 
@@ -2000,7 +2000,7 @@ export type WorkspaceFileExport = { kind: 'file'; name: string; mime: string; } 
 export type WorkspaceFileImport = { kind: 'ready'; offset: number; } | { kind: 'complete'; };
 ```
 
-源码：[packages/host/product-api/src/types.ts:1185](../../packages/host/product-api/src/types.ts#L1185)
+源码：[packages/host/product-api/src/types.ts:1186](../../packages/host/product-api/src/types.ts#L1186)
 
 ## WorkspaceFileSelection
 
@@ -2011,7 +2011,7 @@ export interface WorkspaceFileSelection {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:1178](../../packages/host/product-api/src/types.ts#L1178)
+源码：[packages/host/product-api/src/types.ts:1179](../../packages/host/product-api/src/types.ts#L1179)
 
 ## 官方和平台类型
 

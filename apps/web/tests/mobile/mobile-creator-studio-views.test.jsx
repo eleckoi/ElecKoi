@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import React, { act, useSyncExternalStore } from 'react';
+import React, { act, useRef, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MainPageContext } from '../../src/app/windows/MainPageContext.jsx';
@@ -22,6 +22,14 @@ async function mount(initialView = 'chat', Component = MobileCreatorStudioConver
   const model = { readDefaultModel: vi.fn(async () => null), refresh: vi.fn(async () => {}), selectModel: vi.fn(), regenerate: vi.fn(), startWorkspace: vi.fn(async () => {}) };
   let session = { running: false, blank }, editing = false;
   const sessionSnapshot = () => session;
+  const useSession = (select, equal = Object.is) => {
+    const previous = useRef();
+    return useSyncExternalStore(subscribe, () => {
+      const next = select(sessionSnapshot());
+      if (!equal(previous.current, next)) previous.current = next;
+      return previous.current;
+    });
+  };
   const presetsSnapshot = { catalog: { activePresetIds: { creator: 'synthetic-creator-a' }, presets: [
     { id: 'synthetic-creator-a', name: '合成创作甲', purpose: 'creator', profile: {} }, { id: 'synthetic-creator-b', name: '合成创作乙', purpose: 'creator' },
     { id: 'synthetic-roleplay', name: '合成扮演', purpose: 'roleplay' },
@@ -39,7 +47,7 @@ async function mount(initialView = 'chat', Component = MobileCreatorStudioConver
     : name.endsWith('.actions') ? <span data-studio-preset="">合成创作预设</span>
     : name.endsWith('.utilities') ? <button>下载 Session 日志</button> : null);
   const props = { sessionId: 'synthetic-studio-session', headerTarget, cornerTarget, model, models, onError: vi.fn(),
-    useSession: select => select(useSyncExternalStore(subscribe, sessionSnapshot)), useInput: select => select({}), useSessionStatus: select => select(new Map()),
+    useSession, useInput: select => select({}), useSessionStatus: select => select(new Map()),
     useWorkspaces: select => select({ phase: 'ready', items: [{ workspaceId: 'synthetic-workspace', title: '合成工作区', sessionIds: ['synthetic-studio-session'] }] }),
     useProjection: () => null, useInspectCall: select => select(inspectCall), useStore: select => select(useSyncExternalStore(subscribe, snapshot)),
     useConversationViews: select => select(useSyncExternalStore(subscribe, tabSnapshot)),
@@ -54,10 +62,22 @@ async function mount(initialView = 'chat', Component = MobileCreatorStudioConver
   const render = () => root.render(<MainPageContext.Provider value={{ models, presets, pushRoute, registerBackHandler: () => () => {} }}><Component {...props} editing={editing} /></MainPageContext.Provider>);
   await act(render);
   return { openView, completeViewRequest, inspectCall, model, presets, pushRoute, renderSlot, renderHeaderSlot, headerTarget, cornerTarget, getStore: snapshot,
+    publishSession(fields) { session = { ...session, ...fields }; listeners.forEach(listener => listener()); },
     setPhase(blank, nextEditing = false) { session = { ...session, blank }; editing = nextEditing; render(); },
     publishTabs(next) { tabs = next; listeners.forEach(listener => listener()); }, getTabs: tabSnapshot,
     unpin(id) { unpinned = [...unpinned, id]; listeners.forEach(listener => listener()); } };
 }
+it.each([MobileCreatorStudioConversation, CreatorStudioConversation])('ignores equivalent Session publications while streaming in $name', async Component => {
+  const f = await mount('chat', Component, false, true);
+  await act(() => f.publishSession({ running: true }));
+  const composerRenders = () => f.renderSlot.mock.calls.filter(([name]) => name === 'eleckoi.creator-studio.composer.bar');
+  const before = composerRenders().length;
+  expect(composerRenders().at(-1)[1].leadingAccessory.props.isSending).toBe(true);
+  for (let index = 0; index < 8; index++) await act(() => f.publishSession({}));
+  expect(composerRenders()).toHaveLength(before);
+  await act(() => f.publishSession({ running: false }));
+  expect(composerRenders().at(-1)[1].leadingAccessory.props.isSending).toBe(false);
+});
 it.each(['android', 'desktop', 'web'])('gates the workspace file menu on the %s platform', async kind => {
   const previous = globalThis.__ELECKOI_CLIENT_PLATFORM__;
   globalThis.__ELECKOI_CLIENT_PLATFORM__ = { kind };

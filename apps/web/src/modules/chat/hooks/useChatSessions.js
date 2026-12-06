@@ -10,6 +10,7 @@ import {
   forkChat,
   getChat,
   mapChatDetails,
+  mapConversation,
   mapConversations,
   regenerateChatMessage,
   selectChatOpening,
@@ -44,11 +45,8 @@ import { failureAlreadyPublished } from "../../../utils/swallowedFailure.js";
 
 const EMPTY_CATALOG = { status: "loading", items: [], error: "" };
 const EMPTY_DETAILS = { id: "", status: "idle", details: null, error: "" };
-const EMPTY_STREAM = { id: "", status: "idle", content: "", process: [] };
 const subscribeEmptyCatalog = () => () => {};
 const getEmptyCatalog = () => EMPTY_CATALOG;
-const EMPTY_CHAT = { details: EMPTY_DETAILS, stream: EMPTY_STREAM };
-const getEmptyChat = () => EMPTY_CHAT;
 
 export function useChatSessions({ conversations, persona, characters, modelConfigs, language, setStatus, setActiveSectionState, notify }) {
   const tUi = useProductTranslation();
@@ -56,13 +54,17 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
     conversations?.subscribe || subscribeEmptyCatalog,
     conversations?.getSnapshot || getEmptyCatalog,
   );
-  const chatSnapshot = useSyncExternalStore(
-    conversations ? conversations.subscribeChat : subscribeEmptyCatalog,
-    conversations ? conversations.getChatSnapshot : getEmptyChat,
-    conversations ? conversations.getChatSnapshot : getEmptyChat,
-  );
-  const detailsSnapshot = chatSnapshot.details || EMPTY_DETAILS;
-  const streamSnapshot = chatSnapshot.stream || EMPTY_STREAM;
+  const [sessionId, setSessionId] = useState(() => conversations?.getDetailsSnapshot()?.id || "");
+  const subscribeChat = conversations?.subscribeChat || subscribeEmptyCatalog;
+  const readDetails = () => conversations?.getChatSnapshot().details ?? EMPTY_DETAILS;
+  const readLiveRunId = () => {
+    const stream = conversations?.getChatSnapshot().stream;
+    return stream?.id === sessionId && stream.status === "running" ? stream.runId || "" : "";
+  };
+  // Read both slices from the same chat publication. Only the display projection
+  // and active run identity are used here; raw fragments belong to the stream.
+  const detailsSnapshot = useSyncExternalStore(subscribeChat, readDetails, readDetails);
+  const liveRun = Boolean(useSyncExternalStore(subscribeChat, readLiveRunId, readLiveRunId));
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
   useEffect(() => {
@@ -76,7 +78,6 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
     notifyRef.current?.("error", detailsSnapshot.error);
   }, [conversations, detailsSnapshot.error, detailsSnapshot.status, setStatus]);
   const sessions = useMemo(() => mapConversations(catalog.items), [catalog.items]);
-  const [sessionId, setSessionId] = useState(() => conversations?.getDetailsSnapshot()?.id || "");
   const preferredSessionByCharacterRef = useRef(new Map());
   const [selectionReady, setSelectionReady] = useState(false);
   const [selectionRevision, setSelectionRevision] = useState(0);
@@ -103,12 +104,9 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
     };
     return ref;
   }, [sessionId]);
-  const liveRun = Boolean(conversations && streamSnapshot.id === sessionId
-    && streamSnapshot.status === "running" && streamSnapshot.runId);
   // The DSH stream is the source of truth for the running assistant row. It
   // must be visible during an ordinary send as well as after a restored run;
   // A local request also covers image preparation and durable settlement.
-  const restoredRun = liveRun;
   const chatBusy = Boolean(requestRef.current && requestRef.current.sending !== false) || liveRun;
   const setIsSending = sending => {
     if (!requestRef.current) return;
@@ -226,7 +224,7 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
     });
   }
 
-  function reconcileChatMessages(chat, options = {}) {
+  function reconcileChatMessages(chat) {
     const nextMessages = chat?.messages || [];
     reconcileMessages(nextMessages, {
       hasMore: chat?.messages_has_more,
@@ -235,18 +233,24 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
     });
   }
 
+  const selectedDetails = conversations && detailsSnapshot.details?.conversation.id === sessionId
+    ? detailsSnapshot.details : null;
+  const [reconciledDetails, setReconciledDetails] = useState({ details: null, chatBusy: false });
+  // Consume the official publication before rendering children. A passive
+  // effect can be starved by Session notifications while the model streams.
+  if (reconciledDetails.details !== selectedDetails || reconciledDetails.chatBusy !== chatBusy) {
+    setReconciledDetails({ details: selectedDetails, chatBusy });
+    if (selectedDetails) reconcileChatMessages(mapChatDetails(selectedDetails));
+  }
+
+  const selectedConversation = selectedDetails?.conversation;
+  const selectedMetadata = selectedDetails?.metadata;
   useEffect(() => {
-    const details = detailsSnapshot.details;
-    if (!conversations || !details || details.conversation.id !== sessionId) return;
-    const chat = mapChatDetails(details);
-    reconcileChatMessages(chat, {
-      hasMore: chat?.messages_has_more,
-      beforeSequence: chat?.messages_before_sequence,
-    });
-    const character = normalizeLatestChatCharacter(chat);
+    if (!selectedConversation || !selectedMetadata) return;
+    const character = normalizeLatestChatCharacter(mapConversation(selectedConversation, selectedMetadata));
     setChatCharacter(current => Object.keys(current).length === Object.keys(character).length
       && Object.keys(character).every(key => current[key] === character[key]) ? current : character);
-  }, [chatBusy, conversations, detailsSnapshot.details, sessionId]);
+  }, [selectedConversation, selectedMetadata, characterLookup]);
 
   async function readSessions() {
     if (!conversations) throw new DesktopError(ELECKOI_FAILURE_CODES.lifecycleNotReady, "DSH 聊天服务尚未就绪", { what: "聊天服务" });
@@ -576,8 +580,9 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
       });
       return;
     }
-    if (restoredRun && streamSnapshot.runId && typeof conversations.cancelStream === "function") {
-      void conversations.cancelStream(streamSnapshot.runId).then((cancelled) => {
+    const runId = readLiveRunId();
+    if (runId && typeof conversations.cancelStream === "function") {
+      void conversations.cancelStream(runId).then((cancelled) => {
         if (!cancelled) currentStatus("这次回复已结束");
       }).catch((error) => {
         const message = getErrorMessage(error, tUi("停止生成失败"));

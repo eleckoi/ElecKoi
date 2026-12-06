@@ -9,6 +9,13 @@ import { ChatView, chatFixture, turnNode, userNode } from '../helpers/officialCh
 
 globalThis.React = React;
 
+const settingResult = { kind: 'tool-result', callId: 'read-settings', isError: false,
+  content: [{ type: 'text', text: JSON.stringify({ status: 'ok', files: [{ path: '录音室', content: '合成设定正文' }] }) }] };
+function useSettingDisclosure() {
+  const [expanded, setExpanded] = React.useState(false);
+  return { expanded, toggle: () => setExpanded(value => !value) };
+}
+
 async function renderMarkup(view) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
@@ -104,7 +111,7 @@ describe('conversation switching', async () => {
 
   it.each(['roleplay', 'agent'])('docks the process and shows the selected speaker waiting in %s layout', async layout => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
     const sessionId = 'roleplay-live';
     const fixture = chatFixture(sessionId);
     const control = turnNode('reply', 2);
@@ -121,7 +128,9 @@ describe('conversation switching', async () => {
         useChatNodeProcess={key => key === tool.key ? { spec, turn: 2, turnStarted: true, turnClosed: false } : undefined}
         renderSlot={(child, childOwner, options) => {
           if (child === 'conversation.chat.before') return owner.before;
-          if (child === 'conversation.chat.node') return owner.renderChatNode(childOwner, () => <span>原工具过程节点</span>);
+          if (child === 'conversation.chat.node') return owner.renderChatNode(childOwner, ({ renderToolCall }) =>
+            renderToolCall?.({ toolName: 'eleckoi_read_setting_files', phase: 'result', callId: settingResult.callId,
+              block: settingResult, useDisclosure: useSettingDisclosure }, () => null));
           return options?.fallback ?? null;
         }} /> : null;
     const props = {
@@ -159,10 +168,37 @@ describe('conversation switching', async () => {
       expect(container.querySelector('[data-chat-running]')).toBeNull();
       expect(container.querySelector('.chat-transcript-region .agent-process-inline')).toBeNull();
       expect(container.textContent).not.toContain('卡片封面名');
+      document.documentElement.dataset.eleckoiMobile = 'true';
+      const getStyle = window.getComputedStyle.bind(window);
+      const style = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) =>
+        pseudo ? { opacity: '0.5' } : getStyle(element));
       await act(async () => controlButton.click());
       const dialog = document.querySelector('[role="dialog"][aria-label="处理过程"]');
-      expect(dialog.querySelector('[data-process-node-kind="tool-call"]').textContent).toBe('原工具过程节点');
+      const readSettings = dialog.querySelector('[data-process-node-kind="tool-call"] [data-disclosure-row]');
+      expect(readSettings.textContent).toContain('已读取设定正文');
+      await act(async () => {
+        readSettings.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        readSettings.click();
+      });
+      expect(dialog.querySelector('[data-result-count="1"]')).not.toBeNull();
+      await render({ ...pendingReply, content: '还有新片段', process: [search] });
+      expect(document.querySelector('.roleplay-process-dialog')).toBe(dialog);
+      expect(dialog.querySelector('[data-result-count="1"]')).not.toBeNull();
+      let finishExit;
+      dialog.parentElement.getAnimations = () => [{ animationName: 'mobile-sheet-out',
+        finished: new Promise(resolve => { finishExit = resolve; }) }];
       await act(async () => dialog.querySelector('.roleplay-process-close').click());
+      expect(dialog.parentElement.hasAttribute('data-sheet-closing')).toBe(true);
+      await act(async () => controlButton.click());
+      const reopened = document.querySelector('[role="dialog"][aria-label="处理过程"]');
+      expect(reopened).not.toBe(dialog);
+      expect(reopened.parentElement.hasAttribute('data-sheet-closing')).toBe(false);
+      expect(reopened.querySelector('[data-process-node-kind="tool-call"]').textContent).toContain('已读取设定正文');
+      await act(async () => finishExit());
+      expect(document.querySelector('[role="dialog"][aria-label="处理过程"]')).toBe(reopened);
+      delete document.documentElement.dataset.eleckoiMobile;
+      style.mockRestore();
+      await act(async () => reopened.querySelector('.roleplay-process-close').click());
 
       const spoken = { ...pendingReply, content: '听到了', displayContent: '听到了', process: [search], createdAt: '2026-11-25T17:20:00+08:00',
         roleplayBlocks: [{ id: 'speech-a', kind: 'speech', speakerName: '发言角色', text: '听到了' }] };
@@ -204,6 +240,8 @@ describe('conversation switching', async () => {
       expect(container.querySelector(replySelector)).toBe(firstRow);
     } finally {
       await act(async () => root.unmount());
+      delete document.documentElement.dataset.eleckoiMobile;
+      vi.restoreAllMocks();
       container.remove();
       vi.unstubAllGlobals();
     }

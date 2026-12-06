@@ -2,6 +2,7 @@ import { Button } from '@deepseek-ai/dsh-client-ui-primitives';
 import { useProductTranslation } from "../app/i18n/ProductLocaleContext.jsx";
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { shallowEqual } from '@deepseek-ai/dsh-client-store';
 import { useMainPageView } from '../app/windows/MainPageContext.jsx';
 import { RoleplayInputMenu } from '../modules/chat/components/RoleplayInputMenu.jsx';
 import { AgentToolsDialog } from '../modules/chat/components/AgentToolsDialog.jsx';
@@ -15,7 +16,7 @@ export function MobileCreatorStudioConversation({ model, headerTarget, cornerTar
   sessionId, useSession, useInput, useWorkspaces, useSessionStatus, useInspectCall, useConversationViews, useEntryPins, useEntryActions, setPinned, useStore, actions, openView, selectView, renderHeaderSlot, renderSlot, renderSlotChain, renderFactorySlot }) {
   const tUi = useProductTranslation();
   const view = useMainPageView();
-  const session = useSession(snapshot => snapshot);
+  const session = useSession(snapshot => snapshot, shallowEqual);
   const input = useInput(snapshot => snapshot);
   const hero = session.blank && !editing;
   const pendingInteraction = useSessionStatus(snapshot => snapshot.get(sessionId)?.pendingInteraction);

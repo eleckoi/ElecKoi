@@ -1,5 +1,5 @@
 import { useProductTranslation } from "../i18n/ProductLocaleContext.jsx";
-import { Component, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Component, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChatBackgroundModal, HistoryModal } from "../../modules/chat/index.js";
 import { useChatClient } from "../hooks/useChatClient.js";
 import { useWindowAppearance } from "../hooks/useWindowAppearance.js";
@@ -92,7 +92,7 @@ export function MainWindow({ nativeFrame, onStartupReady, conversations, charact
       const resolved = resolveFailure(notice, { fallback: tUi("插件服务意外退出，请重新打开插件中心。") });
       chat.notify("error", resolved.text, resolved);
     });
-  }, [chat.notify]);
+  }, [chat.notify, tUi]);
 
   // 应用级失败（插件装载 / 库结构 / 存储 / 调用来源 / 生命周期）不留在界面的角落：
   // 功能内失败面把这类失败送到这里，接窗口级错误对话框（码与详情在对话框里可见）。
@@ -128,13 +128,18 @@ export function MainWindow({ nativeFrame, onStartupReady, conversations, charact
     return commit();
   };
 
-  useEffect(() => window.dshDesktop?.menu?.subscribe((command) => {
-    if (command === 'about') { setSettingsPage('about'); changeActiveSection('settings'); }
-    if (command === 'check-updates') void appUpdates.check().catch((cause) => {
-      const failure = resolveFailure(cause, { fallback: tUi("检查更新失败。") });
-      chat.notify('error', failure.text, failure);
-    });
-  }), [changeActiveSection, appUpdates.check, chat.notify]);
+  const desktopMenu = globalThis.window?.dshDesktop?.menu;
+  const onDesktopMenuCommand = useRef(null);
+  useLayoutEffect(() => {
+    onDesktopMenuCommand.current = command => {
+      if (command === 'about') { setSettingsPage('about'); changeActiveSection('settings'); }
+      if (command === 'check-updates') void appUpdates.check().catch((cause) => {
+        const failure = resolveFailure(cause, { fallback: tUi("检查更新失败。") });
+        chat.notify('error', failure.text, failure);
+      });
+    };
+  }, [changeActiveSection, appUpdates.check, chat.notify, tUi]);
+  useEffect(() => desktopMenu?.subscribe(command => onDesktopMenuCommand.current(command)), [desktopMenu]);
 
   function selectConversation(chatId) {
     if (chatId === chat.sessionId) {

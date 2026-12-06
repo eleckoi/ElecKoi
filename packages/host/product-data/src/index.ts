@@ -595,7 +595,8 @@ class ProductDataStore {
       reasoning?: { id: string; text: string }[]
       openingSegments?: { id: string; text: string }[]
       roleplayBlocks?: Array<RoleplayReplyBlock & { id: string }>
-    }>
+    }>,
+    pendingReply = false
   ) {
     this.databaseRepositories()
     this.conversations!.get(conversationId)
@@ -618,7 +619,7 @@ class ProductDataStore {
     const segmentKey = (messageId: string, id: string) => JSON.stringify([messageId, id])
     const retained = new Set<string>()
     const result = messages.map((input, index) => {
-      const depth = messages.length - index - 1
+      const depth = messages.length - index - (pendingReply ? 0 : 1)
       retained.add(input.id)
       const project = (id: string, content: string) => this.messageDisplayProjector.project({
         ...input, id, content, conversationId

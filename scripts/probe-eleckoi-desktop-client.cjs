@@ -43,6 +43,9 @@ const modelBodies = []
 const nativeAuthorMode = process.argv.includes('--native-author')
 const pluginCreationMode = process.argv.includes('--plugin-creation-check')
 const chatOnlyMode = process.argv.includes('--chat-only')
+const richRegenerationMode = process.argv.includes('--rich-regeneration-check')
+const historyCard = label => '\n\n```html\n<!doctype html><html><body><button>' + label + '</button></body></html>\n```'
+const historyTemplate = label => '\n\n```text\n[' + label + ']\n```'
 const agentMessageEditMode = process.argv.includes('--agent-message-edit-check')
 const branchMode = process.argv.includes('--chat-branch-check')
 const androidBranchMode = branchMode && process.argv.includes('--android-client')
@@ -122,6 +125,7 @@ async function main() {
     if (workspaceIsolationSetup || nativeAuthorMode || subagentNavigationMode || agentMessageEditMode || branchMode || modelRequests > 1) {
       response.writeHead(200, { 'content-type': 'text/event-stream' })
       let text = nativeAuthorMode ? 'Synthetic native reply' : modelRequests === 2 ? 'Synthetic recovered reply' : `Synthetic regenerated reply ${modelRequests}`
+      if (richRegenerationMode && modelRequests === 2) text += historyTemplate('Synthetic assistant template')
       if (agentMessageEditMode) text = '<FINAL>' + '这是用来检查原样编辑和自动换行的合成长消息。'.repeat(24) + '</FINAL>'
       if (chatOnlyMode && process.argv.includes('--handoff-check')) {
         text += '\n\n```html\n<!doctype html><html><body style="margin:0"><section style="height:240px;background:#123456;color:white">Synthetic rich card</section></body></html>\n```'
@@ -625,6 +629,22 @@ async function main() {
   if (!provider) throw new Error('Synthetic model profile is missing')
   const characterId = 'synthetic-chat-character'
   if (chatOnlyMode) await remoteCall('eleckoiCharacters/create', { character: { id: characterId, name: 'Synthetic character' } })
+  if (richRegenerationMode) {
+    await remoteCall('eleckoiCharacterConfiguration/saveCharacterOpenings', { characterId, value: {
+      characterId, enabled: true, defaultOpeningMessageId: 'rich-opening', openingMessages: [
+        { id: 'rich-opening', title: 'Synthetic opening', content: 'Synthetic opening' + historyCard('Retained opening card') },
+      ],
+    } })
+    const collection = await remoteCall('eleckoiCharacterConfiguration/readRegexRules', { characterId })
+    const rule = (source, label, target, minDepth) => ({ id: label, name: label,
+      pattern: new RegExp('```text\\s+\\[' + source + '\\]\\s+```').source, replacement: historyCard(label),
+      targets: [target], minDepth, enabled: true, displayOnly: true, promptOnly: false, runOnEdit: false, order: 0 })
+    await remoteCall('eleckoiCharacterConfiguration/saveRegexRules', { characterId, expectedRevision: collection.revision,
+      collection: { ...collection, globalRules: [
+        rule('Synthetic assistant template', 'Retained assistant card', 'AiOutput', 2),
+        rule('Synthetic latest input template', 'Retained latest input card', 'UserInput', 1),
+      ] } })
+  }
   if (roleplayToolMode) await toolScenario.configure(remoteCall, characterId)
   const created = await remoteCall('eleckoiConversations/create', { input: { title: 'Example chat',
     ...(chatOnlyMode ? { metadata: { characterId } } : {}) } })
@@ -985,7 +1005,7 @@ async function main() {
     await checkRightbar('returned from plugin panel')
   }
   await window.webContents.executeJavaScript(`document.querySelector('[data-composer-input]').focus()`)
-  await window.webContents.insertText('Synthetic input')
+  await window.webContents.insertText('Synthetic input' + (richRegenerationMode ? historyCard('Retained user card') : ''))
   await waitFor(`document.querySelector('button[aria-label="发送消息"]')?.disabled === false`, 'Send did not enable')
   await window.webContents.executeJavaScript(`document.querySelector('button[aria-label="发送消息"]').click()`)
   await waitFor(`Boolean(document.querySelector('button[aria-label="查看处理过程：生成失败"]')) && !document.querySelector('button[aria-label="停止生成"]') && !document.body.innerText.includes('深度求索中')`, 'Failed model request did not settle with a terminal notice')
@@ -1003,6 +1023,13 @@ async function main() {
   await waitFor(`document.body.innerText.includes('Synthetic recovered reply') && !document.querySelector('button[aria-label="停止生成"]') && !document.body.innerText.includes('深度求索中')`, 'Retry did not complete in the original conversation')
   const current = await remoteCall('eleckoiConversations/details', { conversationId: created.conversation.id })
   if (current.runtimeSessionId !== created.runtimeSessionId || modelRequests !== 2) throw new Error('Failure recovery changed Session identity or duplicated a request')
+  if (richRegenerationMode) {
+    await window.webContents.executeJavaScript(`document.querySelector('[data-composer-input]').focus()`)
+    await window.webContents.insertText('Synthetic latest input' + historyTemplate('Synthetic latest input template'))
+    await waitFor(`document.querySelector('button[aria-label="发送消息"]')?.disabled === false`, 'Third input did not enable')
+    await window.webContents.executeJavaScript(`document.querySelector('button[aria-label="发送消息"]').click()`)
+    await waitFor(`document.body.innerText.includes('Synthetic regenerated reply 3') && !document.querySelector('button[aria-label="停止生成"]')`, 'Third input did not settle')
+  }
   await window.loadURL('about:blank')
   await host.close()
   host = new DshDesktopPluginHost(hostOptions)
@@ -1064,25 +1091,54 @@ async function main() {
     observer.observe(document.querySelector('#eleckoi-root'), { childList:true, subtree:true });
     window.__eleckoiRegenerationProbe = { failures, observer };
   })()`)
+  if (richRegenerationMode) {
+    await waitFor(`Array.from(document.querySelectorAll('.rich-message-staging[aria-hidden="false"] iframe')).filter(frame => frame.srcdoc.includes('Retained')).length === 4`, 'Retained opening, user and assistant cards did not settle')
+    await window.webContents.executeJavaScript(`(() => {
+      const failures = new Set();
+      const frames = Array.from(document.querySelectorAll('.rich-message-frame')).filter(frame => frame.srcdoc.includes('Retained'));
+      const inspect = () => {
+        for (const frame of frames) {
+          const role = frame.srcdoc.match(/Retained (opening|user|assistant|latest input)/)?.[1];
+          if (!frame.isConnected) failures.add(role + ' iframe was removed');
+          if (frame.closest('[aria-hidden="true"]')) failures.add(role + ' iframe was hidden');
+        }
+        for (const code of document.querySelectorAll('.message pre')) {
+          if (/Retained|Synthetic (assistant|latest input) template/.test(code.textContent)) failures.add('A retained card template was shown as code');
+        }
+      };
+      const observer = new MutationObserver(inspect);
+      observer.observe(document.querySelector('#eleckoi-root'), { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-hidden', 'srcdoc'] });
+      window.__eleckoiRichRegenerationProbe = { failures, observer };
+    })()`)
+  }
   const regenerate = async () => {
     await window.webContents.executeJavaScript(`document.querySelector('button[aria-label="扮演菜单"]').click()`)
     await waitFor(`Array.from(document.querySelectorAll('.composer-more-menu button')).some(button => button.innerText.trim() === '重新生成' && !button.disabled)`, 'Regeneration did not enable')
     await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('.composer-more-menu button')).find(button => button.innerText.trim() === '重新生成').click()`)
   }
   await regenerate()
-  await waitFor(`document.body.innerText.includes('运行错误') || (document.body.innerText.includes('Synthetic regenerated reply 3') && !document.querySelector('button[aria-label="停止生成"]'))`, 'Cold regeneration did not settle')
+  await waitFor(`document.body.innerText.includes('运行错误') || (document.body.innerText.includes('Synthetic regenerated reply ${richRegenerationMode ? 4 : 3}') && !document.querySelector('button[aria-label="停止生成"]'))`, 'Cold regeneration did not settle')
   if (await window.webContents.executeJavaScript(`document.body.innerText.includes('运行错误')`)) throw new Error(await window.webContents.executeJavaScript('document.body.innerText'))
   await regenerate()
-  await waitFor(`document.body.innerText.includes('运行错误') || (document.body.innerText.includes('Synthetic regenerated reply 4') && !document.querySelector('button[aria-label="停止生成"]'))`, 'Repeated regeneration did not settle')
+  await waitFor(`document.body.innerText.includes('运行错误') || (document.body.innerText.includes('Synthetic regenerated reply ${richRegenerationMode ? 5 : 4}') && !document.querySelector('button[aria-label="停止生成"]'))`, 'Repeated regeneration did not settle')
   if (await window.webContents.executeJavaScript(`document.body.innerText.includes('运行错误')`)) throw new Error(await window.webContents.executeJavaScript('document.body.innerText'))
   const regenerated = await remoteCall('eleckoiConversations/details', { conversationId: created.conversation.id })
-  if (regenerated.runtimeSessionId !== created.runtimeSessionId || modelRequests !== 4) throw new Error('Regeneration changed Session identity or duplicated a request')
+  if (regenerated.runtimeSessionId !== created.runtimeSessionId || modelRequests !== (richRegenerationMode ? 5 : 4)) throw new Error('Regeneration changed Session identity or duplicated a request')
   await new Promise(resolve => setTimeout(resolve, 300))
   const statsFailures = await window.webContents.executeJavaScript(`(() => {
     window.__eleckoiStatsProbe.observer.disconnect()
     return window.__eleckoiStatsProbe.failures
   })()`)
   if (statsFailures.length) throw new Error(`Regeneration composer statistics flickered: ${statsFailures.join(', ')}`)
+  if (richRegenerationMode) {
+    const failures = await window.webContents.executeJavaScript(`(() => {
+      const probe = window.__eleckoiRichRegenerationProbe;
+      probe.observer.disconnect();
+      return [...probe.failures];
+    })()`)
+    if (failures.length) throw new Error(`Regeneration disturbed retained cards: ${failures.join(', ')}`)
+    process.stdout.write('Regeneration preserved the mounted opening, user and assistant rich cards.\n')
+  }
   if (process.argv.includes('--rightbar-check')) await checkRightbar('regenerated conversation')
   if (process.argv.includes('--regeneration-check')) {
     const failures = await window.webContents.executeJavaScript(`(() => {

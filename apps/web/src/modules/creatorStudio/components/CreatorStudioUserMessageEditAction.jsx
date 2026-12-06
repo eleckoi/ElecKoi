@@ -10,13 +10,17 @@ import '../styles/creator-user-message-edit.css';
 export function CreatorStudioUserMessageEditAction({ sessionId, message, model, useSession }) {
   const tUi = useProductTranslation();
   const running = useSession(value => value.running);
-  const state = useSyncExternalStore(model.subscribe, model.getSnapshot);
+  const availability = useSyncExternalStore(model.subscribe, () => {
+    const { active, editingSessionId } = model.getSnapshot();
+    if (active?.sessionId !== sessionId) return 'inactive';
+    return editingSessionId ? 'editing' : 'ready';
+  });
   const [draft, setDraft] = useState(null), [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const selectedSession = useRef('');
-  const active = state.active?.sessionId === sessionId;
-  const disabled = running || busy || !active || Boolean(state.editingSessionId);
+  const active = availability !== 'inactive';
+  const disabled = running || busy || availability !== 'ready';
   if (message.source?.kind !== 'user' || !Number.isSafeInteger(message.seq)) return null;
   const text = message.content.filter(part => part.type === 'text').map(part => part.text).join('\n');
   const close = () => { if (!pending.current) { setDraft(null); setError(''); } };

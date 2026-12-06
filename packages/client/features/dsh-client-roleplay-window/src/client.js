@@ -187,20 +187,22 @@ window.__ModuleLoader__.load({
         schedule.current?.()
       }, [rows, first, end, deleting])
 
-      if (!canWindow) return h(NativeFlow, props)
-      const hasTail = !deleting && end < rows.length
+      const windowing = canWindow && !deleting
+      const hasTail = windowing && end < rows.length
       const hasTailControls = hasTail && (props.pendingInputs.length > 0 || props.runningStatusTarget)
-      const native = deleting ? props : hasTail ? { ...props, entries: slice, pendingInputs: empty, runningStatusTarget: null }
+      const native = !windowing ? props : hasTail ? { ...props, entries: slice, pendingInputs: empty, runningStatusTarget: null }
         : { ...props, entries: slice }
+      // The rewind can remove the last grouped reply. Keep the opening slot
+      // and native rows mounted when that switches the windowing mode.
       return h(Fragment, null,
-        h(NativeFlow, { ...props, entries: empty, pendingInputs: empty, runningStatusTarget: null, key: 'opening' }),
-        !deleting && h(Placeholders, { rows, from: 0, to: first, sizes }),
+        h(Fragment, { key: 'opening' }, props.renderSlot('conversation.chat.before', {})),
+        windowing && h(Placeholders, { rows, from: 0, to: first, sizes }),
         h(NativeFlow, { ...native, renderSlot: renderWithoutOpening, key: 'visible' }),
         hasTail && h(Placeholders, { rows, from: end, to: hasTailControls ? rows.length - 1 : rows.length, sizes }),
         hasTailControls && h(NativeFlow, { ...props, entries: props.entries.slice(-1), key: 'pending',
           renderSlot: renderWithoutOpening,
         }),
-        h('span', { ref: marker, hidden: true, 'aria-hidden': 'true' }),
+        canWindow && h('span', { ref: marker, hidden: true, 'aria-hidden': 'true' }),
       )
     }
 
