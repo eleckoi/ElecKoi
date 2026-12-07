@@ -11,8 +11,10 @@ export interface DshSessionArchive {
 /** Validate the archived cut before inheriting it into a distinct Session. */
 export function importedSession(archive: DshSessionArchive, id: string, ids: ReadonlyMap<string, string>,
   projections: readonly SessionMessageProjection[], cwd?: string): Session {
+  // The workspace belongs to the receiving Host. The exported path may use another OS's syntax.
+  const headerForRestore = { ...archive.header, cwd, delegationDepth: archive.header.delegationDepth ?? 0 }
   const restore = sessionFormatCatalog.createRestore(
-    sessionFormatCatalog.encodeCurrentHeader({ ...archive.header, delegationDepth: archive.header.delegationDepth ?? 0 } as unknown as Parameters<typeof sessionFormatCatalog.encodeCurrentHeader>[0], archive.inheritedEventCount),
+    sessionFormatCatalog.encodeCurrentHeader(headerForRestore as unknown as Parameters<typeof sessionFormatCatalog.encodeCurrentHeader>[0], archive.inheritedEventCount),
     { recovery: 'strict', validation: 'current' },
   )
   for (const event of archive.events) restore.decodeRow(sessionFormatCatalog.encodeCurrentEvent(event as unknown as Parameters<typeof sessionFormatCatalog.encodeCurrentEvent>[0]))
@@ -27,7 +29,6 @@ export function importedSession(archive: DshSessionArchive, id: string, ids: Rea
   const parent = validated.header.parentSession
   const header = {
     ...validated.header, id: SessionId(id), isSeeded: true,
-    ...(cwd === undefined ? {} : { cwd }),
     ...(typeof parent === 'string' ? { parentSession: ids.get(parent) ?? parent } : {}),
   } as SessionHeader
   // Delivery receipts keep the exact Session that was accepted by the endpoint.

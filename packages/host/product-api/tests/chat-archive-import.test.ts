@@ -8,7 +8,7 @@ import * as Jsonl from '@deepseek-ai/dsh-session-persistence-jsonl'
 import type {} from '@deepseek-ai/dsh-session-persistence'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { ElecKoiConversationsApi } from '../lib/types/index.js'
 import { importedSession } from '../lib/types/sessionArchive.js'
@@ -23,6 +23,7 @@ import { VariableConfigRepository } from '../../product-data/src/domain/variable
 it.each([1, 2])('imports native archive v%s into the selected character and reopens its new Session without claiming old delivery receipts', async version => {
   const root = await mkdtemp(join(tmpdir(), 'eleckoi-chat-import-')), ctx = new Context()
   const db = new SqliteDatabase(join(root, 'product.sqlite'))
+  vi.stubEnv('ELECKOI_WORKSPACE_ROOT', root)
   try {
     db.open()
     db.native.prepare(`INSERT INTO characters(id,name,avatar,squareImage,coverImage,groupName,orderIndex,groupViewOrder,folder,
@@ -46,7 +47,8 @@ it.each([1, 2])('imports native archive v%s into the selected character and reop
     const source = ctx.sessions.create(SessionId(sourceId), { meta: { cwd: root } })
     source.append('turn/start', { turn: 1 })
     const image = { attachmentId: AttachmentId(`sha256:${'a'.repeat(64)}`), mediaType: 'image/png' as const, bytes: 68, width: 1, height: 1 }
-    const user = source.append('user/message', createUserMessage({ content: [{ type: 'image', attachment: image }], source: { kind: 'user' } }), { surfaceOp: 'append' })
+    const text = { type: 'text' as const, text: 'Synthetic archived message' }
+    const user = source.append('user/message', createUserMessage({ content: [{ type: 'image', attachment: image }, text], source: { kind: 'user' } }), { surfaceOp: 'append' })
     source.append('image/offload', { targets: [{ seq: user.seq, imageIndexes: [0] }] })
     const end = source.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
     source.append('session-log-deepseek/delivery-accepted', { sessionId: source.id, sessionFormatVersion: 4, throughSeq: end.seq })
@@ -54,8 +56,11 @@ it.each([1, 2])('imports native archive v%s into the selected character and reop
     db.native.prepare('DELETE FROM characters WHERE id=?').run('synthetic-old-character')
     const events = [...source.snapshotEvents(), { type: 'synthetic/opaque', seq: source.seq, time: 1, ignorable: true,
       data: { sessionId: source.id, childId: source.id, text: source.id } }]
+    const windowsCwd = 'D:\\Synthetic\\workspace'
+    // The original workspace must be irrelevant even on a Windows test host.
+    const archivedCwd = isAbsolute(windowsCwd) ? 'synthetic-exporter/workspace' : windowsCwd
     const archive = { format: 'eleckoi.desktop-chat-history', version, snapshot,
-      sessionLogs: [{ header: source.header, inheritedEventCount: 0, events }] }
+      sessionLogs: [{ header: { ...source.header, cwd: archivedCwd }, inheritedEventCount: 0, events }] }
     const deleted: string[] = [], publish = vi.fn(), commit = vi.fn(archives.import.bind(archives))
     const owner = Object.create(ctx)
     Object.defineProperty(owner, 'eleckoiSessionEditor', { value: { deleteSession: async (id: string) => {
@@ -76,9 +81,10 @@ it.each([1, 2])('imports native archive v%s into the selected character and reop
     let restored: Session
     try {
       const log = await opened.read()
+      expect(opened.header.cwd).toBe(root)
       restored = Session.fromRestore(SessionId(imported), log.events, opened.header, opened.inheritedEventCount, log.eventState, ctx.sessions.messageProjections)
       expect(acceptedThrough(restored)).toBe(-1)
-      expect(restored.deriveMessages()[0]?.content).toEqual([{ type: 'image', attachment: image, offloaded: true }])
+      expect(restored.deriveMessages()[0]?.content).toEqual([{ type: 'image', attachment: image, offloaded: true }, text])
       expect(log.events.slice(0, events.length)).toEqual(events)
       expect(opened.inheritedEventCount).toBe(events.length)
       expect(log.events.find(event => event.type === 'session-log-deepseek/delivery-accepted')?.data).toMatchObject({ sessionId: source.id })
@@ -98,7 +104,7 @@ it.each([1, 2])('imports native archive v%s into the selected character and reop
     await expect(importArchive()).rejects.toThrow('Synthetic read-back failure')
     expect(deleted).toHaveLength(1);expect(commit).toHaveBeenCalledTimes(1)
     expect(archive.snapshot.characterId).toBe('synthetic-old-character')
-  } finally { await ctx.fiber.dispose();db.close();await rm(root, { recursive: true, force: true }) }
+  } finally { vi.unstubAllEnvs();await ctx.fiber.dispose();db.close();await rm(root, { recursive: true, force: true }) }
 }, 30000)
 
 it('retains nested inherited receipt owners, remaps known child relationships and closes an open archived tail through the official seed builder', () => {
