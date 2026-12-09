@@ -39,8 +39,8 @@ export function installConversationContext(agent, snapshotRoot, previews, runtim
     return !preparedTemplates && settingLibrary === context.settingLibrary
       ? context : { ...context, settingLibrary, preparedTemplates }
   }
-  // Contribute before the official loop records system/message, so trajectory
-  // and dispatch share the same prompt and changes use native prompt versioning.
+  // Keep roleplay text in the native system/message flow so trajectory and dispatch agree.
+  // Only the system text is replaced. DSH owns runtime context and the admitted tools.
   const disposeInstructions = child ? undefined : agentCtx.on('system-prompt/assemble', async (_assembly, context, next) => {
     if (context.agent?.id !== sourceSessionId) return next()
     const snapshot = read()
@@ -50,7 +50,7 @@ export function installConversationContext(agent, snapshotRoot, previews, runtim
     const instructions = roleplaySessionInstructions({ ...snapshot, conversationContext }, illustration)
     return {
       ...assembly,
-      sections: instructions ? [{ name: 'eleckoi:session-instructions', text: instructions, interpolate: false }, ...assembly.sections] : assembly.sections
+      sections: [{ name: 'eleckoi:session-instructions', text: instructions, interpolate: false }]
     }
   })
   // RETIRE WHEN: DSH can price the final projected request and rebuild it after

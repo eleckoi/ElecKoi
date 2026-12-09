@@ -45,14 +45,20 @@ it.each(['desktop', 'android'])('%s sends preset custom positions while regenera
         yield { type: 'finish', reason: { kind: 'stop' } }
         return
       }
+      const system = request.messages.filter(message => message.role === 'system')
+        .flatMap(message => message.content.map(block => block.text)).join('\n')
       requests.push(request.messages)
+      expect(system).toContain('Start each turn by checking <roleplay_output_protocol>')
+      expect(system).not.toMatch(/Tokens prefixed with @|Use the read tool|Start independent delegations|Prefer showing the primary results/)
       if (request.messages.findLast(message => message.source.kind === 'user')?.content.some(block => block.text === plainInput)) {
         yield { type: 'block-start', index: 0, blockType: 'text' }
         yield { type: 'block-end', index: 0, block: { type: 'text', text: plainReply } }
         yield { type: 'finish', reason: { kind: 'stop' } }
         return
       }
-      expect(request.tools.some(tool => tool.name === ROLEPLAY_REPLY_TOOL)).toBe(true)
+      expect(request.tools.map(tool => tool.name)).toEqual(expect.arrayContaining([
+        ROLEPLAY_REPLY_TOOL, 'eleckoi_read_setting_files', 'eleckoi_read_variables', 'eleckoi_apply_variable_patch',
+      ]))
       replies += 1
       yield { type: 'block-start', index: 0, blockType: 'reasoning' }
       yield { type: 'block-end', index: 0, block: { type: 'reasoning', text: `合成思考 ${replies}` } }
@@ -614,6 +620,7 @@ it.each(['desktop', 'android'])('%s replaces the edited default Creator once and
   expect(JSON.stringify(requests[0].messages)).toContain(DEFAULT_CREATOR_INSTRUCTIONS)
   const system = JSON.stringify(requests[0].messages.filter(message => message.role === 'system'))
   expect(system).not.toMatch(/roleplay_output_protocol|eleckoi_roleplay_reply|当前预设已关闭角色扮演正文/)
+  expect(system).toContain('Use the read tool')
   const edited = ctx.eleckoiProductData.saveAgentPreset({ ...upgraded,
     entries: upgraded.entries.map(entry => ({ ...entry, content: 'Synthetic edit after upgrade' })),
   }, upgraded.regexRules)
