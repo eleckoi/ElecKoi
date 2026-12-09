@@ -110,6 +110,8 @@ Release 构建复用环境变量或 Gradle 用户属性中的 `ELECKOI_RELEASE_S
 
 本地上传不稳定时，可在公开仓库的 Actions 手动触发「ElecKoi Android Release」。从 `main` 选择已经发布的标签，工作流检出该标签的源码，构建并校验正式双包，再把 APK 和对应的更新描述附到该版本。签名步骤使用 `android-release` 环境，签名证书的 SHA-256 必须与该环境登记的正式证书指纹一致。
 
+已发布标签需要补打时，可通过 `source_ref` 指定 `main` 上的完整提交 SHA。该提交须继承原标签并保留相同版本号，工作流在上传前还会核对标签指向的提交。
+
 ## 更新检查
 
 更新源为 `https://github.com/eleckoi/ElecKoi`。启动检查成功后间隔至少一小时，后台每天由 Android JobScheduler 在网络可用时检查，关于页支持手动检查。系统可能根据省电状态推迟后台任务。更新通知使用独立的「版本更新」渠道，用户可以在系统通知设置中关闭；相同 versionCode 成功通知后不重复提醒。

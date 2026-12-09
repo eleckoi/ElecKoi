@@ -5,27 +5,27 @@
   "packages": [
     {
       "name": "ca-certificates",
-      "version": "20260816ubuntu0.24.04.1",
+      "version": "20261130ubuntu0.24.04.1",
       "architecture": "all",
-      "url": "https://snapshot.ubuntu.com/ubuntu/20261106T000000Z/pool/main/c/ca-certificates/ca-certificates_20260816ubuntu0.24.04.1_all.deb",
-      "file": "ca-certificates_20260816ubuntu0.24.04.1_all.deb",
-      "sha256": "8a0a754aaafed72cc8efb8c1731808133284a84fbfc76a4fcc73fce9e01b4187"
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/c/ca-certificates/ca-certificates_20261130ubuntu0.24.04.1_all.deb",
+      "file": "ca-certificates_20261130ubuntu0.24.04.1_all.deb",
+      "sha256": "6feae1120bdccd6ed2c8895b965f83868e6d9bbe02ea95a37c1546ac86608364"
     },
     {
       "name": "git",
-      "version": "1:2.43.0-1ubuntu7.4",
+      "version": "1:2.43.0-1ubuntu7.5",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/g/git/git_2.43.0-1ubuntu7.4_arm64.deb",
-      "file": "git_2.43.0-1ubuntu7.4_arm64.deb",
-      "sha256": "b46ef5ad7292f8ae69a7ec18c05e5b40f6c1fca837df2ce4b05b05bd46c9dc2b"
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/g/git/git_2.43.0-1ubuntu7.5_arm64.deb",
+      "file": "git_2.43.0-1ubuntu7.5_arm64.deb",
+      "sha256": "10e1c3b8ae696529518a1b7e01b80caa1ee833d30845b684a1ef1b959bcd3a6c"
     },
     {
       "name": "git-man",
-      "version": "1:2.43.0-1ubuntu7.4",
+      "version": "1:2.43.0-1ubuntu7.5",
       "architecture": "all",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/g/git/git-man_2.43.0-1ubuntu7.4_all.deb",
-      "file": "git-man_2.43.0-1ubuntu7.4_all.deb",
-      "sha256": "77f57651734edc24b5a9e7863bc261bf302060ac3c12bbb08a459966ea4d30a6"
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/g/git/git-man_2.43.0-1ubuntu7.5_all.deb",
+      "file": "git-man_2.43.0-1ubuntu7.5_all.deb",
+      "sha256": "d647180da36836a43e2dbac4a589a6e882dd3b18f96885853aa35f48bfb458bf"
     },
     {
       "name": "libbrotli1",
@@ -77,11 +77,11 @@
     },
     {
       "name": "libexpat1",
-      "version": "2.6.1-2ubuntu0.6",
+      "version": "2.6.1-2ubuntu0.9",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/e/expat/libexpat1_2.6.1-2ubuntu0.6_arm64.deb",
-      "file": "libexpat1_2.6.1-2ubuntu0.6_arm64.deb",
-      "sha256": "9782206e359ccd50dd5686c2fd5182ed87c777a6d76b0269e38e89dbaac9f3b2"
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/e/expat/libexpat1_2.6.1-2ubuntu0.9_arm64.deb",
+      "file": "libexpat1_2.6.1-2ubuntu0.9_arm64.deb",
+      "sha256": "347e373112ef9d55394e8cc260a2a0c10e869d85e213373e86e652e37f3fb39d"
     },
     {
       "name": "libfido2-1",
@@ -109,19 +109,19 @@
     },
     {
       "name": "libgssapi-krb5-2",
-      "version": "1.20.1-6ubuntu2.7",
+      "version": "1.20.1-6ubuntu2.12",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/k/krb5/libgssapi-krb5-2_1.20.1-6ubuntu2.7_arm64.deb",
-      "file": "libgssapi-krb5-2_1.20.1-6ubuntu2.7_arm64.deb",
-      "sha256": "5cc2c7125942d8452c9bd4bf6ba9697bbf83538a097612272b8cdc32a29b5a59"
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/k/krb5/libgssapi-krb5-2_1.20.1-6ubuntu2.12_arm64.deb",
+      "file": "libgssapi-krb5-2_1.20.1-6ubuntu2.12_arm64.deb",
+      "sha256": "5e44d0198cac575e4b21bc95a43a91194749ae5717d4934b64f6e3aa1695dd16"
     },
     {
       "name": "libk5crypto3",
-      "version": "1.20.1-6ubuntu2.7",
+      "version": "1.20.1-6ubuntu2.12",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/k/krb5/libk5crypto3_1.20.1-6ubuntu2.7_arm64.deb",
-      "file": "libk5crypto3_1.20.1-6ubuntu2.7_arm64.deb",
-      "sha256": "3cd713a866900412d078776643168454dc74a6027f01feaac140cbeedc815143"
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/k/krb5/libk5crypto3_1.20.1-6ubuntu2.12_arm64.deb",
+      "file": "libk5crypto3_1.20.1-6ubuntu2.12_arm64.deb",
+      "sha256": "f2ef096f8df6923b140d20d480a34d1727c1afe85b735cec51e2a8b1900d85a8"
     },
     {
       "name": "libkeyutils1",
@@ -133,19 +133,19 @@
     },
     {
       "name": "libkrb5-3",
-      "version": "1.20.1-6ubuntu2.7",
+      "version": "1.20.1-6ubuntu2.12",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/k/krb5/libkrb5-3_1.20.1-6ubuntu2.7_arm64.deb",
-      "file": "libkrb5-3_1.20.1-6ubuntu2.7_arm64.deb",
-      "sha256": "8612f19010004b5c0a67727a91a0f5ac4d597ae96ff259ba39e886b77e26091c"
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/k/krb5/libkrb5-3_1.20.1-6ubuntu2.12_arm64.deb",
+      "file": "libkrb5-3_1.20.1-6ubuntu2.12_arm64.deb",
+      "sha256": "606a14a1ae216d02c4e1bdb326547ed3f2742a035fbed3924a23e89125f1cfdc"
     },
     {
       "name": "libkrb5support0",
-      "version": "1.20.1-6ubuntu2.7",
+      "version": "1.20.1-6ubuntu2.12",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/k/krb5/libkrb5support0_1.20.1-6ubuntu2.7_arm64.deb",
-      "file": "libkrb5support0_1.20.1-6ubuntu2.7_arm64.deb",
-      "sha256": "e82de87da10937d7966d978893b5754476a6b99a840d4e471d2d7bfdaac91189"
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/k/krb5/libkrb5support0_1.20.1-6ubuntu2.12_arm64.deb",
+      "file": "libkrb5support0_1.20.1-6ubuntu2.12_arm64.deb",
+      "sha256": "8baf4d50b3777b44d8d29124850893110dcabe33574e747d51dc17d48b01c478"
     },
     {
       "name": "libldap2",
@@ -157,19 +157,19 @@
     },
     {
       "name": "libnghttp2-14",
-      "version": "1.59.0-1ubuntu0.4",
+      "version": "1.59.0-1ubuntu0.5",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/n/nghttp2/libnghttp2-14_1.59.0-1ubuntu0.4_arm64.deb",
-      "file": "libnghttp2-14_1.59.0-1ubuntu0.4_arm64.deb",
-      "sha256": "ec812e0b82dfb315b140020f4c8434191a89cf42c49dbb82605d0892b6783b59"
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/n/nghttp2/libnghttp2-14_1.59.0-1ubuntu0.5_arm64.deb",
+      "file": "libnghttp2-14_1.59.0-1ubuntu0.5_arm64.deb",
+      "sha256": "53358ea3e806c43b858c47b035137755cececb050cf059a6fa60b8ff438aa5fe"
     },
     {
       "name": "libperl5.38t64",
-      "version": "5.38.2-3.2ubuntu0.6",
+      "version": "5.38.2-3.2ubuntu0.7",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/p/perl/libperl5.38t64_5.38.2-3.2ubuntu0.6_arm64.deb",
-      "file": "libperl5.38t64_5.38.2-3.2ubuntu0.6_arm64.deb",
-      "sha256": "f9ef8a6909d0048cc4e4ce89c3c3ed010ba13e7932024d5744e38294e42b0925"
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/p/perl/libperl5.38t64_5.38.2-3.2ubuntu0.7_arm64.deb",
+      "file": "libperl5.38t64_5.38.2-3.2ubuntu0.7_arm64.deb",
+      "sha256": "1fa28b3dfa9936d4689285737eada693e04263e78d9ce12814aa4cb0f2c54259"
     },
     {
       "name": "libpsl5t64",
@@ -189,27 +189,27 @@
     },
     {
       "name": "libsasl2-2",
-      "version": "2.1.28+dfsg1-5ubuntu3.1",
+      "version": "2.1.28+dfsg1-5ubuntu3.2",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/c/cyrus-sasl2/libsasl2-2_2.1.28+dfsg1-5ubuntu3.1_arm64.deb",
-      "file": "libsasl2-2_2.1.28+dfsg1-5ubuntu3.1_arm64.deb",
-      "sha256": "05da24adf2b95285ce7eaf9a2ea902fbf4f756a796c8adbfd221d746035df44b"
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/c/cyrus-sasl2/libsasl2-2_2.1.28+dfsg1-5ubuntu3.2_arm64.deb",
+      "file": "libsasl2-2_2.1.28+dfsg1-5ubuntu3.2_arm64.deb",
+      "sha256": "47366c8736850a4d661da6eba2d99cb0bcb88d379739cbfd1730190f1d16ccd8"
     },
     {
       "name": "libsasl2-modules-db",
-      "version": "2.1.28+dfsg1-5ubuntu3.1",
+      "version": "2.1.28+dfsg1-5ubuntu3.2",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/c/cyrus-sasl2/libsasl2-modules-db_2.1.28+dfsg1-5ubuntu3.1_arm64.deb",
-      "file": "libsasl2-modules-db_2.1.28+dfsg1-5ubuntu3.1_arm64.deb",
-      "sha256": "ee8237dfd0d26df4d5fbfd3a9b132ae9f34f05b4508176b8bd1839f12739d94c"
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/c/cyrus-sasl2/libsasl2-modules-db_2.1.28+dfsg1-5ubuntu3.2_arm64.deb",
+      "file": "libsasl2-modules-db_2.1.28+dfsg1-5ubuntu3.2_arm64.deb",
+      "sha256": "12c83b8cb3964c983f2bfe17b204c19595c9c26a8e51f3cfe5f41b1dea999601"
     },
     {
       "name": "libssh-4",
-      "version": "0.10.6-2ubuntu0.5",
+      "version": "0.10.6-2ubuntu0.6",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/libs/libssh/libssh-4_0.10.6-2ubuntu0.5_arm64.deb",
-      "file": "libssh-4_0.10.6-2ubuntu0.5_arm64.deb",
-      "sha256": "f1b8da917a3d65ca77918027206b55b69d62795df2676c39828d4439bc97e68f"
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/libs/libssh/libssh-4_0.10.6-2ubuntu0.6_arm64.deb",
+      "file": "libssh-4_0.10.6-2ubuntu0.6_arm64.deb",
+      "sha256": "bacd0de7be7b3ae2a623be826b3b1cfd31bff603d2cc9fd09ae11af1b1694205"
     },
     {
       "name": "openssh-client",
@@ -221,35 +221,35 @@
     },
     {
       "name": "openssl",
-      "version": "3.0.13-0ubuntu3.16",
+      "version": "3.0.13-0ubuntu3.18",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/o/openssl/openssl_3.0.13-0ubuntu3.16_arm64.deb",
-      "file": "openssl_3.0.13-0ubuntu3.16_arm64.deb",
-      "sha256": "07fa666e2dfe758e5c4e19ccc695a19e8a56fb512fa55bd7de89219a1e65d372"
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/o/openssl/openssl_3.0.13-0ubuntu3.18_arm64.deb",
+      "file": "openssl_3.0.13-0ubuntu3.18_arm64.deb",
+      "sha256": "13b2fc0a23be567e53e2012707c7aa8bd8d8ef187ba22470b5e1b546c877b80f"
     },
     {
       "name": "perl",
-      "version": "5.38.2-3.2ubuntu0.6",
+      "version": "5.38.2-3.2ubuntu0.7",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/p/perl/perl_5.38.2-3.2ubuntu0.6_arm64.deb",
-      "file": "perl_5.38.2-3.2ubuntu0.6_arm64.deb",
-      "sha256": "c8997d0e440f8f220981e25af1f63d1ab6a86afba770218a240cd5f385585aee"
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/p/perl/perl_5.38.2-3.2ubuntu0.7_arm64.deb",
+      "file": "perl_5.38.2-3.2ubuntu0.7_arm64.deb",
+      "sha256": "4dabac4e1ae4b7a42f501cb447cd19af678687d820c216c5a3c9a7edf3221df7"
     },
     {
       "name": "perl-base",
-      "version": "5.38.2-3.2ubuntu0.6",
+      "version": "5.38.2-3.2ubuntu0.7",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/p/perl/perl-base_5.38.2-3.2ubuntu0.6_arm64.deb",
-      "file": "perl-base_5.38.2-3.2ubuntu0.6_arm64.deb",
-      "sha256": "52ff69555911c8ef4350a80b12bbdc823b6c096cb15eb39c540cd84e6c726cc0"
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/p/perl/perl-base_5.38.2-3.2ubuntu0.7_arm64.deb",
+      "file": "perl-base_5.38.2-3.2ubuntu0.7_arm64.deb",
+      "sha256": "d47a8ae46f4bc0c81281b613fe6d6a7f334e6491ba1e8b563d35dd8e62442766"
     },
     {
       "name": "perl-modules-5.38",
-      "version": "5.38.2-3.2ubuntu0.6",
+      "version": "5.38.2-3.2ubuntu0.7",
       "architecture": "all",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/p/perl/perl-modules-5.38_5.38.2-3.2ubuntu0.6_all.deb",
-      "file": "perl-modules-5.38_5.38.2-3.2ubuntu0.6_all.deb",
-      "sha256": "9c4c90145209d4f85be9255417008e8decb9cd5d189f446fd39ad096e31199cf"
+      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/p/perl/perl-modules-5.38_5.38.2-3.2ubuntu0.7_all.deb",
+      "file": "perl-modules-5.38_5.38.2-3.2ubuntu0.7_all.deb",
+      "sha256": "8d2652aa897458aa2482be38d1d0fb26745e87450ab5b620b33180ab0078190c"
     }
   ]
 }

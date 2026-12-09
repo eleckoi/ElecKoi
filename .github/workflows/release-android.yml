@@ -7,6 +7,10 @@ on:
         description: Existing release tag, for example v0.3.16
         required: true
         type: string
+      source_ref:
+        description: Optional exact main commit for rebuilding an existing version
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -17,6 +21,7 @@ concurrency:
 
 env:
   RELEASE_TAG: ${{ inputs.tag }}
+  SOURCE_REF: ${{ inputs.source_ref }}
 
 jobs:
   build:
@@ -29,17 +34,18 @@ jobs:
       run:
         shell: pwsh
     outputs:
-      source_commit: ${{ steps.source.outputs.commit }}
+      tag_commit: ${{ steps.source.outputs.tag_commit }}
 
     steps:
-      - name: Validate release tag
+      - name: Validate release inputs
         run: |
           if ($env:RELEASE_TAG -cnotmatch '^v\d+\.\d+\.\d+$') { throw 'Expected a vMAJOR.MINOR.PATCH tag.' }
+          if ($env:SOURCE_REF -and $env:SOURCE_REF -cnotmatch '^[0-9a-f]{40}$') { throw 'A rebuild must use an exact source commit.' }
 
       - name: Check out the release source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: refs/tags/${{ inputs.tag }}
+          ref: ${{ inputs.source_ref || format('refs/tags/{0}', inputs.tag) }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -52,12 +58,20 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $release.draft -or $release.tag_name -cne $env:RELEASE_TAG) {
             throw 'The tag must already have a published GitHub Release.'
           }
-          $commit = git rev-parse HEAD
+          $tagCommit = git rev-parse --verify "refs/tags/$env:RELEASE_TAG^{commit}"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the release tag to a commit.' }
+          $commit = git rev-parse --verify HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the checked-out commit.' }
+          $expectedCommit = if ($env:SOURCE_REF) { $env:SOURCE_REF } else { $tagCommit }
+          if ($commit -cne $expectedCommit) { throw 'The checkout differs from the requested commit.' }
           git merge-base --is-ancestor $commit $env:GITHUB_SHA
-          if ($LASTEXITCODE -ne 0) { throw 'The tag must point to a commit in main.' }
+          if ($LASTEXITCODE -ne 0) { throw 'The source commit must be in main.' }
+          git merge-base --is-ancestor $tagCommit $commit
+          if ($LASTEXITCODE -ne 0) { throw 'The source commit must descend from the release tag.' }
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           if ("v$version" -cne $env:RELEASE_TAG) { throw 'Tag and workspace versions differ.' }
-          "commit=$commit" >> $env:GITHUB_OUTPUT
+          Write-Output "Building $commit for $env:RELEASE_TAG ($tagCommit)."
+          "tag_commit=$tagCommit" >> $env:GITHUB_OUTPUT
 
       - name: Install pnpm
         uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
@@ -166,7 +180,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_COMMIT: ${{ needs.build.outputs.source_commit }}
+          TAG_COMMIT: ${{ needs.build.outputs.tag_commit }}
         run: |
           $repo = $env:GITHUB_REPOSITORY
           $tag = $env:RELEASE_TAG
@@ -177,7 +191,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the annotated tag.' }
             $ref = $tagObject
           }
-          if ($ref.object.type -ne 'commit' -or $ref.object.sha -cne $env:SOURCE_COMMIT) { throw 'The tag changed since the build.' }
+          if ($ref.object.type -ne 'commit' -or $ref.object.sha -cne $env:TAG_COMMIT) { throw 'The tag changed since the build.' }
 
           function Read-Release {
             $release = gh api "repos/$repo/releases/tags/$tag" | ConvertFrom-Json
