@@ -4,6 +4,7 @@ patches/*.patch text eol=lf -whitespace
 native/android-runtime/patches/*.patch text eol=lf -whitespace
 native/android-runtime/session-publication-lock.json text eol=lf
 apps/android/app/src/main/assets/licenses/*.patch text eol=lf -whitespace
+apps/android/app/src/main/assets/licenses/glibc/copyright* -text
 apps/android/app/src/main/assets/licenses/git-tools/*.copyright -text -whitespace
 apps/web/public/licenses/fonts/lxgw-975yuan-OFL.txt -whitespace
 docs/plugins/api-reference.md text eol=lf

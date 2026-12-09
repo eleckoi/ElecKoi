@@ -80,14 +80,19 @@ with tarfile.open(fileobj=io.BytesIO(data_tar), mode="r:xz") as archive:
             for directory, payload in [(cache / "stage/lib", value), (cache / "portable/usr/glibc/lib", modified)]:
                 directory.mkdir(parents=True, exist_ok=True)
                 (directory / spec["file"]).write_bytes(payload)
-    licenses = repo / ("apps/android/app/src/main/assets/licenses/glibc" if args.production else "apps/android/app/src/debug/assets/licenses/glibc-probe")
+    bundled_licenses = repo / "apps/android/app/src/main/assets/licenses/glibc"
+    licenses = bundled_licenses if args.production else repo / "apps/android/app/src/debug/assets/licenses/glibc-probe"
     licenses.mkdir(parents=True, exist_ok=True)
     for license_spec in lock["licenses"]:
         member = archive.getmember(prefix + "share/doc/glibc/" + license_spec["target"])
         if not member.issym() or Path(member.linkname).name != license_spec["file"]:
             raise ValueError("Unexpected glibc license reference")
-        source = verified(license_spec, cache)
-        shutil.copyfile(source, licenses / license_spec["target"])
+        source = bundled_licenses / license_spec["target"]
+        value = source.read_bytes()
+        if digest(value) != license_spec["sha256"]:
+            raise ValueError(f"Bundled glibc license checksum mismatch: {source.name}")
+        if not args.production:
+            (licenses / source.name).write_bytes(value)
     (licenses / "provenance.json").write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
 
 if not args.production:

@@ -4,6 +4,8 @@
 
 `glibc-lock.json` 固定 glibc 2.44 的已发布包、ELF 哈希、前缀替换数量和许可证。`auditedSourceCommit` 是审阅的 `termux-pacman/glibc-packages` 源码快照，不声明预编译包的完整构建 provenance。`native-build-lock.json` 单独固定平台辅助程序使用的 NDK 与 Android API。
 
+资源准备直接校验 APK 内收录的 glibc 许可证原文，Debug 诊断也复用这两份文件。
+
 运行 `python scripts/android-runtime/prepare-glibc-probe.py --production --ndk <固定版本 NDK 目录>` 生成启动器、加载器、库和执行适配层；也可通过 `ANDROID_HOME` 或 `ANDROID_NDK_HOME` 定位锁定的 NDK。构建只编译小型平台辅助程序，不编译 DSH 或 ARM64 业务依赖。`prepare-assets.mjs` 执行该步骤，将校验后的库放入 rootfs 归档、初始化脚本放入 Host 归档。APK 包含对应许可证、源码记录和产物哈希。
 
 启动器为 glibc 保持目录描述符 63。glibc 内固定前缀以等长路径替换为 `/proc/self/fd/63`，重复斜线保持 ELF 字符串偏移。glibc 的解析文件链接到 Android 当前网络配置；网络切换时原子更新该配置。Node 初始化脚本设置可重启的 `process.execPath`。
