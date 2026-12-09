@@ -1,0 +1,217 @@
+name: ElecKoi Android Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag, for example v0.3.16
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.tag }}
+
+jobs:
+  build:
+    name: Build and sign both Android variants
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 50
+    environment: android-release
+    defaults:
+      run:
+        shell: pwsh
+    outputs:
+      source_commit: ${{ steps.source.outputs.commit }}
+
+    steps:
+      - name: Validate release tag
+        run: |
+          if ($env:RELEASE_TAG -cnotmatch '^v\d+\.\d+\.\d+$') { throw 'Expected a vMAJOR.MINOR.PATCH tag.' }
+
+      - name: Check out the release source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify release and source
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:RELEASE_TAG" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $release.draft -or $release.tag_name -cne $env:RELEASE_TAG) {
+            throw 'The tag must already have a published GitHub Release.'
+          }
+          $commit = git rev-parse HEAD
+          git merge-base --is-ancestor $commit $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'The tag must point to a commit in main.' }
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -cne $env:RELEASE_TAG) { throw 'Tag and workspace versions differ.' }
+          "commit=$commit" >> $env:GITHUB_OUTPUT
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 10.32.1
+          run_install: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install Java
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+
+      - name: Install pinned Android build tools
+        run: |
+          $ndk = (Get-Content native/android-runtime/native-build-lock.json -Raw | ConvertFrom-Json).androidNdkVersion
+          $sdkmanager = Join-Path $env:ANDROID_HOME 'cmdline-tools/latest/bin/sdkmanager.bat'
+          & $sdkmanager --install 'platforms;android-37.2' 'build-tools;37.0.0' "ndk;$ndk"
+          if ($LASTEXITCODE -ne 0) { throw 'Android SDK package installation failed.' }
+          "ANDROID_NDK_HOME=$(Join-Path $env:ANDROID_HOME "ndk/$ndk")" >> $env:GITHUB_ENV
+
+      - name: Prepare Android runtime
+        run: |
+          python -m pip install Pillow==12.2.0
+          if ($LASTEXITCODE -ne 0) { throw 'Pillow installation failed.' }
+          pnpm install --frozen-lockfile
+          if ($LASTEXITCODE -ne 0) { throw 'Locked dependency installation failed.' }
+          pnpm prepare:android-runtime
+          if ($LASTEXITCODE -ne 0) { throw 'Android runtime preparation failed.' }
+
+      - name: Sign and check APKs
+        env:
+          ELECKOI_ANDROID_KEYSTORE_B64: ${{ secrets.ELECKOI_ANDROID_KEYSTORE_B64 }}
+          ELECKOI_RELEASE_STORE_PASSWORD: ${{ secrets.ELECKOI_RELEASE_STORE_PASSWORD }}
+          ELECKOI_RELEASE_KEY_ALIAS: ${{ secrets.ELECKOI_RELEASE_KEY_ALIAS }}
+          ELECKOI_RELEASE_KEY_PASSWORD: ${{ secrets.ELECKOI_RELEASE_KEY_PASSWORD }}
+        run: |
+          $env:ELECKOI_RELEASE_STORE_FILE = Join-Path $env:RUNNER_TEMP 'eleckoi-android-release.jks'
+          try {
+            if (-not $env:ELECKOI_ANDROID_KEYSTORE_B64) { throw 'The Android signing environment is missing its keystore.' }
+            [IO.File]::WriteAllBytes($env:ELECKOI_RELEASE_STORE_FILE, [Convert]::FromBase64String($env:ELECKOI_ANDROID_KEYSTORE_B64))
+            Remove-Item Env:ELECKOI_ANDROID_KEYSTORE_B64
+            & apps/android/gradlew.bat -p apps/android :app:assembleStandardRelease :app:assembleCompatRelease --console=plain --no-daemon --max-workers=2 '-PunifiedRuntimeAssetsDir=../../build/android-runtime/assets'
+            if ($LASTEXITCODE -ne 0) { throw 'Android Release assembly or package verification failed.' }
+          } finally {
+            if (Test-Path -LiteralPath $env:ELECKOI_RELEASE_STORE_FILE) {
+              Remove-Item -LiteralPath $env:ELECKOI_RELEASE_STORE_FILE
+            }
+          }
+
+      - name: Archive signed APKs and verify their certificates
+        env:
+          EXPECTED_CERTIFICATE: ${{ vars.ELECKOI_ANDROID_CERT_SHA256 }}
+        run: |
+          if ($env:EXPECTED_CERTIFICATE -cnotmatch '^[a-f0-9]{64}$') { throw 'Missing Android release certificate fingerprint.' }
+          node scripts/android-runtime/archive-release.mjs build/android-release
+          if ($LASTEXITCODE -ne 0) { throw 'Could not archive the Android release.' }
+          $apksigner = Join-Path $env:ANDROID_HOME 'build-tools/37.0.0/apksigner.bat'
+          $version = $env:RELEASE_TAG.Substring(1)
+          foreach ($variant in @('standard', 'compat')) {
+            $apk = "build/android-release/ElecKoi-$version-android-arm64-$variant.apk"
+            $result = & $apksigner verify --print-certs $apk
+            $certificates = @($result | Select-String 'certificate SHA-256 digest: ([a-f0-9]{64})$' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+            if ($LASTEXITCODE -ne 0 -or $certificates.Count -ne 1 -or $certificates[0] -cne $env:EXPECTED_CERTIFICATE) {
+              throw "Signing certificate check failed for $variant."
+            }
+          }
+
+      - name: Retain the verified APKs and update descriptors
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: eleckoi-android-release
+          path: build/android-release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  publish:
+    name: Attach both APKs to the existing release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download the verified Android release
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: eleckoi-android-release
+          path: android-release
+
+      - name: Publish APKs and update descriptors
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_COMMIT: ${{ needs.build.outputs.source_commit }}
+        run: |
+          $repo = $env:GITHUB_REPOSITORY
+          $tag = $env:RELEASE_TAG
+          $ref = gh api "repos/$repo/git/ref/tags/$tag" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read the current tag.' }
+          if ($ref.object.type -eq 'tag') {
+            $tagObject = gh api "repos/$repo/git/tags/$($ref.object.sha)" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the annotated tag.' }
+            $ref = $tagObject
+          }
+          if ($ref.object.type -ne 'commit' -or $ref.object.sha -cne $env:SOURCE_COMMIT) { throw 'The tag changed since the build.' }
+
+          function Read-Release {
+            $release = gh api "repos/$repo/releases/tags/$tag" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $release.draft -or $release.tag_name -cne $tag) { throw 'The published release is unavailable.' }
+            $release
+          }
+
+          function Confirm-Asset($release, $file, $sha) {
+            $assets = @($release.assets | Where-Object name -CEQ $file.Name)
+            if (-not $assets.Count) { return $false }
+            if ($assets.Count -ne 1 -or $assets[0].state -cne 'uploaded' -or $assets[0].size -ne $file.Length -or $assets[0].digest -cne "sha256:$sha") {
+              throw "Existing release asset differs: $($file.Name)"
+            }
+            return $true
+          }
+
+          function Publish-Asset($file, $sha) {
+            if (Confirm-Asset (Read-Release) $file $sha) { return }
+            gh release upload $tag $file.FullName --repo $repo
+            $exitCode = $LASTEXITCODE
+            if (-not (Confirm-Asset (Read-Release) $file $sha)) { throw "Could not verify $($file.Name) after upload (exit $exitCode)." }
+          }
+
+          $version = $tag.Substring(1)
+          foreach ($variant in @('standard', 'compat')) {
+            $name = if ($variant -eq 'standard') { 'android-update.json' } else { 'android-update-compat.json' }
+            $manifest = Get-Item -LiteralPath "android-release/$name"
+            $meta = Get-Content -LiteralPath $manifest.FullName -Raw | ConvertFrom-Json
+            $apkName = "ElecKoi-$version-android-arm64-$variant.apk"
+            $apk = Get-Item -LiteralPath "android-release/$apkName"
+            $hash = (Get-FileHash -LiteralPath $apk.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($meta.schemaVersion -ne 1 -or $meta.platform -cne 'android' -or $meta.variant -cne $variant -or $meta.applicationId -cne 'com.eleckoi.app' -or $meta.versionName -cne $version -or $meta.apkAsset -cne $apkName -or $meta.sha256 -cne $hash) {
+              throw "The $variant APK does not match its update descriptor."
+            }
+            Publish-Asset $apk $hash
+            Publish-Asset $manifest (Get-FileHash -LiteralPath $manifest.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          }
