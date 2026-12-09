@@ -32,6 +32,58 @@ app.whenReady().then(async()=>{
       if(data.height<500)check(data.scroll.nav>0,'Short-window rail no longer scrolls');
       check(data.icons.length>0&&data.icons.every(icon=>icon.background==='rgba(0, 0, 0, 0)'),'Tool icon backgrounds remain: '+JSON.stringify(data.icons));
     }
+    const ruleDirectories = [
+      ['正则', '搜索正则', '.regex-list-scroll'],
+      ['脚本', '搜索脚本', '.script-groups'],
+    ];
+    const directories = [
+      ['角色卡', true, [
+        ['设定库', '搜索设定', '.setting-library-tree'],
+        ['开场白', '搜索开场白', '.opening-directory-list'],
+        ['变量', '搜索变量', '.variable-tree'],
+        ['分支设定', '搜索分支设定', '.dynamic-settings-tree', '.dynamic-settings-conversation-row'],
+        ...ruleDirectories,
+      ]],
+      ['预设', false, [
+        ['预设提示词', '搜索提示词', '.preset-prompt-tree'],
+        ...ruleDirectories,
+      ]],
+    ];
+    report.directoryIme = [];
+    for (const [editor, character, sections] of directories) {
+      win.setContentSize(390, 844);
+      await win.loadURL(pathToFileURL(process.argv[2]).href + `?view=mobile-editor&mobile=1&reset=1${character ? '&character=1' : ''}`);
+      for (let i = 0; i < 50 && !await run("!!document.querySelector('.character-editor-navigation button')"); i++) await settle();
+      for (const [section, searchLabel, list, entry] of sections) {
+        const search = `input[aria-label="${searchLabel}"]`;
+        await category(section);
+        if (entry) {
+          await run(`document.querySelector(${JSON.stringify(entry)}).click()`);
+          await settle();
+        }
+        await run(`document.querySelector(${JSON.stringify(search)}).focus()`);
+        const keyboardLayout = () => run(`(() => {
+          const toolbar = document.querySelector('.mobile-editor-actions');
+          const directory = document.querySelector(${JSON.stringify(list)});
+          const search = document.querySelector(${JSON.stringify(search)});
+          return { bar: toolbar.getBoundingClientRect().height, list: directory.clientHeight, focused: document.activeElement === search };
+        })()`);
+        win.setContentSize(390, 420);
+        await settle();
+        const before = await keyboardLayout();
+        await run("document.documentElement.setAttribute('data-eleckoi-ime-visible','')");
+        const during = await keyboardLayout();
+        await run("document.documentElement.removeAttribute('data-eleckoi-ime-visible')");
+        const after = await keyboardLayout();
+        const layout = { editor, section, before, during, after };
+        report.directoryIme.push(layout);
+        check(before.bar > 0 && during.bar === 0 && during.list >= before.list + before.bar - 1 && during.focused,
+          'Keyboard must hide the bottom toolbar and free up directory space: ' + JSON.stringify(layout));
+        check(after.bar === before.bar && after.list === before.list && after.focused,
+          'Closing the keyboard must restore the same toolbar and retain search focus: ' + JSON.stringify(layout));
+        win.setContentSize(390, 844);
+      }
+    }
     report.passed=true;
   }catch(error){report.passed=false;report.failure=error.stack||String(error);}
   writeFileSync(process.argv[3],JSON.stringify(report,null,2));win.destroy();app.exit(report.passed?0:1);

@@ -1,4 +1,9 @@
 {
+  "查找正文": "Buscar no texto",
+  "上一处": "Ocorrência anterior",
+  "下一处": "Próxima ocorrência",
+  "关闭查找": "Fechar busca",
+  "0 处匹配": "0 ocorrências",
   "关闭角色扮演回复？": "Desativar respostas de interpretação?",
   "关闭后，AI 的角色扮演正文将不可见。": "As respostas de interpretação da IA ficarão ocultas enquanto a ferramenta estiver desativada.",
   "关闭工具": "Desativar ferramenta",
@@ -592,7 +597,7 @@
   "没有匹配的角色": "Nenhuma função correspondente",
   "工作室视图": "Visualização do estúdio",
   "删除消息": "Excluir mensagem",
-  "删除选中的消息及之后的内容": "Exclua a mensagem selecionada e o conteúdo subsequente",
+  "将删除所选消息，以及比它更新的内容。": "A mensagem selecionada e todo o conteúdo mais recente serão excluídos.",
   "删除中…": "Excluindo…",
   "打开侧边栏": "Abrir barra lateral",
   "搜索{value0}": "Pesquisar {value0}",

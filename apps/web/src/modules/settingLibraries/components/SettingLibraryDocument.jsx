@@ -8,11 +8,12 @@ import { FIXED_ENTRY_IDS } from '../model/settingLibraryEditing.js';
 import { ContentSection, InsertSection, SettingEntryGlyph, TriggerSection } from './SettingEntryFields.jsx';
 import { SettingEntryIconPicker } from './SettingEntryIconPicker.jsx';
 import { MarkdownTextareaField } from './MarkdownTextareaField.jsx';
+import { SettingBodySearch } from './SettingBodySearch.jsx';
 import { CustomPositionManager } from './CustomPositionManager.jsx';
 import { EditorToggle } from '../../../ui/ui/EditorToggle.jsx';
 import { useEditorNameField } from '../../../ui/hooks/useEditorNameField.js';
 
-export function SettingLibraryDocument({ selected, library, nameInputRef, SelectedIcon, onUpdateGroup, onDeleteGroup, onUpdateEntry, onEntriesChange, dirty, saving, creatorPreset = false, presetPrompt = false, allowCustomPromptPositions = false, onPromptPositionsChange, titleReadOnly = false, readOnly = false, entryActions }) {
+export function SettingLibraryDocument({ selected, library, nameInputRef, SelectedIcon, onUpdateGroup, onDeleteGroup, onUpdateEntry, onEntriesChange, dirty, saving, creatorPreset = false, presetPrompt = false, allowCustomPromptPositions = false, onPromptPositionsChange, titleReadOnly = false, readOnly = false, entryActions, bodySearch }) {
   const tUi = useProductTranslation();
   const [view, setView] = useState('content'), [iconsOpen, setIconsOpen] = useState(false);
   const [folderMenuOpen, setFolderMenuOpen] = useState(false);
@@ -34,9 +35,11 @@ export function SettingLibraryDocument({ selected, library, nameInputRef, Select
     setPositions(true);
   }
   const [toolbarHost, setToolbarHost] = useState(null), [immersiveHost, setImmersiveHost] = useState(null);
+  const [bodyEditor, setBodyEditor] = useState(null);
   const nameId = useId();
   const entry = selected.value, group = selected.kind === 'group';
   const fixed = !group && (FIXED_ENTRY_IDS.has(entry.id) || presetPrompt && isHiddenToolTimelineEntry(entry));
+  const hasBodySearch = bodySearch !== undefined && !group && !fixed;
   const title = group ? entry.name : entry.title;
   const nameField = useEditorNameField(nameInputRef, () => {
     setPositions(false);
@@ -68,6 +71,12 @@ export function SettingLibraryDocument({ selected, library, nameInputRef, Select
         onUpdateEntry(next);
       }} onEntriesChange={onEntriesChange} onManagePositions={openPositions} />
   </section>;
+  const renderTools = findButton => <div className="setting-editor-tools" role="toolbar" aria-label={tUi('设定编辑操作')}>
+    {!readOnly && <SegmentedTabs size="sm" className="setting-view-switch" label={tUi('设定编辑视图')} value={view} onChange={next => { setView(next); setIconsOpen(false); setRepairingOrder(false); }}
+      items={[{ value: 'content', label: tUi('正文') }, { value: 'settings', label: tUi('设置') }]} />}
+    {findButton ? <div className="setting-body-search-tools"><div className="setting-content-tools" ref={setToolbarHost} />{findButton}</div>
+      : <div className="setting-content-tools" ref={setToolbarHost} />}
+  </div>;
   return <>
     <header ref={documentRef} className="setting-entry-heading">
       <div className="setting-document-heading">
@@ -85,19 +94,20 @@ export function SettingLibraryDocument({ selected, library, nameInputRef, Select
             onSelect={id => { setFolderMenuOpen(false); if (id === 'delete') onDeleteGroup(); }} />}
         </div>
       </div>
-      {!group && !fixed && <div className="setting-editor-tools" role="toolbar" aria-label={tUi('设定编辑操作')}>
-        {!readOnly ? <SegmentedTabs size="sm" className="setting-view-switch" label={tUi('设定编辑视图')} value={view} onChange={next => { setView(next); setIconsOpen(false); setRepairingOrder(false); }}
-          items={[{ value: 'content', label: tUi('正文') }, { value: 'settings', label: tUi('设置') }]} /> : null}
-        <div className="setting-content-tools" ref={setToolbarHost} />
-      </div>}
+      {!group && !fixed && (hasBodySearch
+        ? <SettingBodySearch key={bodySearch?.id} directorySearch={bodySearch} content={entry.content} editor={bodyEditor}
+          enabled={view === 'content' || readOnly}>{renderTools}</SettingBodySearch>
+        : renderTools())}
     </header>
     {group ? <div className="setting-settings-board setting-group-settings"><section className="setting-entry-basics"><h2>{tUi('基本信息')}</h2>
       <div className="setting-property-row"><label className="setting-property-label" htmlFor={nameId}>{tUi('名称')}</label><div className="setting-identity-control"><Input ref={nameField} data-dsh-control className="setting-entry-name" id={nameId} aria-label={tUi('文件夹名称')} value={entry.name} readOnly={titleReadOnly || readOnly} disabled={saving} onChange={event => updateName(event.target.value)} /></div></div>
     </section></div> : readOnly || view === 'content' || fixed ? <div className="setting-writing-board editor-input-surface">
-      {normal ? <ContentSection entry={entry} onChange={onUpdateEntry} creatorPreset={creatorPreset} presetPrompt={presetPrompt} toolbarHost={toolbarHost} immersiveHost={immersiveHost} /> :
+      {normal ? <ContentSection entry={entry} onChange={onUpdateEntry} creatorPreset={creatorPreset} presetPrompt={presetPrompt} toolbarHost={toolbarHost} immersiveHost={immersiveHost}
+        onInlineViewChange={hasBodySearch ? setBodyEditor : undefined} /> :
         <MarkdownTextareaField label={entry.kind === 'history_compaction' ? tUi('摘要模板') : tUi('设定正文')}
           placeholder={entry.kind === 'history_compaction' ? tUi('填写摘要模板') : tUi('填写设定正文')} fullWidth
-          readOnly={readOnly} value={entry.content} onChange={content => onUpdateEntry({ ...entry, content })} toolbarHost={toolbarHost} immersiveHost={immersiveHost} />}
+          readOnly={readOnly} value={entry.content} onChange={content => onUpdateEntry({ ...entry, content })} toolbarHost={toolbarHost} immersiveHost={immersiveHost}
+          onInlineViewChange={hasBodySearch ? setBodyEditor : undefined} />}
       <footer className="setting-editor-status"><span>{saving ? tUi('保存中…') : dirty ? tUi('未保存') : tUi('已保存')}</span>
         <div className="setting-footer-tools"><span>{tUi('{value0} 字符', { value0: entry.content.length })}</span><div className="setting-immersive-host" ref={setImmersiveHost} /></div></footer>
     </div> : <div className="setting-settings-board">

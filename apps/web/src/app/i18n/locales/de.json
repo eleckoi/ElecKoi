@@ -1,4 +1,9 @@
 {
+  "查找正文": "Im Text suchen",
+  "上一处": "Vorheriger Treffer",
+  "下一处": "Nächster Treffer",
+  "关闭查找": "Suche schließen",
+  "0 处匹配": "0 Treffer",
   "关闭角色扮演回复？": "Rollenspielantworten deaktivieren?",
   "关闭后，AI 的角色扮演正文将不可见。": "Solange dieses Werkzeug deaktiviert ist, bleiben die Rollenspielantworten der KI ausgeblendet.",
   "关闭工具": "Werkzeug deaktivieren",
@@ -592,7 +597,7 @@
   "没有匹配的角色": "Keine passende Rolle",
   "工作室视图": "Studioansicht",
   "删除消息": "Nachricht löschen",
-  "删除选中的消息及之后的内容": "Löschen Sie die ausgewählte Nachricht und den nachfolgenden Inhalt",
+  "将删除所选消息，以及比它更新的内容。": "Die ausgewählte Nachricht und alle neueren Inhalte werden gelöscht.",
   "删除中…": "Löschen…",
   "打开侧边栏": "Seitenleiste öffnen",
   "搜索{value0}": "Suche nach {value0}",

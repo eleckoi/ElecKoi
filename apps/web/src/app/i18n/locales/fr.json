@@ -1,4 +1,9 @@
 {
+  "查找正文": "Rechercher dans le texte",
+  "上一处": "Résultat précédent",
+  "下一处": "Résultat suivant",
+  "关闭查找": "Fermer la recherche",
+  "0 处匹配": "0 résultat",
   "关闭角色扮演回复？": "Désactiver les réponses de jeu de rôle ?",
   "关闭后，AI 的角色扮演正文将不可见。": "Les réponses de jeu de rôle de l’IA seront masquées tant que cet outil sera désactivé.",
   "关闭工具": "Désactiver l’outil",
@@ -592,7 +597,7 @@
   "没有匹配的角色": "aucun rôle correspondant",
   "工作室视图": "Vue Studio",
   "删除消息": "Supprimer le message",
-  "删除选中的消息及之后的内容": "Supprimer le message sélectionné et le contenu ultérieur",
+  "将删除所选消息，以及比它更新的内容。": "Le message sélectionné et tout contenu plus récent seront supprimés.",
   "删除中…": "Suppression…",
   "打开侧边栏": "Ouvrir la barre latérale",
   "搜索{value0}": "Rechercher {value0}",

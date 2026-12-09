@@ -127,7 +127,9 @@ Windows-only Release 不触发 Android 更新。标准版按唯一 `android-upda
 }
 ```
 
-Debug 不进行正式版本更新检查，手动检查时说明需要安装新开发包。更新描述里的 versionCode 必须与 APK 一致且逐次递增。只发 Android 时不将该 Release 设为 GitHub latest，避免旧 Windows 客户端在该发布中寻找 `latest.yml`。本次只接入检查与下载页入口，不增加发布工作流；公开仓库没有 Android 描述时明确显示暂无已发布更新，不拿 PC 版本号代替。
+点击「下载更新」把选中的 APK 交给系统 DownloadManager。关闭弹窗或切到后台后，传输由系统继续管理，系统等待网络或重试时可在「关于 ElecKoi」重新查看进度。回到 App 后，更新服务核对清单中的 SHA-256、APK 大小、包名及版本号，再调用系统安装器。系统核对签名并要求用户确认，首次安装可能需要先允许 ElecKoi 安装应用。取消安装后可以用本次已校验的文件重试。
+
+Debug 不进行正式版本更新检查，手动检查时说明需要安装新开发包。更新描述里的 versionCode 必须与 APK 一致且逐次递增。只发 Android 时不将该 Release 设为 GitHub latest，避免旧 Windows 客户端在该发布中寻找 `latest.yml`。公开仓库没有 Android 描述时显示暂无已发布更新。
 
 ## 验证边界
 

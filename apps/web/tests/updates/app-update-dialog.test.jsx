@@ -84,17 +84,42 @@ it.each(['android'].flatMap(platform => ['downloading', 'verifying', 'ready', 'e
   expect(service.install).not.toHaveBeenCalled()
 })
 
-it('uses the declared Android release and download action without desktop installation controls', async () => {
+it('downloads in the app and shows a system installation action after verification', async () => {
   vi.stubGlobal('__ELECKOI_CLIENT_PLATFORM__',{kind:'android'});
   const updates={status:{phase:'available',availableVersion:'0.2.9',currentVersion:'0.2.8',releaseUrl:'https://github.com/eleckoi/ElecKoi/releases/tag/android-v0.2.9'},download:vi.fn(),install:vi.fn()};
   await act(async () => root.render(<AppUpdateController updates={updates} />));
-  expect(document.querySelector('a').href).toBe(updates.status.releaseUrl);
-  expect(document.querySelector('.product-dialog-actions button:last-child').textContent).toBe('前往下载');
+  expect(document.querySelector('a')).toBeNull();
+  const primary = () => document.querySelector('.product-dialog-actions button:last-child');
+  expect(primary().textContent).toBe('下载更新');
   await act(async () => document.querySelector('.product-dialog-actions button:last-child').click());
   expect(updates.download).toHaveBeenCalledOnce(); expect(updates.install).not.toHaveBeenCalled();
-  updates.status={...updates.status,phase:'error',manualCheck:false,message:'合成网络错误'};
+  updates.status={...updates.status,phase:'ready'};
+  await act(async () => root.render(<AppUpdateController updates={updates} />));
+  expect(primary().textContent).toBe('安装更新');
+  await act(async () => primary().click());
+  expect(updates.install).toHaveBeenCalledOnce();
+  updates.status={...updates.status,phase:'error',failedOperation:'check',manualCheck:false,message:'合成网络错误'};
   await act(async () => root.render(<AppUpdateController updates={updates} />));
   expect(document.querySelector('[role="dialog"]')).toBeNull();
+})
+
+it('keeps a background download hidden and reopens it with its latest network status', async () => {
+  const available = { phase: 'available', currentVersion: '0.2.12', availableVersion: '0.2.13' }
+  const bridge = connectUpdateService(available)
+  const progress = { ...available, phase: 'downloading', progress: { percent: 46 } }
+  bridge.service.download.mockImplementation(async () => { bridge.publish(progress); return progress })
+  await act(async () => root.render(<UpdateSettings />))
+  await act(async () => document.querySelector('.product-dialog-actions button:last-child').click())
+  await act(async () => document.querySelector('.product-dialog-actions button:first-child').click())
+  const waiting = { ...progress, message: '等待网络连接，下载将自动继续。' }
+  await act(async () => bridge.publish(waiting))
+  expect(document.querySelector('[role="dialog"]')).toBeNull()
+  await act(async () => document.querySelector('.about-update-button').click())
+  expect(document.querySelector('.app-update-status').textContent).toBe(waiting.message)
+  expect(document.querySelector('.app-update-status').closest('[role="dialog"]').querySelector('[role="progressbar"]').getAttribute('aria-valuenow')).toBe('46')
+  await act(async () => bridge.publish({ ...progress, phase: 'verifying' }))
+  expect(document.querySelector('[role="progressbar"]')).toBeNull()
+  expect(bridge.service.download).toHaveBeenCalledOnce()
 })
 
 it('keeps complete Android notes and reading focus during download, then hides on request', async () => {

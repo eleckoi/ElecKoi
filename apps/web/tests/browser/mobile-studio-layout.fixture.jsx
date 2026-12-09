@@ -65,7 +65,9 @@ window.mobileStudioFixture = {
   },
 };
 const model = { subscribe: subscribeStore, getSnapshot: () => studioSnapshot, restoreRecent: async () => studioSnapshot.active, release() {},
-  readDefaultModel: async () => null, refresh: async () => {}, create: async () => {} };
+  readDefaultModel: async () => null, refresh: async () => {}, create: async () => {},
+  messages: async () => Array.from({ length: 250 }, (_, index) => ({ eventSeq: index + 1,
+    role: index % 2 ? 'assistant' : 'user', text: `合成消息 ${index + 1} ${'长正文预览'.repeat(25)}` })) };
 const drawerSnapshot = { shown: false };
 const presetSnapshot = { catalog: { activePresetIds: { creator: 'synthetic-preset' }, presets: [{ id: 'synthetic-preset', name: '合成创作预设', purpose: 'creator', profile: { authorName: '', authorAvatarPath: '' } }] } };
 const view = { presets: { subscribe: () => () => {}, getSnapshot: () => presetSnapshot, setActive: async () => {} }, navigation: { sidebar: { subscribe: () => () => {}, getSnapshot: () => drawerSnapshot }, closeSidebar() {} }, openWorkspaceDrawer() {}, creatorStudio: { sessions: model }, models: { subscribe: () => () => {}, getSnapshot: () => modelSnapshot },

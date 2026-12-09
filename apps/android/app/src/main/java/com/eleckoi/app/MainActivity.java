@@ -678,6 +678,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
     }
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent intent) {
         super.onActivityResult(requestCode, resultCode, intent);
+        if (requestCode == AppUpdates.INSTALL_PERMISSION) { updates.installPermissionReturned(); return; }
         if (requestCode == WebPageShare.REQUEST_CODE) { pageShare.returned(resultCode); return; }
         if (requestCode == PICK_PLUGIN_ARCHIVE) {
             Consumer<Uri> completion = pluginArchiveChoice;
@@ -806,6 +807,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
                 case "updateStatus": return updateStatus();
                 case "checkUpdates": checkUpdates(a.getString(0)); return null;
                 case "downloadUpdate": downloadUpdate(a.getString(0)); return null;
+                case "installUpdate": installUpdate(a.getString(0)); return null;
                 case "appearance": appearance(a.getString(0), a.getString(1), a.optString(2)); return null;
                 case "version": return version();
                 default: throw new IllegalArgumentException("Unsupported Android platform operation: " + method);
@@ -870,8 +872,14 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
             updates.check(true,success -> { try { platformResult(id,true,new JSONObject(updates.status())); } catch(Exception error) { platformResult(id,false,error.toString()); } });
         }
         public void downloadUpdate(String id) { runOnUiThread(() -> {
-            try { startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(updates.downloadUrl()))); platformResult(id,true,new JSONObject(updates.status())); }
+            try { updates.startDownload(); platformResult(id,true,new JSONObject(updates.status())); }
             catch(Exception error) { platformResult(id,false,error.toString()); }
+        }); }
+        public void installUpdate(String id) { runOnUiThread(() -> {
+            try {
+                boolean accepted=updates.requestInstall();
+                platformResult(id,true,new JSONObject().put("accepted",accepted).put("reason",accepted?JSONObject.NULL:"not_ready"));
+            } catch(Exception error) { platformResult(id,false,error.toString()); }
         }); }
         public void appearance(String mode, String surface, String source) { runOnUiThread(() -> {
             if ("light".equals(source) || "dark".equals(source) || "system".equals(source)) {
@@ -955,10 +963,12 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
     }
     @Override protected void onResume() {
         super.onResume(); diagnostics.visible(true); web.onResume(); startupActive = true; startupScreen.setActive(true);
+        updates.resume(this);
         ReplyNotificationGroup.refresh(this);
         refreshBackgroundSettings();
     }
     @Override protected void onPause() {
+        updates.pause(this);
         diagnostics.visible(false); diagnostics.flushSoon();
         startupActive = false; startupScreen.setActive(false);
         if (startupExit != null) hideStartupProgress();

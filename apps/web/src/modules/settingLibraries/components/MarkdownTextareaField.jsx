@@ -8,7 +8,7 @@ import { EditorTextInput } from '../../../ui/ui/EditorTextInput.jsx';
 import { useEditorPresentation } from '../../../ui/ui/EditorPresentationContext.jsx';
 import { ImmersiveMarkdownEditor } from './ImmersiveMarkdownEditor.jsx';
 
-export function MarkdownTextareaField({ label, value, placeholder, onChange, preview = true, labelAction = null, disabled = false, readOnly = false, code = false, wrap, immersiveWrap = wrap, textareaClassName = '', toolbarHost = null, immersiveHost = null, fullWidth = false }) {
+export function MarkdownTextareaField({ label, value, placeholder, onChange, onInlineViewChange, preview = true, labelAction = null, disabled = false, readOnly = false, code = false, wrap, immersiveWrap = wrap, textareaClassName = '', toolbarHost = null, immersiveHost = null, fullWidth = false }) {
   const tUi = useProductTranslation();
   const { compact } = useEditorPresentation();
   const inputId = useId();
@@ -64,7 +64,7 @@ export function MarkdownTextareaField({ label, value, placeholder, onChange, pre
           <label htmlFor={inputId} onClick={() => editorRef.current?.focus()}>{label}</label>
           {toolbarHost ? createPortal(fieldActions, toolbarHost) : fieldActions}
         </div>
-        {!immersive && <EditorTextInput ref={editorRef} id={inputId} label={label} className={editorClassName} value={value} placeholder={placeholder} disabled={disabled} readOnly={readOnly} code={code} wrap={wrap} onChange={onChange} />}
+        {!immersive && <EditorTextInput ref={editorRef} id={inputId} label={label} className={editorClassName} value={value} placeholder={placeholder} disabled={disabled} readOnly={readOnly} code={code} wrap={wrap} onChange={onChange} onViewChange={onInlineViewChange} />}
       </div>
       {immersive && <ImmersiveMarkdownEditor label={label} onClose={closeImmersive} actions={actions} fullWidth={fullWidth || code}
         panelId={panelId} activeTabId={hasPreview ? `${panelId}-${mode}` : undefined}>

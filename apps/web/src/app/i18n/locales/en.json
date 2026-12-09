@@ -1,4 +1,9 @@
 {
+  "查找正文": "Find in text",
+  "上一处": "Previous match",
+  "下一处": "Next match",
+  "关闭查找": "Close search",
+  "0 处匹配": "0 matches",
   "关闭角色扮演回复？": "Turn off roleplay replies?",
   "关闭后，AI 的角色扮演正文将不可见。": "AI roleplay replies will be hidden while this tool is off.",
   "关闭工具": "Turn off tool",
@@ -592,7 +597,7 @@
   "没有匹配的角色": "No matching role",
   "工作室视图": "Studio view",
   "删除消息": "Delete message",
-  "删除选中的消息及之后的内容": "Delete the selected message and subsequent content",
+  "将删除所选消息，以及比它更新的内容。": "This will delete the selected message and any newer content.",
   "删除中…": "Deleting…",
   "打开侧边栏": "Open sidebar",
   "搜索{value0}": "Search for {value0}",

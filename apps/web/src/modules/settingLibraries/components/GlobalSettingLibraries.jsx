@@ -38,7 +38,7 @@ export function useGlobalSettingLibraries(model, onSelect) {
   const library = draft.library?.libraries.find(item => item.id === selection?.libraryId);
   const activeLibraryRef = useRef(library);
   activeLibraryRef.current = library;
-  function select(libraryId, key = '') { setSelection({ libraryId, key }); onSelect(key); }
+  function select(libraryId, key = '', search) { setSelection({ libraryId, key }); onSelect(key, libraryId, search); }
   function updateLibrary(id, updater) {
     draft.changeLibrary(current => ({ ...current, libraries: current.libraries.map(item => {
       if (item.id !== id) return item;
@@ -158,11 +158,16 @@ export function GlobalSettingLibrariesDirectory({ state, query, disabled, editor
       const selected = state.selection?.libraryId === library.id;
       const prefix = `${JSON.stringify(library.id)}:`;
       const unscoped = key => key.startsWith(prefix) ? key.slice(prefix.length) : null;
-      const choose = key => { state.select(library.id, key); };
+      const choose = key => { state.select(library.id, key, query); };
       const actions = { saving: disabled,
         updateEntryById: (id, patch) => state.updateLibrary(library.id, current => ({ ...current,
           entries: current.entries.map(entry => entry.id === id ? { ...entry, ...patch } : entry) })),
-        openEditor: editor.compact ? key => { choose(unscoped(key)); editor.openEditor(unscoped(key)); } : undefined,
+        openEditor: editor.compact ? key => {
+          const raw = unscoped(key);
+          if (raw === null) return;
+          state.select(library.id, raw);
+          editor.openEditor(raw, query, library.id);
+        } : undefined,
         openContextMenu: (event, node) => editor.openContextMenu(event, { ...node, key: unscoped(node.key) }, library),
         selection: selected ? { ...editor.selection, selected: new Set([...editor.selection.selected].map(key => prefix + key)),
           check: (key, checked) => editor.selection.check(unscoped(key), checked) } : null };

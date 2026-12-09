@@ -11,10 +11,11 @@ final class AppUpdateRelease {
     static final String REPOSITORY = "https://github.com/eleckoi/ElecKoi";
     static final String DESCRIPTOR = "compat".equals(BuildConfig.BROWSER_VARIANT) ? "android-update-compat.json" : "android-update.json";
     final long versionCode, bytes;
-    final String versionName, title, notes, publishedAt, releaseUrl, downloadUrl;
+    final String versionName, title, notes, publishedAt, releaseUrl, downloadUrl, sha256;
     boolean isNewerThan(long installedCode) { return versionCode>installedCode; }
-    AppUpdateRelease(long code, String version, Candidate source, JSONObject apk) throws Exception {
+    AppUpdateRelease(long code, String version, Candidate source, JSONObject apk, String sha256) throws Exception {
         versionCode=code; versionName=version; bytes=integer(apk, "size");
+        this.sha256=sha256;
         title=source.release.optString("name", version); notes=source.release.optString("body", "");
         publishedAt=text(source.release, "published_at"); releaseUrl=text(source.release, "html_url");
         downloadUrl=assetUrl(source.release, apk);
@@ -54,10 +55,11 @@ final class AppUpdateRelease {
         if (code<=0 || code>2100000000L) throw new IOException("安卓更新 versionCode 无效。");
         String version=text(manifest,"versionName"), name=text(manifest,"apkAsset");
         if (version.trim().isEmpty() || version.length()>100 || !name.endsWith(".apk")) throw new IOException("安卓更新版本或 APK 标识无效。");
-        if (!text(manifest,"sha256").matches("[a-f0-9]{64}")) throw new IOException("安卓更新 APK 校验和无效。");
+        String sha256=text(manifest,"sha256");
+        if (!sha256.matches("[a-f0-9]{64}")) throw new IOException("安卓更新 APK 校验和无效。");
         JSONObject apk=asset(source.release,name,true);
         if (integer(apk,"size")<=0) throw new IOException("安卓更新 APK 为空。");
-        return new AppUpdateRelease(code,version,source,apk);
+        return new AppUpdateRelease(code,version,source,apk,sha256);
     }
     private static JSONObject asset(JSONObject release, String name, boolean required) throws Exception {
         JSONObject result=null;

@@ -4,6 +4,8 @@ import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { SessionWriteLease } from '@deepseek-ai/dsh-session-persistence-jsonl'
+import { projectionCacheDomainSpec } from '@deepseek-ai/dsh-session-projection-cache'
+import type { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import { deleteDshSessionMessagesFrom, editDshSessionMessage, readEditableDshSessionLog, rewriteDshSessionEvents } from './sessionMessageEdit'
 import { findGeneratedImage } from '@eleckoi/dsh-client-roleplay/host/generated-image-result.mjs'
 import { removeSessionSnapshot } from '@eleckoi/dsh-client-roleplay/host/session-snapshot.mjs'
@@ -17,7 +19,7 @@ import { ELECKOI_FAILURE_CODES, productFailure } from '@eleckoi/dsh-product-api'
 import type { ConversationMessageEdit } from '@eleckoi/dsh-product-api/types'
 
 export const name = 'eleckoi-session-edit'
-export const inject = ['eleckoiSessionHandles', 'sessionPersistence', 'sessionProjections', 'sessionProjectionCache', 'attachments', 'sessions', 'eleckoiProductData', 'workspaceRegistry']
+export const inject = ['eleckoiSessionHandles', 'sessionPersistence', 'sessionProjections', 'sessionProjectionCache', 'storageDomain', 'attachments', 'sessions', 'eleckoiProductData', 'workspaceRegistry']
 
 export function apply(ctx: SessionProjectionRefreshContext & GeneratedImageCleanupContext & {
   eleckoiSessionHandles: { withClosed<T>(sessionId: string, action: () => T | Promise<T>): Promise<T> }
@@ -27,6 +29,7 @@ export function apply(ctx: SessionProjectionRefreshContext & GeneratedImageClean
     unarchiveSession(id: SessionId): Promise<void>
   }
   sessionPersistence: { open(sessionId: SessionId, access: 'write'): Promise<{ close(): Promise<void> }> }
+  storageDomain: Pick<DomainFacility, 'get'>
   get(key: 'spillStore'): { removeSessionResults?(sessionIds: string[]): Promise<void> } | undefined
   logger: { error(message: string, error: unknown): void }
   provide(key: string, value: unknown): void
@@ -155,6 +158,8 @@ export function apply(ctx: SessionProjectionRefreshContext & GeneratedImageClean
           }
           const store = ctx.get('spillStore')
           if (!store?.removeSessionResults) throw productFailure(ELECKOI_FAILURE_CODES.lifecycleNotReady, '当前 Host 未提供工具结果删除服务。', { what: '工具结果删除服务' })
+          const projectionCache = ctx.storageDomain.get(projectionCacheDomainSpec.name)
+          if (!projectionCache) throw productFailure(ELECKOI_FAILURE_CODES.lifecycleNotReady, '当前 Host 未打开会话投影缓存。', { what: '会话投影缓存' })
           const images = new Map(ids.flatMap(id => [
             ...(pendingImageCleanup.get(id) ?? []),
             ...imageAttachmentReferences(readDshSessionLog(sessionRoot, id)?.events ?? []),
@@ -167,6 +172,8 @@ export function apply(ctx: SessionProjectionRefreshContext & GeneratedImageClean
             await ctx.workspaceRegistry.unpinSession(SessionId(id))
             await ctx.workspaceRegistry.unarchiveSession(SessionId(id))
           }
+          // Session disposal can queue one last checkpoint. Delete after detaching, on that same write queue.
+          await projectionCache.table('sessions').deleteMany(ids)
           await deleteRemovedGeneratedImages(ctx, images, ids)
           removeDshSessionTree(sessionRoot, sessionId)
           for (const id of ids) pendingImageCleanup.delete(id)

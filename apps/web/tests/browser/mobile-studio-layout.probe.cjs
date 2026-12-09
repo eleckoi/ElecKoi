@@ -2,7 +2,7 @@ const { app, BrowserWindow } = require('electron');
 const { mkdirSync, writeFileSync } = require('node:fs');
 const { dirname, join } = require('node:path');
 const { pathToFileURL } = require('node:url');
-const [htmlPath, reportPath] = process.argv.slice(2);
+const [htmlPath, reportPath, mode] = process.argv.slice(2);
 app.setPath('userData', join(dirname(htmlPath), 'browser-profile'));
 app.disableHardwareAcceleration();
 app.whenReady().then(async () => {
@@ -15,8 +15,39 @@ app.whenReady().then(async () => {
   const wait = async source => { for (let count = 0; count < 120; count++) { if (await evaluate(source)) return; await new Promise(resolve => setTimeout(resolve, 25)); } throw new Error(`Timed out: ${source}`); };
   try {
     await win.loadURL(pathToFileURL(htmlPath).href);
-    const reports = [], heroReports = [], queues = [];
     await wait(`Boolean(document.querySelector('.creator-studio-view-tabs'))`);
+    if (mode === 'delete') {
+      const deleteDialogs = [];
+      for (const [width, height] of [[320, 400], [1080, 720]]) {
+        win.setContentSize(width, height);
+        await evaluate(`document.querySelector('[aria-label="工作室菜单"]').click()`);
+        await wait(`[...document.querySelectorAll('[role=menuitem]')].some(item=>item.textContent==='删除消息')`);
+        await evaluate(`[...document.querySelectorAll('[role=menuitem]')].find(item=>item.textContent==='删除消息').click()`);
+        await wait(`Boolean(document.querySelector('.creator-studio-delete-list label'))`);
+        deleteDialogs.push(await evaluate(`(() => {
+          const dialog = document.querySelector('.creator-studio-delete-dialog');
+          const list = dialog.querySelector('.creator-studio-delete-list');
+          const confirm = [...dialog.querySelectorAll('button')].find(button => button.textContent === '删除');
+          const before = confirm.getBoundingClientRect();
+          const initialScroll = list.scrollTop;
+          const rows = list.querySelectorAll('label');
+          const newest = rows[0].textContent.startsWith('合成消息 250 ');
+          list.scrollTop = list.scrollHeight;
+          const after = confirm.getBoundingClientRect();
+          const last = rows[rows.length - 1].getBoundingClientRect();
+          const listBox = list.getBoundingClientRect();
+          return { initialScroll, newest, listHeight: listBox.height, actualScroll: list.scrollTop, lastBottom: last.bottom,
+            listBottom: listBox.bottom, buttonTop: before.top, buttonBottom: before.bottom, buttonBottomAfter: after.bottom,
+            windowHeight: innerHeight, disabled: confirm.disabled };
+        })()`));
+        await evaluate(`document.querySelector('.creator-studio-delete-dialog [aria-label="关闭"]').click()`);
+        await wait(`!document.querySelector('.creator-studio-delete-dialog')`);
+      }
+      writeFileSync(reportPath, JSON.stringify(deleteDialogs, null, 2));
+      win.destroy(); app.exit(0);
+      return;
+    }
+    const reports = [], heroReports = [], queues = [];
     for (const width of [320, 390, 768]) for (const height of [844, 400]) for (const theme of ['light', 'dark']) {
       win.setContentSize(width, height);
       await evaluate(`document.documentElement.dataset.eleckoiMobile='true';document.documentElement.dataset.theme='${theme}';document.body.toggleAttribute('data-ds-dark-theme','${theme}'==='dark')`);

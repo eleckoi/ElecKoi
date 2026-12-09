@@ -20,6 +20,10 @@ import LlmRuntime, { LlmAdapter } from '@deepseek-ai/dsh-llm'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import SessionStore from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import SessionProjectionCache, { projectionCacheDomainSpec } from '@deepseek-ai/dsh-session-projection-cache'
+import Storage from '@deepseek-ai/dsh-storage'
+import * as StorageJson from '@deepseek-ai/dsh-storage-json'
+import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
@@ -79,6 +83,10 @@ describe('DSH subagent runtime context inheritance', () => {
         return JSON.stringify(messages)
       })
       if (deleting) {
+        await ctx.plugin(Storage)
+        await ctx.plugin(StorageJson, { root: join(directory, 'storage') })
+        await ctx.plugin(StorageDomain, { backend: 'json' })
+        await ctx.plugin(SessionProjectionCache, { writeEveryEvents: 100, writeIntervalMs: 60000 })
         process.env.ELECKOI_SESSION_SNAPSHOT_ROOT = join(directory, 'snapshots')
         process.env.ELECKOI_PRESET_ROOT = join(directory, 'presets')
         await applyAgentPresetBridge(ctx)
@@ -170,6 +178,11 @@ describe('DSH subagent runtime context inheritance', () => {
         const child = ctx.agents.list().find(agent => agent.session.header.origin === 'subagent')
         await ctx.sessionPersistence.flush()
         expect(readDshSessionLog(directory, child.id)).toBeDefined()
+        const cache = ctx.storageDomain.get(projectionCacheDomainSpec.name).table('sessions')
+        for (const agent of [root.agent, child]) {
+          await ctx.sessionProjectionCache.write(agent.session)
+          expect(cache.get(agent.id)).toBeDefined()
+        }
         const snapshots = process.env.ELECKOI_SESSION_SNAPSHOT_ROOT
         mkdirSync(snapshots, { recursive: true })
         for (const id of [rootId, child.id, 'unrelated']) writeFileSync(snapshotPath(snapshots, id), '{}')
@@ -183,6 +196,8 @@ describe('DSH subagent runtime context inheritance', () => {
         expect(ctx.agents.list()).toHaveLength(0)
         release.resolve()
         await new Promise(resolve => setImmediate(resolve))
+        expect(cache.get(rootId)).toBeUndefined()
+        expect(cache.get(child.id)).toBeUndefined()
         expect(readDshSessionLog(directory, rootId)).toBeUndefined()
         expect(readDshSessionLog(directory, child.id)).toBeUndefined()
         expect(await ctx.sessionPersistence.list()).toHaveLength(0)

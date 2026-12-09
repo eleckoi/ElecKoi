@@ -32,7 +32,10 @@ export function MobileEditorHarness({ presetModel, configuration, preset, charac
     return {
       route: { kind: character ? 'character-editor' : 'preset-editor', characterId: id }, guardRef, routeBusy: false,
       characterConfiguration: { ...configuration,
-        settingLibraries: model('settings', { ...version, characterId: id, activeVersionId: 'v1', versions: [version] }),
+        settingLibraries: {
+          ...model('settings', { ...version, characterId: id, activeVersionId: 'v1', versions: [version] }),
+          readConversations: async () => [{ sessionId: 'synthetic-session', title: '合成分支', updatedAt: '2026-10-01T00:00:00Z', library: version }],
+        },
         variables: model('variables', { ...variableVersion, characterId: id, activeVersionId: 'v1', versions: [variableVersion] }),
         openings: model('openings', { characterId: id, defaultOpeningMessageId: 'opening-0', openingMessages: Array.from({ length: 24 }, (_, i) => ({ id: `opening-${i}`, title: `合成开场白 ${i + 1}`, content: i === 0 && longText ? longText : '合成开场白正文' })) }),
       },

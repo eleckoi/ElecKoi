@@ -66,7 +66,7 @@
 /* Official dock margins use this gap to stay centered and meet the input card. */
 .creator-simple-composer { --dsh-composer-stack-gap: 6px; row-gap: var(--dsh-composer-stack-gap); margin-top: auto; }
 .creator-main-content { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.creator-simple-dialog, .creator-simple-character-dialog, .creator-simple-message-dialog { width: min(480px, calc(100vw - 48px)); }
+.creator-simple-dialog, .creator-simple-character-dialog { width: min(480px, calc(100vw - 48px)); }
 .creator-simple-dialog input { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: var(--field-bg); }
 .creator-simple-character-groups { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 8px; }
 .creator-simple-character-groups button { padding: 6px 10px; border: 0; border-radius: 7px; background: transparent; }
@@ -76,9 +76,6 @@
 .creator-simple-character-list button[aria-pressed=true], .creator-simple-character-list button:hover { background: var(--active); }
 .creator-simple-character-list button > span:not(.avatar) { flex: 1; }
 .creator-simple-character-list .avatar { width: 36px; height: 36px; border-radius: 9px; }
-.creator-simple-message-list { max-height: 380px; overflow: auto; }
-.creator-simple-message-list label { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.creator-simple-message-list label span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 @media (max-width: 900px) { .creator-simple-shell { --creator-simple-sidebar-width: 232px; } .creator-simple-chat-heading { gap: 10px; } }
 
 .creator-simple-native-frame { display: flex; min-width: 0; min-height: 0; --dsh-windows-titlebar-height: 0px; }

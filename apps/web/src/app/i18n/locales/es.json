@@ -1,4 +1,9 @@
 {
+  "查找正文": "Buscar en el texto",
+  "上一处": "Coincidencia anterior",
+  "下一处": "Siguiente coincidencia",
+  "关闭查找": "Cerrar búsqueda",
+  "0 处匹配": "0 coincidencias",
   "关闭角色扮演回复？": "¿Desactivar las respuestas de rol?",
   "关闭后，AI 的角色扮演正文将不可见。": "Las respuestas de rol de la IA permanecerán ocultas mientras la herramienta esté desactivada.",
   "关闭工具": "Desactivar herramienta",
@@ -592,7 +597,7 @@
   "没有匹配的角色": "No hay rol coincidente",
   "工作室视图": "Vista de estudio",
   "删除消息": "Eliminar mensaje",
-  "删除选中的消息及之后的内容": "Eliminar el mensaje seleccionado y el contenido posterior",
+  "将删除所选消息，以及比它更新的内容。": "Se eliminarán el mensaje seleccionado y todo el contenido más reciente.",
   "删除中…": "Eliminando…",
   "打开侧边栏": "Abrir barra lateral",
   "搜索{value0}": "Buscar {value0}",

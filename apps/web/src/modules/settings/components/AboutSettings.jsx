@@ -2,7 +2,7 @@ import { sourceText } from "../../../app/i18n/productCopy.js";
 import { useProductTranslation } from "../../../app/i18n/ProductLocaleContext.jsx";
 import appIcon from "../../../assets/eleckoi-app-icon.png";
 
-const BUSY_PHASES = new Set(["checking", "downloading", "installing"]);
+const BUSY_PHASES = new Set(["checking", "downloading", "verifying", "installing"]);
 const DIALOG_PHASES = new Set(["available", "downloading", "verifying", "ready", "error"]);
 
 export function AboutSettings({ updates }) {
@@ -12,7 +12,7 @@ export function AboutSettings({ updates }) {
   const phase = status?.phase ?? "idle";
   const busy = BUSY_PHASES.has(phase);
   const canViewUpdate = Boolean(status?.availableVersion && DIALOG_PHASES.has(phase));
-  const message = updateStatusMessage(status, updates?.error, tUi);
+  const message = updateStatusMessage(status, updates?.error, tUi, android);
   const currentVersion = status?.currentVersion ?? (android ? globalThis.__ELECKOI_CLIENT_PLATFORM__.version : "");
 
   async function checkForUpdates() {
@@ -53,13 +53,15 @@ export function AboutSettings({ updates }) {
   );
 }
 
-export function updateStatusMessage(status, error = "", tUi = sourceText) {
+export function updateStatusMessage(status, error = "", tUi = sourceText, android = false) {
   if (error) return error;
   if (!status) return tUi("正在读取版本信息…");
   if (status.phase === "available") return tUi("发现新版本 v{value0}", {value0: status.availableVersion});
-  if (status.phase === "downloading") return tUi("正在后台下载更新…");
+  if (status.phase === "downloading") return status.message || tUi("正在后台下载更新…");
   if (status.phase === "verifying") return tUi("正在校验更新…");
-  if (status.phase === "ready") return tUi("更新已下载，重启后即可完成安装。");
-  if (status.phase === "installing") return tUi("正在重启并安装更新…");
+  if (status.phase === "ready") return android
+    ? status.message || tUi("下载和校验已完成，可以安装更新。")
+    : tUi("更新已下载，重启后即可完成安装。");
+  if (status.phase === "installing") return android ? tUi("请在系统弹窗确认安装。") : tUi("正在重启并安装更新…");
   return status.message || "";
 }

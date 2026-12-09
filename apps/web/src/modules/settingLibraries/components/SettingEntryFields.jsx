@@ -241,13 +241,13 @@ function ReadingHint({ entry, onChange, creatorPreset }) {
   </label>;
 }
 
-export function ContentSection({ entry, onChange, creatorPreset, presetPrompt, toolbarHost, immersiveHost }) {
+export function ContentSection({ entry, onChange, creatorPreset, presetPrompt, toolbarHost, immersiveHost, onInlineViewChange }) {
   const tUi = useProductTranslation();
   const ejs = !creatorPreset && entry.contentMode === "ejs";
   return (
     <div className="setting-library-entry-section is-content-section">
       <MarkdownTextareaField
-        toolbarHost={toolbarHost} immersiveHost={immersiveHost} fullWidth
+        toolbarHost={toolbarHost} immersiveHost={immersiveHost} onInlineViewChange={onInlineViewChange} fullWidth
         label={presetPrompt ? tUi("提示词正文") : tUi("设定正文")}
         value={entry.content}
         placeholder={presetPrompt ? tUi("填写提示词正文") : tUi("填写设定正文")}

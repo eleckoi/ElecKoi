@@ -49,6 +49,8 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     packaging { jniLibs {
         useLegacyPackaging = true
+        // APK verification compares the packaged runtime helpers with their prepared bytes.
+        keepDebugSymbols += listOf("**/libeleckoi_node.so", "**/libeleckoi_glibc_*.so")
         keepDebugSymbols += (gecko["native"] as List<Map<String,Any>>).map { "**/" + (it["path"] as String).substringAfterLast('/') }
     } }
     signingConfigs {

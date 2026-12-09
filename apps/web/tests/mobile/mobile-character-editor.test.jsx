@@ -12,6 +12,9 @@ import { createVariableDraft, createObjectDraft } from '../../src/modules/variab
 import { RegexRulesPanel } from '../../src/modules/regex/components/RegexRulesPanel.jsx';
 import { createRegexRule } from '../../src/modules/regex/model/regexRulesEditing.js';
 import { normalizeSettingLibrary } from '../../../../packages/host/product-data/src/domain/settingLibraries/settingLibraryNormalization';
+import { EditorView } from '@codemirror/view';
+import { undo } from '@codemirror/commands';
+import { editorText } from '../helpers/editorText.js';
 
 globalThis.React = React;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -62,7 +65,7 @@ async function fill(input, value) {
   expect(input).toBeTruthy();
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true })); });
 }
-async function mount(scenario, compact = true) {
+async function mount(scenario, compact = true, extraProps = {}) {
   const model = scenario.setup();
   const registerBackHandler = callback => { backHandlers.push(callback); return () => { backHandlers = backHandlers.filter(value => value !== callback); }; };
   function Harness() {
@@ -73,7 +76,7 @@ async function mount(scenario, compact = true) {
     } }), []);
     return <EditorPresentationContext.Provider value={presentation}>
       <header><button type="button" onClick={subpage?.back}>返回</button><h1>{subpage?.title || '编辑角色'}</h1></header>
-      <scenario.Component ref={ref} characterId="synthetic-character" {...{ [scenario.modelProp]: model }} />
+      <scenario.Component ref={ref} characterId="synthetic-character" {...extraProps} {...{ [scenario.modelProp]: model }} />
     </EditorPresentationContext.Provider>;
   }
   await act(async () => root.render(<Harness />)); return model;
@@ -82,6 +85,121 @@ async function mount(scenario, compact = true) {
 function rowFor(scenario, text = '合成条目0') {
   return [...container.querySelectorAll(scenario.selector)].find(node => node.textContent.includes(text));
 }
+
+it.each([false, true])('carries directory search into the same editable body on compact=%s', async compact => {
+  const originalBody = '银钥匙在抽屉里。银钥匙有编号。\n' + '普通档案说明。\n'.repeat(2048);
+  const scenario = { ...scenarios[0], setup() {
+    const model = scenarios[0].setup();
+    const { entries } = model.getSnapshot().value;
+    entries[0].content = originalBody;
+    entries[1].title = '银钥匙展柜';
+    return model;
+  } };
+  const model = await mount(scenario, compact);
+  const directory = container.querySelector('input[aria-label="搜索设定"]');
+  await fill(directory, '银钥匙');
+  await act(async () => rowFor(scenario).click());
+  if (compact) await click('编辑');
+
+  const query = () => container.querySelector('.setting-body-search input');
+  const result = () => container.querySelector('.setting-body-search-count')?.textContent;
+  const activeMark = () => container.querySelector('.setting-body-current-match')?.textContent;
+  const regularToolbar = container.querySelector('.setting-body-search-normal');
+  expect(query().value).toBe('银钥匙');
+  expect(regularToolbar.hidden).toBe(true);
+  expect(result()).toBe('1 / 2');
+  expect(activeMark()).toBe('银钥匙');
+  const editor = EditorView.findFromDOM(container.querySelector('.cm-editor'));
+  await act(async () => editor.dispatch({ selection: { anchor: 3 } }));
+  const scans = vi.spyOn(String.prototype, 'matchAll');
+  await click('下一处');
+  expect(result()).toBe('2 / 2');
+  await click('下一处');
+  expect(result()).toBe('1 / 2');
+  expect(scans.mock.calls.filter(([pattern]) => pattern.source === '银钥匙')).toHaveLength(0);
+  expect(editor.state.selection.main.head).toBe(3);
+
+  await fill(query(), '抽屉');
+  expect(scans.mock.calls.filter(([pattern]) => pattern.source === '抽屉')).toHaveLength(1);
+  expect(activeMark()).toBe('抽屉');
+  await act(async () => editor.dispatch({ changes: { from: 0, insert: '抽屉。' } }));
+  expect(result()).toBe('1 / 2');
+  expect(scans.mock.calls.filter(([pattern]) => pattern.source === '抽屉')).toHaveLength(2);
+  await act(async () => undo(editor));
+  expect(result()).toBe('1 / 1');
+  expect(editorText(editor.dom)).toBe(originalBody);
+  await click('关闭查找');
+  expect(query()).toBeNull();
+  expect(regularToolbar.hidden).toBe(false);
+  expect(document.activeElement).toBe(regularToolbar.querySelector('.setting-body-search-trigger'));
+  expect(activeMark()).toBeUndefined();
+  expect(EditorView.findFromDOM(container.querySelector('.cm-editor'))).toBe(editor);
+  expect(model.save).not.toHaveBeenCalled();
+  if (compact) await click('返回');
+  expect(container.querySelector('input[aria-label="搜索设定"]').value).toBe('银钥匙');
+  await act(async () => rowFor(scenario, '银钥匙展柜').click());
+  if (compact) await click('编辑');
+  expect(query().value).toBe('银钥匙');
+  expect(result()).toBe('0 处匹配');
+  expect(activeMark()).toBeUndefined();
+});
+
+it('updates the current desktop body while the directory search is typed', async () => {
+  const scenario = { ...scenarios[0], setup() {
+    const model = scenarios[0].setup();
+    model.getSnapshot().value.entries[1].content = '你好。你带来了银钥匙。';
+    return model;
+  } };
+  const model = await mount(scenario, false);
+  await act(async () => rowFor(scenario, '合成条目1').click());
+  const directory = container.querySelector('input[aria-label="搜索设定"]');
+  const editor = EditorView.findFromDOM(container.querySelector('.cm-editor'));
+  await act(async () => editor.dispatch({ selection: { anchor: 3 } }));
+  directory.focus();
+  const scans = vi.spyOn(String.prototype, 'matchAll');
+  await fill(directory, '你');
+  const bodyQuery = container.querySelector('.setting-body-search input');
+  const index = () => container.querySelector('.setting-body-search-count')?.textContent;
+  const mark = () => container.querySelector('.setting-body-current-match')?.textContent;
+  expect(bodyQuery?.value).toBe('你');
+  expect(index()).toBe('1 / 2');
+  expect(mark()).toBe('你');
+  expect(scans.mock.calls.filter(([pattern]) => pattern.source === '你')).toHaveLength(1);
+  await fill(directory, '你 ');
+  expect(scans.mock.calls.filter(([pattern]) => pattern.source === '你')).toHaveLength(1);
+
+  await fill(directory, '你好');
+  expect(container.querySelector('.setting-body-search input')).toBe(bodyQuery);
+  expect(bodyQuery.value).toBe('你好');
+  expect(index()).toBe('1 / 1');
+  expect(mark()).toBe('你好');
+  expect(document.activeElement).toBe(directory);
+  expect(EditorView.findFromDOM(container.querySelector('.cm-editor'))).toBe(editor);
+  expect(editor.state.selection.main.head).toBe(3);
+
+  await fill(bodyQuery, '银钥匙');
+  expect(mark()).toBe('银钥匙');
+  await fill(directory, '');
+  expect(mark()).toBeUndefined();
+  expect(container.querySelector('.setting-body-search input')).toBeNull();
+  expect(model.save).not.toHaveBeenCalled();
+});
+
+it.each([false, true])('opens a global setting with the exact directory term on compact=%s', async compact => {
+  const scenario = scenarios[0];
+  const entry = { ...createEntryDraft('', 1, []), id: 'global-archive', title: '档案索引', content: '请阅读 [东翼]。打开 [东翼] 的档案。' };
+  const value = { revision: 0, libraries: [{ id: 'archive', name: '档案库', entries: [entry], groups: [],
+    promptPositions: [], expandedGroupIds: [], enabled: true }] };
+  await mount(scenario, compact, { globalSettingLibraries: modelFor(value) });
+  await act(async () => container.querySelector('[role="tab"][aria-selected="false"]').click());
+  await fill(container.querySelector('input[aria-label="搜索全局设定库"]'), '[东翼]');
+  const row = rowFor(scenario, '档案索引');
+  await act(async () => row.click());
+  if (compact) await act(async () => row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+  expect(container.querySelector('.setting-body-search input').value).toBe('[东翼]');
+  expect(container.querySelector('.setting-body-search-count').textContent).toBe('1 / 2');
+  expect(container.querySelector('.setting-body-current-match').textContent).toBe('[东翼]');
+});
 function touchEvent(target, type, y) {
   const event = new Event(type, { bubbles: true, cancelable: true });
   const touch = { identifier: 1, clientX: 100, clientY: y };

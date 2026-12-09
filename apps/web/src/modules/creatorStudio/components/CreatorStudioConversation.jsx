@@ -1,11 +1,10 @@
 import { useProductTranslation } from "../../../app/i18n/ProductLocaleContext.jsx";
 import { useCallback, useEffect, useState } from 'react';
-import { Modal } from '@deepseek-ai/dsh-client-ui-primitives';
 import { shallowEqual } from '@deepseek-ai/dsh-client-store';
 import { RoleplayInputMenu, AgentToolsDialog } from '../../chat/index.js';
 import { openPresetManagerWindow } from '../../presets/index.js';
 import { DshEntryActionsMenu } from '../../../ui/ui/DshEntryActionsMenu.jsx';
-import { FailureAlert } from '../../../ui/ui/FailureAlert.jsx';
+import { CreatorStudioDeleteMessagesDialog } from './CreatorStudioDeleteMessagesDialog.jsx';
 import { CreatorStudioHero } from './CreatorStudioHero.jsx';
 
 /** Desktop assembly of the shared Studio Session with native views and resident input. */
@@ -25,20 +24,13 @@ export function CreatorStudioConversation({ model, editing = false, presetCatalo
   const viewRequest = useStore(value => value.viewRequest ?? null);
   const owner = { inspectCall, viewRequest, openView, completeViewRequest: actions.completeViewRequest };
   const [tools, setTools] = useState(false);
-  const [messages, setMessages] = useState(null), [selectedMessage, setSelectedMessage] = useState(null), [deleting, setDeleting] = useState(false), [deleteError, setDeleteError] = useState(null);
+  const [deleteRequest, setDeleteRequest] = useState(null);
+  if (deleteRequest && deleteRequest.sessionId !== sessionId) setDeleteRequest(null);
   const notify = useCallback((kind, text) => { if (kind === 'error') onError(text); }, [onError]);
   useEffect(() => { if (!session.running) void model.refresh().catch(error => onError(error)); }, [model, session.running, onError]);
   async function regenerate() { try { await model.regenerate(); } catch (error) { onError(error); } }
-  async function showMessages() { try { setMessages(await model.messages()); setSelectedMessage(null); setDeleteError(null); } catch (error) { onError(error); } }
-  async function removeMessages() {
-    if (!selectedMessage) return;
-    setDeleting(true); setDeleteError(null);
-    try { await model.deleteMessagesFrom(selectedMessage.eventSeq, selectedMessage.role); setMessages(null); }
-    catch (error) { setDeleteError(error); onError(error); }
-    finally { setDeleting(false); }
-  }
   const menu = <RoleplayInputMenu key={sessionId} purpose="creator" presetCatalog={presetCatalog} isSending={session.running} onCreateChat={onCreate} onSelectCharacter={onSelectCharacter}
-    onOpenTools={() => setTools(true)} onEnterDeleteMode={showMessages} canDeleteMessages={!session.blank}
+    onOpenTools={() => setTools(true)} onEnterDeleteMode={() => setDeleteRequest({ sessionId })} canDeleteMessages={!session.blank}
     onRegenerate={regenerate} regenerateTargetMessageId={session.blank ? null : sessionId} />;
   const resident = renderSlot('eleckoi.creator-studio.composer.bar', { variant: hero ? 'hero' : 'composer', placeholder: hero ? tUi("发消息或创建任务，/ 调用指令，@ 文件或对话") : tUi("输入消息"), leadingAccessory: menu });
   const inputSeat = renderSlotChain('eleckoi.creator-studio.composer', { sessionId, session, pendingInteraction }, { fallback: resident, overlay: true });
@@ -70,12 +62,7 @@ export function CreatorStudioConversation({ model, editing = false, presetCatalo
       } })}
     </div>
     {tools && <AgentToolsDialog purpose="creator" presetCatalog={presetCatalog} onNotify={notify} onClose={() => setTools(false)} onManage={() => openPresetManagerWindow('creator')} />}
-    <Modal open={!!messages} title={tUi("删除消息")} closeLabel={tUi("关闭")} onClose={() => !deleting && setMessages(null)} className="creator-simple-message-dialog"
-      footer={<button type="button" disabled={!selectedMessage || deleting} onClick={removeMessages}>{tUi("删除")}</button>}>
-      <FailureAlert failure={deleteError} className="creator-simple-error" />
-      <div className="creator-simple-message-list">{messages?.filter(message => message.text.trim()).map(message => <label key={message.eventSeq}>
-        <input type="radio" name="creator-message-delete" checked={selectedMessage?.eventSeq === message.eventSeq} onChange={() => setSelectedMessage(message)} /><span>{message.text}</span>
-      </label>)}</div><p>{tUi("删除选中的消息及之后的内容")}</p>
-    </Modal>
+    {deleteRequest?.sessionId === sessionId && <CreatorStudioDeleteMessagesDialog model={model} sessionId={sessionId}
+      busy={session.running || editing} onClose={() => setDeleteRequest(current => current === deleteRequest ? null : current)} />}
   </div>;
 }

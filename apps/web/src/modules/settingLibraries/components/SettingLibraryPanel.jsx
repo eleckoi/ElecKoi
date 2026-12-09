@@ -57,7 +57,10 @@ export const SettingLibraryPanel = forwardRef(function SettingLibraryPanel({ cha
   const [editing, setEditing] = useState(false);
   const [clipboard, setClipboard] = useState(null);
   const [roleExpandedKeys, setRoleExpandedKeys] = useState([]);
-  const [query, setQuery] = useState("");
+  const [directorySearch, setDirectorySearch] = useState({ query: '' });
+  const { query } = directorySearch;
+  const setQuery = next => setDirectorySearch({ query: next });
+  const [bodySearch, setBodySearch] = useState(null);
   const [managerAction, setManagerAction] = useState('');
   const [contextMenu, setContextMenu] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -66,7 +69,10 @@ export const SettingLibraryPanel = forwardRef(function SettingLibraryPanel({ cha
   const roleExpandedKeysRef = useRef([]);
   const roleSelectedKey = useRef('');
   const initializedSelection = useRef('');
-  const globals = useGlobalSettingLibraries(globalSettingLibraries, key => { setSelectedKey(key); setEditing(false); setContextMenu(null); });
+  const globals = useGlobalSettingLibraries(globalSettingLibraries, (key, libraryId, search) => {
+    selectNode(key, search, libraryId);
+    setContextMenu(null);
+  });
   const draft = useCharacterConfigurationDraft({ characterId, configuration: settingLibraries, saveShortcut: false,
     onAdopt: loaded => {
       const expanded = loaded.expandedGroupIds.map(id => nodeKey('group', id));
@@ -134,6 +140,7 @@ export const SettingLibraryPanel = forwardRef(function SettingLibraryPanel({ cha
   useEffect(() => { setClipboard(null); setDeleteTarget(null); }, [scope, activeLibraryId]);
   useEffect(() => {
     setSelectedKey('');
+    setBodySearch(null);
     roleSelectedKey.current = '';
     setManagerAction('');
   }, [characterId]);
@@ -149,12 +156,22 @@ export const SettingLibraryPanel = forwardRef(function SettingLibraryPanel({ cha
     else setSelectedKey('');
   }
 
-  function selectNode(key) {
+  function captureBodySearch(key, search, libraryId) {
+    const term = search?.trim();
+    setBodySearch(previous => term && parseNodeKey(key).kind === 'entry'
+      ? { key, scope, libraryId, query: term, id: (previous?.id ?? 0) + 1 }
+      : null);
+  }
+
+  function selectNode(key, search, libraryId = activeLibraryId) {
+    if (compact) captureBodySearch(key, search, libraryId);
+    else if (key === selectedKey && libraryId === activeLibraryId && search?.trim()) setQuery(query);
     setSelectedKey(key);
     setEditing(false);
   }
 
-  function openEditor(key = selectedKey) {
+  function openEditor(key = selectedKey, search, libraryId = activeLibraryId) {
+    if (compact) captureBodySearch(key, search, libraryId);
     setSelectedKey(key);
     setEditing(true);
   }
@@ -407,16 +424,19 @@ export const SettingLibraryPanel = forwardRef(function SettingLibraryPanel({ cha
   const createItems = [{ label: tUi("新建文件夹"), Icon: CreateFolderIcon, run: () => requestAddNode('group') },
     { label: tUi("新建设定"), Icon: CreateEntryIcon, run: () => requestAddNode('entry') }];
   const saveControl = <SaveControl dirty={dirty} error={error} notice={saveNotice} saving={saving} onSave={save} workspace={!compact} />;
+  const activeBodySearch = !compact ? directorySearch :
+    bodySearch?.key === selectedKey && bodySearch.scope === scope && bodySearch.libraryId === activeLibraryId ? bodySearch : null;
   const inspector = !multi.active && selected.value && (!compact || editing) ?
     <SettingLibraryDocument key={JSON.stringify([scope, activeLibraryId, selected.kind, selected.value.id])} selected={selected} library={library} nameInputRef={nameInputRef} SelectedIcon={SelectedIcon}
       onUpdateGroup={updateGroup} onDeleteGroup={() => askDelete('group', selected.value.id)} onUpdateEntry={entry => updateEntryById(entry.id, entry)}
       onEntriesChange={entries => changeLibrary(current => ({ ...current, entries }))}
-      dirty={dirty} saving={saving} /> : null;
+      dirty={dirty} saving={saving}
+      bodySearch={activeBodySearch} /> : null;
 
   function changeScope(next) {
     if (scope === 'character') roleSelectedKey.current = selectedKey;
     setScope(next); setSelectedKey(next === 'character' ? roleSelectedKey.current : globals.selection?.key || '');
-    setEditing(false); setContextMenu(null);
+    setEditing(false); setContextMenu(null); setBodySearch(null);
     if (multi.active) multi.toggle();
   }
   const toggleSelection = () => { multi.toggle(); setEditing(false); setContextMenu(null); };
@@ -461,7 +481,8 @@ export const SettingLibraryPanel = forwardRef(function SettingLibraryPanel({ cha
               if (drop.expandParentId) globals.setExpandedGroups(current => ({ ...current, [id]: [...new Set([...(current[id] ?? []), drop.expandParentId])] }));
             } }} /> : <>
           <div className={globals.available ? 'role-setting-library-container' : undefined}>
-          <SettingTreeActionsContext.Provider value={{ openContextMenu, updateEntryById, selection: multi, saving, openEditor: compact && !multi.active ? openEditor : undefined }}>
+          <SettingTreeActionsContext.Provider value={{ openContextMenu, updateEntryById, selection: multi, saving,
+            openEditor: compact && !multi.active ? key => openEditor(key, query) : undefined }}>
             <SettingLibraryTree
               key={characterId}
               nodes={nodes}
@@ -470,7 +491,7 @@ export const SettingLibraryPanel = forwardRef(function SettingLibraryPanel({ cha
               query={query}
               selectedId={multi.active ? '' : selectedKey}
               expandedIds={expandedKeys}
-              onSelectedIdChange={key => { if (multi.active) { if (selectableTreeIds(nodes).includes(key)) multi.check(key, !multi.selected.has(key)); } else selectNode(key); }}
+              onSelectedIdChange={key => { if (multi.active) { if (selectableTreeIds(nodes).includes(key)) multi.check(key, !multi.selected.has(key)); } else selectNode(key, query); }}
               onExpandedIdsChange={handleExpandedKeysChange}
               onMove={handleMove}
               ariaLabel={tUi("设定文件夹树")}
@@ -484,7 +505,7 @@ export const SettingLibraryPanel = forwardRef(function SettingLibraryPanel({ cha
           createItems={createItems}
           canEdit={Boolean(selected.value)} canModify={Boolean(selected.value) && !PINNED_ENTRY_IDS.has(selected.value.id)}
           clipboard={clipboard} canPaste={Boolean(clipboard && canTransferSettingNode(library, clipboard.target, parentForNewNode()))}
-          onEdit={() => openEditor()} onMove={() => startTransfer('cut')} onPaste={pasteSelection} onCancel={() => setClipboard(null)}
+          onEdit={() => openEditor(selectedKey, query)} onMove={() => startTransfer('cut')} onPaste={pasteSelection} onCancel={() => setClipboard(null)}
           onDelete={() => askDelete(selected.kind, selected.value.id)}
           moreItems={selected.value && !PINNED_ENTRY_IDS.has(selected.value.id) ? [
             { label: tUi("复制"), Icon: Copy, run: () => startTransfer('copy') },

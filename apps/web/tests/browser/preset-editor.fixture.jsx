@@ -26,6 +26,7 @@ import '../../src/app/windows/shell/styles/desktop-page-transition.css';
 import '../../src/modules/persona/styles/character-editor.css';
 import '../../src/modules/persona/styles/character-list.css';
 import '../../src/modules/settingLibraries/styles/setting-library.css';
+import '../../src/modules/settingLibraries/styles/dynamic-settings.css';
 import '../../src/modules/presets/styles/preset-panel.css';
 import '../../src/ui/styles/avatar.css';
 import '../../src/ui/styles/avatar-crop.css';

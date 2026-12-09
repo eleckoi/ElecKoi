@@ -67,10 +67,6 @@
 .creator-studio-selection-footer button + button { border-left: 1px solid var(--line); }
 .creator-studio-selection-footer button:disabled { opacity: .4; }
 .creator-studio-character-list button[aria-pressed=true] { background: var(--active); }
-.creator-studio-message-picker .mobile-dialog { display: flex; flex-direction: column; }
-.creator-studio-message-list { flex: 1; overflow: auto; min-height: 0; }
-.creator-studio-message-list label { display: flex; gap: 10px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.creator-studio-message-list label span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .creator-studio-native-detail .mobile-dialog { display: flex; flex-direction: column; height: min(90dvh, 780px); }
 .creator-studio-native-detail .mobile-dialog > :not(header) { flex: 1; min-height: 0; overflow: auto; }
 .creator-studio-character-picker .mobile-dialog { display: flex; flex-direction: column; max-height: min(82dvh, 680px); }
@@ -83,7 +79,6 @@
 .creator-studio-character-list button > span:not(.avatar) { flex: 1; }
 .creator-studio-character-list .avatar { width: 40px; height: 40px; border-radius: 10px; flex: none; }
 .creator-studio-confirmation .confirmation-actions { display: flex; gap: 12px; margin-top: 20px; }
-.creator-studio-message-picker .mobile-dialog > :not(.creator-studio-message-list) { flex: none; }
 .creator-studio-confirmation .confirmation-actions button { flex: 1; justify-content: center; min-width: 0; height: 48px; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); background: var(--chat); font-weight: 600; }
 .creator-studio-confirmation .confirmation-actions .is-destructive { color: var(--on-accent); border-color: var(--dsw-alias-state-error-primary); background: var(--dsw-alias-state-error-primary); }
 .creator-studio-confirmation .confirmation-actions button:disabled { opacity: .5; }

@@ -45,6 +45,7 @@ public class AppUpdateClientTest {
         assertEquals(9,update.versionCode); assertEquals(3,requests.size());
         assertEquals(AppUpdateRelease.REPOSITORY+"/releases/tag/v1.2.4",update.releaseUrl);
         assertEquals(AppUpdateRelease.REPOSITORY+"/releases/download/v1.2.4/"+APK,update.downloadUrl);
+        assertEquals(descriptor(9).getString("sha256"),update.sha256);
         assertTrue(update.isNewerThan(8)); assertFalse(update.isNewerThan(9)); assertFalse(update.isNewerThan(10));
     }
     @Test public void rejectsInvalidIdentityAndAssetContracts() throws Exception {

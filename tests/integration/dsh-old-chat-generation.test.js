@@ -159,7 +159,7 @@ async function fixture(withOpening = true, { failPreparation = false,
   ctx.agents.get = id => id === conversationId ? agent : undefined
   await ctx.plugin({ name: 'synthetic-generation-services',
     provide: ['agentDefaultModel', 'eleckoiSessionHandles', 'eleckoiConversationChanges',
-      'attachments', 'fileUploads', 'fs', 'sessions', 'sessionQuery', 'workspaceRegistry', 'sessionProjectionCache', 'credentials', 'settings'],
+      'attachments', 'fileUploads', 'fs', 'sessions', 'sessionQuery', 'workspaceRegistry', 'sessionProjectionCache', 'storageDomain', 'credentials', 'settings'],
     apply(owner) {
       owner.provide('agentDefaultModel', {
         currentSelection: () => ({ ...globalModelSelection }),
@@ -173,6 +173,7 @@ async function fixture(withOpening = true, { failPreparation = false,
       owner.provide('sessionQuery', queryFromInspection(async id => { const log = readDshSessionLog(sessionRoot, id); if (!log) throw new Error('Missing synthetic Session'); return { meta: log.header, events: log.events, inheritedEventCount: log.inheritedEventCount } }))
       owner.provide('workspaceRegistry', {})
       owner.provide('sessionProjectionCache', { write: async () => {} })
+      owner.provide('storageDomain', {})
       owner.provide('credentials', { resolve: async () => ({ value: 'synthetic-key', source: 'test' }) })
       owner.provide('settings', { describe: () => [{ ns: 'eleckoi-client-models', value: { entries: {
         test: { parameters: { test: { temperature: 0.6, topP: 0.8 } } }

@@ -28,7 +28,7 @@
       'beginFile', 'writeFile', 'finishFile', 'abortFile', 'reportError', 'openExternal',
       'notificationSettings', 'replyNotificationStatus', 'setReplyNotifications', 'backgroundRunStatus',
       'systemPermissionStatus', 'openSystemPermission',
-      'setEnhancedBackground', 'backgroundRunSettings', 'updateStatus', 'checkUpdates', 'downloadUpdate',
+      'setEnhancedBackground', 'backgroundRunSettings', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate',
       'appearance', 'version', 'bugReportFacts', 'exportRuntimeDiagnostics'];
     window.ElecKoiAndroid = Object.fromEntries(methods.map(method => [method, (...args) => {
       const reply = window.ElecKoiAndroidTransport.invoke(method, JSON.stringify(args));
@@ -146,6 +146,7 @@
       status: async () => JSON.parse(await ElecKoiAndroid.updateStatus()),
       check: () => request(id => ElecKoiAndroid.checkUpdates(id)).then(reply => reply.result),
       download: () => request(id => ElecKoiAndroid.downloadUpdate(id)).then(reply => reply.result),
+      install: () => request(id => ElecKoiAndroid.installUpdate(id)).then(reply => reply.result),
       subscribe: listener => {
         const changed = event => listener(event.detail);
         window.addEventListener('eleckoi:updates-changed', changed);

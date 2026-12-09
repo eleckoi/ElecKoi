@@ -19,7 +19,9 @@ async function mount(initialView = 'chat', Component = MobileCreatorStudioConver
   let unpinned = [];
   const pinSnapshot = () => unpinned;
   const tabSnapshot = () => tabs;
-  const model = { readDefaultModel: vi.fn(async () => null), refresh: vi.fn(async () => {}), selectModel: vi.fn(), regenerate: vi.fn(), startWorkspace: vi.fn(async () => {}) };
+  const model = { readDefaultModel: vi.fn(async () => null), refresh: vi.fn(async () => {}), selectModel: vi.fn(), regenerate: vi.fn(), startWorkspace: vi.fn(async () => {}),
+    getSnapshot: () => ({ active: { sessionId: 'synthetic-studio-session' } }),
+    messages: vi.fn(async () => []), deleteMessagesFrom: vi.fn(async () => {}) };
   let session = { running: false, blank }, editing = false;
   const sessionSnapshot = () => session;
   const useSession = (select, equal = Object.is) => {
@@ -77,6 +79,54 @@ it.each([MobileCreatorStudioConversation, CreatorStudioConversation])('ignores e
   expect(composerRenders()).toHaveLength(before);
   await act(() => f.publishSession({ running: false }));
   expect(composerRenders().at(-1)[1].leadingAccessory.props.isSending).toBe(false);
+});
+it.each([MobileCreatorStudioConversation, CreatorStudioConversation])('opens Studio deletion on the latest messages and reuses rows while selecting in $name', async Component => {
+  const { model, publishSession } = await mount('chat', Component, false, true);
+  let previewReads = 0;
+  const history = Array.from({ length: 250 }, (_, index) => ({
+    eventSeq: 10 + index * 3,
+    role: index % 2 === 0 ? 'user' : 'assistant',
+    get text() { previewReads++; return `合成消息 ${index + 1}`; },
+  }));
+  let resolveHistory;
+  model.messages.mockReturnValueOnce(new Promise(resolve => { resolveHistory = resolve; }));
+  await act(() => node.querySelector('[aria-label="工作室菜单"]').click());
+  await act(() => [...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent === '删除消息').click());
+  const dialog = document.querySelector('[role="dialog"][aria-label="删除消息"]');
+  const confirm = [...dialog.querySelectorAll('button')].find(button => button.textContent === '删除');
+  expect(dialog.querySelector('[role="status"]').textContent).toBe('正在加载…');
+  expect(confirm.disabled).toBe(true);
+  await act(() => resolveHistory(history));
+
+  const rows = dialog.querySelectorAll('.creator-studio-delete-list label');
+  const newest = rows[0].querySelector('input'), previous = rows[1].querySelector('input');
+  expect(rows).toHaveLength(history.length);
+  expect(rows[0].textContent).toBe('合成消息 250');
+  expect(rows[249].textContent).toBe('合成消息 1');
+  expect(dialog.querySelector('input:checked')).toBeNull();
+  expect(confirm.disabled).toBe(true);
+  expect(previewReads).toBe(history.length);
+
+  await act(() => previous.click());
+  await act(() => newest.click());
+  expect(previous.checked).toBe(false);
+  expect(newest.checked).toBe(true);
+  expect(confirm.disabled).toBe(false);
+  expect(previewReads).toBe(history.length);
+  await act(() => publishSession({ running: true }));
+  expect(confirm.disabled).toBe(true);
+  await act(() => publishSession({ running: false }));
+
+  model.deleteMessagesFrom.mockRejectedValueOnce(new Error('合成删除失败'));
+  await act(() => confirm.click());
+  expect(dialog.querySelector('[role="alert"]').textContent).toContain('合成删除失败');
+  expect(newest.checked).toBe(true);
+  expect(confirm.disabled).toBe(false);
+  await act(() => confirm.click());
+  expect(model.deleteMessagesFrom.mock.calls).toEqual([[757, 'assistant'], [757, 'assistant']]);
+  expect(model.messages).toHaveBeenCalledOnce();
+  expect(previewReads).toBe(history.length);
+  expect(dialog.isConnected).toBe(false);
 });
 it.each(['android', 'desktop', 'web'])('gates the workspace file menu on the %s platform', async kind => {
   const previous = globalThis.__ELECKOI_CLIENT_PLATFORM__;

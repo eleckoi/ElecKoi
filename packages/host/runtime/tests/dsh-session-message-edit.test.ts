@@ -149,6 +149,7 @@ describe('DSH message edit', { timeout: 30_000 }, () => {
       },
       sessionProjections: { hydrate },
       sessionProjectionCache: { write },
+      storageDomain: { get: vi.fn() },
       eleckoiSessionHandles: { withClosed: async <T>(_id: string, action: () => T | Promise<T>) => action() },
       attachments: { imageHostPath: vi.fn() },
       eleckoiProductData: { listInputImageReferences: () => [], runtimeSessionId: vi.fn() },

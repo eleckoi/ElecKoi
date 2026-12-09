@@ -9,6 +9,10 @@ import { Session, SessionId, SessionStore } from '@deepseek-ai/dsh-session';
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl';
 import LocalAttachmentStore from '@deepseek-ai/dsh-attachment-local';
 import { SessionProjectionRegistry } from '@deepseek-ai/dsh-session-projection';
+import Storage from '@deepseek-ai/dsh-storage';
+import * as StorageJson from '@deepseek-ai/dsh-storage-json';
+import * as StorageDomain from '@deepseek-ai/dsh-storage-domain';
+import SessionProjectionCache, { projectionCacheDomainSpec } from '@deepseek-ai/dsh-session-projection-cache';
 import { createAssistantMessage, createToolResultMessage, createUserMessage } from '@deepseek-ai/dsh-llm';
 import productDataPlugin from '@eleckoi/dsh-product-data';
 import { ElecKoiConversationsApi, ElecKoiCharactersApi } from '@eleckoi/dsh-product-api';
@@ -16,6 +20,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as sessionEditPlugin from '../../packages/host/runtime/src/sessionEditPlugin';
 import { readDshSessionLog } from '../../packages/host/runtime/src/trajectory';
 import { illustrationProjection } from '../../packages/client/features/dsh-client-roleplay/src/host/illustration-projection.mjs';
+import { conversationPreviewProjection } from '../../packages/client/features/dsh-client-roleplay/src/host/conversation-preview.mjs';
 import { findGeneratedImage } from '../../packages/client/features/dsh-client-roleplay/src/host/generated-image-result.mjs';
 import { deleteRemovedGeneratedImages, generatedImageReferences } from '../../packages/host/runtime/src/generatedImageCleanup';
 import ToolResultStore from '../../packages/client/features/dsh-client-roleplay/src/host/tool-result-store.mjs';
@@ -40,13 +45,17 @@ async function fixture() {
   await ctx.plugin(JsonlSessionPersistence, { root: sessions, compression: 'none' });
   await ctx.plugin(LocalAttachmentStore, { dshHome: root });
   await ctx.plugin(SessionProjectionRegistry);
+  await ctx.plugin(Storage);
+  await ctx.plugin(StorageJson, { root: join(root, 'storage') });
+  await ctx.plugin(StorageDomain, { backend: 'json' });
+  await ctx.plugin(SessionProjectionCache, { writeEveryEvents: 100, writeIntervalMs: 60000 });
   await ctx.plugin(productDataPlugin);
   ctx.provide('sessionQuery', {});
   await ctx.plugin(ToolResultStore, { root: join(root, 'tool-results') });
   ctx.provide('eleckoiSessionHandles', { withClosed: async (_id, action) => action() });
-  ctx.provide('sessionProjectionCache', { write: async () => {} });
   ctx.provide('workspaceRegistry', { list: () => [], unpinSession: async () => {}, unarchiveSession: async () => {} });
   await ctx.sessionProjections.register(illustrationProjection);
+  await ctx.sessionProjections.register(conversationPreviewProjection);
   await ctx.plugin(sessionEditPlugin);
   const save = async (size = 1) => {
     const sharp = createRequire(createRequire(import.meta.url).resolve('@deepseek-ai/dsh-attachment-local'))('sharp');
@@ -173,20 +182,36 @@ describe('generated image deletion in existing Host operations', { timeout: 3000
     expect(existsSync(f.ctx.attachments.imageHostPath(shared))).toBe(true);
     expect(readDshSessionLog(f.sessions, other.id)).toBeDefined();
   });
-  it('removes descendant results and also handles a result whose Session log is already absent', async () => {
-    const f = await fixture(), chat = await f.create(await f.save());
-    const leave = f.ctx.sessions.enter(chat.session);
-    const child = f.ctx.sessions.create(SessionId('synthetic-child'), { meta: { parentSession: chat.session.id, origin: 'subagent' } });
-    const grandchild = f.ctx.sessions.create(SessionId('synthetic-grandchild'), { meta: { parentSession: child.id, origin: 'subagent' } });
-    await f.persist(child); await f.persist(grandchild);
-    leave();
-    const results = await Promise.all([child.id, grandchild.id, 'synthetic-missing-log'].map(id => f.saveResult(id)));
+  it('removes descendant results and projection caches, including an explicitly deleted Session with no log', async () => {
+    const f = await fixture(), image = await f.save(), chat = await f.create(image), retained = await f.create(image);
+    const descendant = (id, parentSession) => {
+      const { header } = f.ctx.sessions.prepare(SessionId(id), { meta: { parentSession, origin: 'subagent' } });
+      return Session.create(header.id, undefined, header);
+    };
+    const child = descendant('synthetic-child', chat.id), grandchild = descendant('synthetic-grandchild', child.id);
+    const missingLog = Session.create(SessionId('synthetic-missing-log'));
+    const table = f.ctx.storageDomain.get(projectionCacheDomainSpec.name).table('sessions');
+    const cacheFile = id => join(f.root, 'storage', projectionCacheDomainSpec.name, 'sessions', `${id}.json`);
+    for (const session of [chat.session, child, grandchild, missingLog, retained.session]) {
+      session.append('user/message', createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: `Synthetic preview ${session.id}` }] }), { surfaceOp: 'append' });
+      if (session !== missingLog) await f.persist(session);
+      f.ctx.sessionProjections.hydrate(session, {}, session.snapshotEvents(), 0);
+      await f.ctx.sessionProjectionCache.write(session);
+      expect(table.get(session.id).rows[conversationPreviewProjection.key].val.preview).toBe(`Synthetic preview ${session.id}`);
+      expect(readFileSync(cacheFile(session.id), 'utf8')).toContain(`Synthetic preview ${session.id}`);
+    }
+    const results = await Promise.all([child.id, grandchild.id, missingLog.id].map(id => f.saveResult(id)));
     await ElecKoiConversationsApi.prototype.delete.call(f.api, chat.id);
-    await f.ctx.eleckoiSessionEditor.deleteSession('synthetic-missing-log');
-    await f.ctx.eleckoiSessionEditor.deleteSession('synthetic-missing-log');
+    await f.ctx.eleckoiSessionEditor.deleteSession(missingLog.id);
+    await f.ctx.eleckoiSessionEditor.deleteSession(missingLog.id);
     for (const result of results) expect(existsSync(dirname(result.locator))).toBe(false);
-    expect(readDshSessionLog(f.sessions, child.id)).toBeUndefined();
-    expect(readDshSessionLog(f.sessions, grandchild.id)).toBeUndefined();
+    for (const id of [chat.id, child.id, grandchild.id, missingLog.id]) {
+      expect(readDshSessionLog(f.sessions, id)).toBeUndefined();
+      expect(table.get(id)).toBeUndefined();
+      expect(existsSync(cacheFile(id))).toBe(false);
+    }
+    expect(table.get(retained.id).rows[conversationPreviewProjection.key].val.preview).toBe(`Synthetic preview ${retained.id}`);
+    expect(readFileSync(cacheFile(retained.id), 'utf8')).toContain(`Synthetic preview ${retained.id}`);
   });
   it('removes the replaced reply file during regeneration, keeps earlier images and saves the new reply on the same Session', async () => {
     const f = await fixture(), retained = await f.save(), removed = await f.save(2), next = await f.save(3), chat = await f.create(retained);
