@@ -63,7 +63,8 @@ if aapt2 is None:
     raise ValueError("Set ANDROID_HOME or pass --aapt2 to inspect the APK resource table")
 if args.release:
     verify_release_signatures(args.apk, Path(aapt2).with_name("apksigner.bat" if os.name == "nt" else "apksigner"))
-resources = subprocess.run([str(aapt2), "dump", "resources", str(args.apk)], check=True, capture_output=True, text=True).stdout
+resources = subprocess.run([str(aapt2), "dump", "resources", str(args.apk)],
+                           check=True, capture_output=True, encoding="utf-8").stdout
 icon_path = resource_file_path(resources, "drawable/eleckoi_app_icon")
 execution = json.loads((repo / "apps/android/app/src/main/assets/licenses/glibc/execution-provenance.json").read_text(encoding="utf-8"))
 with zipfile.ZipFile(args.apk) as apk:
