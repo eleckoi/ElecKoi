@@ -59,6 +59,37 @@ function hasChatRow(message) {
 const TrajectoryView = lazy(() => import("./TrajectoryDialog.jsx").then((module) => ({
   default: module.TrajectoryView,
 })));
+
+// Streaming updates the transcript on every chunk. The header and its slot
+// extensions only need to run again when their own inputs change.
+const ChatHeader = memo(function ChatHeader({
+  currentTitle, headerLeading, renderHeaderActions, onCreateChat, renderRoleplaySlot,
+  showViewTabs, viewTabs, activeView, selectView, renderEntryActions,
+}) {
+  const tUi = useProductTranslation();
+  return (
+    <header className="chat-header">
+      <div className="chat-header-title-row">
+        {headerLeading}
+        <div className="chat-header-title-cluster">
+          <h1>{currentTitle}</h1>
+          {renderHeaderActions?.()}
+        </div>
+        <div className="chat-header-actions">
+          <Button data-dsh-control variant="ghost" className="chat-header-action chat-header-new" type="button" aria-label={tUi("新建对话")} title={tUi("新建对话")} onClick={onCreateChat}>
+            <DshNewChatIcon size={20} />
+          </Button>
+          {renderRoleplaySlot?.("eleckoi.roleplay.conversation.header.corner", {})}
+        </div>
+      </div>
+      {showViewTabs && <div className="chat-header-tabs" role="tablist" aria-label={tUi("对话视图")} data-conversation-tabs="">
+        {viewTabs.map(view => <button key={view.id} type="button" role="tab" aria-selected={activeView === view.id} onClick={() => selectView(view.id)}>{view.label}</button>)}
+        {renderEntryActions ? <DshEntryActionsMenu region="conversation" renderActions={renderEntryActions} /> : null}
+      </div>}
+    </header>
+  );
+});
+
 export function ChatPanel({
   hasActiveChat,
   hasCharacters,
@@ -70,7 +101,8 @@ export function ChatPanel({
   conversationModel,
   presetCatalog,
   persona,
-  messages,
+  messages: providedMessages,
+  messageView,
   input,
   isSending,
   onNotify,
@@ -95,12 +127,14 @@ export function ChatPanel({
   renderRoleplaySlotChain,
   renderRoleplayMessage,
   dshComposerOwner,
-  dshInputZone,
+  dshInputDock,
   dshConversation,
   renderConversationContent,
   isSwitchingChat = false,
 }) {
   const tUi = useProductTranslation();
+  const readMessages = messageView?.getSnapshot || (() => providedMessages);
+  const messages = useSyncExternalStore(messageView?.subscribe || noAuthorSubscription, readMessages, readMessages);
   const widthPreference = useConversationWidthPreference();
   const [processSelection, setProcessSelection] = useState(null);
   const processOpenId = useRef(0);
@@ -116,13 +150,15 @@ export function ChatPanel({
   const activeView = dshConversation ? dshConversation.activeView : fallbackView;
   // An explicitly opened view keeps the tab row so the user can return to chat.
   const showViewTabs = chatDisplay?.conversation_view_tabs_enabled !== false || (activeView != null && activeView !== 'chat');
-  const viewTabs = dshConversation?.tabs ?? [{ id: "chat", label: tUi("对话") }, { id: "trajectory", label: tUi("轨迹") }];
-  const selectView = (id) => {
+  const fallbackTabs = useMemo(() => [{ id: "chat", label: tUi("对话") }, { id: "trajectory", label: tUi("轨迹") }], [tUi]);
+  const viewTabs = dshConversation?.tabs ?? fallbackTabs;
+  const selectDshView = dshConversation?.selectView;
+  const selectView = useCallback((id) => {
     setDeleteMode(false);
     setDeleteFromMessageId("");
-    if (dshConversation) dshConversation.selectView(id);
+    if (selectDshView) selectDshView(id);
     else setFallbackView(id);
-  };
+  }, [selectDshView]);
   const [trajectoryRevision, setTrajectoryRevision] = useState(0);
   const [variablesOpen, setVariablesOpen] = useState(false);
   const [requestPreviewOpen, setRequestPreviewOpen] = useState(false);
@@ -466,7 +502,7 @@ export function ChatPanel({
                       onClick={liveReply ? () => openProcess(liveReply) : undefined} />
                   </div> : null}
                 </div>
-                {dshInputZone ? renderRoleplaySlot?.("eleckoi.roleplay.conversation.input.dock", dshInputZone) : null}
+                {dshInputDock}
                 {composedInput}
               </>
             )}
@@ -485,25 +521,9 @@ export function ChatPanel({
       data-roleplay-bubbles={layoutMode === 'roleplay' && activeView === 'chat' && roleplayStyle.bubbles_enabled || undefined}
       style={displayStyle}
     >
-      <header className="chat-header">
-        <div className="chat-header-title-row">
-          {headerLeading}
-          <div className="chat-header-title-cluster">
-            <h1>{currentTitle}</h1>
-            {dshConversation?.renderHeaderActions?.()}
-          </div>
-          <div className="chat-header-actions">
-            <Button data-dsh-control variant="ghost" className="chat-header-action chat-header-new" type="button" aria-label={tUi("新建对话")} title={tUi("新建对话")} onClick={onCreateChat}>
-              <DshNewChatIcon size={20} />
-            </Button>
-            {renderRoleplaySlot?.("eleckoi.roleplay.conversation.header.corner", {})}
-          </div>
-        </div>
-        {showViewTabs && <div className="chat-header-tabs" role="tablist" aria-label={tUi("对话视图")} data-conversation-tabs="">
-          {viewTabs.map((view) => <button key={view.id} type="button" role="tab" aria-selected={activeView === view.id} onClick={() => selectView(view.id)}>{view.label}</button>)}
-          {dshConversation?.renderEntryActions ? <DshEntryActionsMenu region="conversation" renderActions={dshConversation.renderEntryActions} /> : null}
-        </div>}
-      </header>
+      <ChatHeader currentTitle={currentTitle} headerLeading={headerLeading} renderHeaderActions={dshConversation?.renderHeaderActions}
+        onCreateChat={onCreateChat} renderRoleplaySlot={renderRoleplaySlot} showViewTabs={showViewTabs} viewTabs={viewTabs}
+        activeView={activeView} selectView={selectView} renderEntryActions={dshConversation?.renderEntryActions} />
 
       <CharacterFrontendView characterId={characterId} conversationId={conversationId}>{renderChatContent}</CharacterFrontendView>
       {activeView === "chat" && pinnedAvatar ? <PinnedAvatar src={pinnedAvatar.src} name={pinnedAvatar.name} containerRef={chatPanelRef} onClose={() => setPinnedAvatar(null)} /> : null}

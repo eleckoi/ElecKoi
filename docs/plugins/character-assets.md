@@ -12,8 +12,8 @@
 | 目的 | 操作与要点 |
 | --- | --- |
 | 查看目录／元数据 | `list`；`read({id})` 返回元数据与引用，不传磁盘路径 |
-| 导入现有文件 | `import_file({file_path,expectedRevision,folderId})`；相对路径按当前 Host 会话工作区解析，folderId=null 是根目录 |
-| 导入生成的小文件 | `import({name,content,encoding,folderId,expectedRevision})`；encoding 为 utf8 或 base64，例如生成 SVG 文本；类型由支持的文件格式确定 |
+| 导入现有文件 | `import_file({file_path,expectedRevision,folderId,name?})`；相对路径按当前 Host 会话工作区解析，folderId=null 是根目录。省略 name 沿用源文件名，只传不含点的名称会沿用源文件后缀，例如把 `source.png` 导入为 `立绘.png`。源文件没有后缀时须填写带后缀的完整文件名 |
+| 导入生成的小文件 | `import({name,content,encoding,folderId,expectedRevision})`；encoding 为 utf8 或 base64，name 须带与内容匹配的受支持后缀，例如 `立绘.png` 或 `背景.svg` |
 | 读取文件内容 | `read_content({id,offset,length})` 按字节返回 base64；单窗最多 1 MiB，沿 next_offset 直到 null，文件大小没有因此被限制 |
 | 改名／复制 | `rename({id,name,expectedRevision})`；`duplicate({assetIds,expectedRevision})`，副本得到新编号 |
 | 新建／改名文件夹 | `create_folder({name,parentId,expectedRevision})`；`rename_folder({folderId,name,expectedRevision})`；parentId=null 是根目录 |

@@ -193,7 +193,8 @@ describe('native role chat project', () => {
       return options?.fallback;
     };
     await render(<ChatPanel hasActiveChat characterId={characterId} conversationId="synthetic-chat" currentTitle="Synthetic role"
-      persona={{}} messages={[]} scrollRef={{ current: null }} renderRoleplaySlot={renderRoleplaySlot} dshInputZone={{}}
+      persona={{}} messages={[]} scrollRef={{ current: null }} renderRoleplaySlot={renderRoleplaySlot}
+      dshInputDock={renderRoleplaySlot('eleckoi.roleplay.conversation.input.dock', {})}
       renderConversationContent={renderNativeConversationContent} />);
     const composer = () => container.querySelector('textarea[aria-label="Default composer"]');
     expect(composer()).not.toBeNull();

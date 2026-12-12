@@ -41,7 +41,7 @@ export function MessagesPage({ headerLeading, submitOnEnter = true } = {}) {
       hasCharacters={Boolean(chat.characters?.items?.length)}
       currentTitle={chat.currentTitle}
       persona={chat.chatPersona}
-      messages={chat.messages}
+      messageView={chat.messageView}
       input={chat.input}
       isSending={chat.isSending}
       onNotify={chat.notify}

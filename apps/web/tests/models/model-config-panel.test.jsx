@@ -129,6 +129,25 @@ it('replaces the model config list through its public slot and uses the original
 });
 
 describe('model configuration form', () => {
+  it('keeps the list projection during endpoint edits and refreshes it for a name change', async () => {
+    const config = draft();
+    const list = vi.fn();
+    await mount({ config, configs: [config] }, { render: (name, owner, fallback) => {
+      if (name === 'eleckoi.model.page.list') list(owner.items);
+      return fallback;
+    } });
+    const endpoint = container.querySelector('input[placeholder="填写模型提供商 API 地址"]');
+    const name = container.querySelector('input[placeholder="待命名"]');
+    list.mockClear();
+    for (const suffix of ['a', 'ab', 'abc']) await change(endpoint, config.base_url + suffix);
+    expect(endpoint.value).toBe(config.base_url + 'abc');
+    expect(list).not.toHaveBeenCalled();
+    await change(name, 'Renamed model');
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(list.mock.lastCall[0][0].label).toBe('Renamed model');
+    expect(container.querySelector('input[placeholder="填写模型提供商 API 地址"]')).toBe(endpoint);
+  });
+
   it.each([false, true])('keeps request-header validation inline (mobile: %s)', async mobile => {
     const onNotify = vi.fn();
     const onDirtyChange = vi.fn();

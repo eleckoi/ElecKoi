@@ -338,9 +338,10 @@ describe('conversation display ownership', () => {
     let chat
     function Probe() {
       chat = useChatSessions(props)
+      const messages = React.useSyncExternalStore(chat.messageView.subscribe, chat.messageView.getSnapshot)
       return <div>
         <h1>{chat.currentTitle}</h1>
-        {chat.messages.map(item => <p key={item.renderKey || item.id}>{item.displayContent}</p>)}
+        {messages.map(item => <p key={item.renderKey || item.id}>{item.displayContent}</p>)}
       </div>
     }
     try {

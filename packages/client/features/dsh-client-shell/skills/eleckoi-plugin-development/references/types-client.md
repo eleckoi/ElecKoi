@@ -165,6 +165,7 @@ export interface ConversationCatalogSnapshot {
 export interface ConversationChatSnapshot {
     details: ConversationDetailsSnapshot;
     stream: ConversationStreamSnapshot;
+    liveChange?: { previous: ConversationDetailsSnapshot; indices: readonly number[]; };
 }
 ```
 
@@ -283,7 +284,7 @@ export type ConversationGenerationReply = { status: 'pending'; } | { status: 're
 export type ConversationMessageRegenerationFailure = 'chat-not-ready' | 'invalid-target' | 'missing-target' | 'missing-input' | 'unpersisted-input';
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:96](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L96)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:100](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L100)
 
 ## ConversationMessageRegenerationInput
 
@@ -294,7 +295,7 @@ export interface ConversationMessageRegenerationInput extends Omit<ConversationR
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:92](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L92)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:96](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L96)
 
 ## ConversationMessageRegenerationResult
 
@@ -302,7 +303,7 @@ export interface ConversationMessageRegenerationInput extends Omit<ConversationR
 export type ConversationMessageRegenerationResult = { kind: 'rejected'; reason: ConversationMessageRegenerationFailure; } | (ConversationRunResult & { kind: 'run'; runtimeSessionId: string; inputEventSeq: number; });
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:97](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L97)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:101](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L101)
 
 ## ConversationPendingFile
 
@@ -363,7 +364,7 @@ export interface ConversationRegenerateInput {
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:90](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L90)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:94](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L94)
 
 ## ConversationRunResult
 
@@ -374,7 +375,7 @@ export interface ConversationRunResult {
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:91](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L91)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:95](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L95)
 
 ## ConversationSelection
 
@@ -385,7 +386,7 @@ export interface ConversationSelection {
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:87](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L87)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:91](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L91)
 
 ## ConversationSendInput
 
@@ -401,7 +402,7 @@ export interface ConversationSendInput {
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:89](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L89)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:93](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L93)
 
 ## ConversationStatsSnapshot
 
@@ -412,7 +413,7 @@ export interface ConversationStatsSnapshot {
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:77](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L77)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:81](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L81)
 
 ## ConversationStreamSnapshot
 
@@ -446,7 +447,7 @@ export interface ConversationTimelineSnapshot {
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:86](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L86)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:90](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L90)
 
 ## ConversationUploadedFile
 
@@ -460,7 +461,7 @@ export interface ConversationUploadedFile {
 }
 ```
 
-源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:88](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L88)
+源码：[packages/client/features/dsh-client-conversations/src/client/types.ts:92](../../packages/client/features/dsh-client-conversations/src/client/types.ts#L92)
 
 ## CreatorStudioConversationSnapshot
 

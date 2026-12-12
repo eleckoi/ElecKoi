@@ -15,6 +15,13 @@
   height: 100%;
 }
 
+/* Studio uses the official dock slide. Commit the frame's new width once so
+   docking doesn't rewrap the entire conversation on each animation frame. */
+.section-creatorStudio .official-native-frame > [data-animating]:has(> [data-rightbar-col]),
+.section-creatorStudio .official-native-frame > [data-animating] > [data-side="rightbar"] {
+  transition: none;
+}
+
 .official-native-frame > :has(> [data-shell-overlay]) > :has(> [data-slot="sidebar"]) {
   border-right: none;
 }

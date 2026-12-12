@@ -1356,7 +1356,8 @@ window.__ModuleLoader__.load({
         const details = liveIndices ? (this.detailsSnapshot = nextDetails) : this.prepareDetails(nextDetails, officialProjectionSignature)
         this.streamState = nextStream
         this.streamSnapshot = this.streamState
-        this.chatSnapshot = { details: this.detailsSnapshot, stream: this.streamSnapshot }
+        this.chatSnapshot = { details, stream: nextStream,
+          ...(liveIndices ? { liveChange: { previous, indices: liveIndices } } : {}) }
         notifyListeners(this.detailsListeners)
         notifyListeners(this.streamListeners)
         notifyListeners(this.chatListeners)

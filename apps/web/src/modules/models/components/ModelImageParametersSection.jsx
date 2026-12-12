@@ -1,4 +1,5 @@
 import { localizeUiCopy } from "../../../app/i18n/productCopy.js";
+import { memo } from 'react';
 import { useProductTranslation } from "../../../app/i18n/ProductLocaleContext.jsx";
 import { DEFAULT_NOVELAI_COMPILER_INSTRUCTION, NOVELAI_SAMPLERS } from '@shared/contracts/agent/novelAiImageSettings';
 import './model-image-parameters.css';
@@ -20,7 +21,7 @@ function numberValue(raw) {
   return raw === "" ? "" : Number(raw);
 }
 
-export function ModelImageParametersSection({ form, validationMessage, onChange }) {
+export const ModelImageParametersSection = memo(function ModelImageParametersSection({ form, validationMessage, onChange }) {
   const tUi = useProductTranslation();
   const settings = form.image_settings || {};
   const openAi = form.provider === "openai_image";
@@ -95,4 +96,4 @@ export function ModelImageParametersSection({ form, validationMessage, onChange 
     </section>}
     </>
   );
-}
+});

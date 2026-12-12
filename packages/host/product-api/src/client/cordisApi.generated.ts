@@ -1323,7 +1323,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ConversationChatSnapshot',
-    declaration: 'export interface ConversationChatSnapshot {\n    details: ConversationDetailsSnapshot;\n    stream: ConversationStreamSnapshot;\n}',
+    declaration: 'export interface ConversationChatSnapshot {\n    details: ConversationDetailsSnapshot;\n    stream: ConversationStreamSnapshot;\n    liveChange?: {\n        previous: ConversationDetailsSnapshot;\n        indices: readonly number[];\n    };\n}',
   },
   {
     name: 'ConversationClientDetails',

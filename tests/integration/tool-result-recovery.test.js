@@ -117,6 +117,67 @@ async function profileFixture(platform, existingRoot) {
   return { ctx: running.ctx, root, setStream(value) { stream = value } }
 }
 
+it.each(['desktop', 'android'])('%s imports PNG with a suffixless Studio name and recovers from invalid asset filenames', async platform => {
+  const { ctx } = await profileFixture(platform)
+  const characterId = 'synthetic-png-import'
+  ctx.eleckoiProductData.createCharacter({ id: characterId, name: 'Synthetic PNG import' })
+  const studio = await ctx.eleckoiCreatorStudioRuntime.create(characterId)
+  const { agent } = await ctx.sessionController.resolveAgent(studio.sessionId)
+  const signal = new AbortController().signal
+  const { cwd } = await ctx.eleckoiCreatorStudioRuntime.workspaceDirectory(studio.sessionId, signal)
+  // A 1×1 RGBA PNG with valid chunk checksums.
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=='
+  const bytes = Buffer.from(png, 'base64')
+  expect(bytes).toHaveLength(70)
+  mkdirSync(join(cwd, 'assets'), { recursive: true })
+  const path = 'assets/源图.PNG', extensionless = 'assets/源图'
+  writeFileSync(join(cwd, path), bytes)
+  writeFileSync(join(cwd, extensionless), bytes)
+  let calls = 0
+  const execute = (name, args) => executeToolCall(agent.ctx.tools, {
+    callId: `synthetic-png-import-${++calls}`, name, arguments: args, agent, signal,
+  })
+  const call = (capability_id, args) => execute('eleckoi_call_capability', { capability_id, arguments: args })
+  const value = result => {
+    expect(result.isError, JSON.stringify(result)).not.toBe(true)
+    return JSON.parse(result.content[0].text).value
+  }
+  const verifyImage = async (receipt, name) => {
+    const [id] = receipt.importedIds
+    expect(receipt.items.find(item => item.id === id)).toMatchObject({
+      name, type: 'image', mimeType: 'image/png', size: bytes.length, reference: `asset://${id}`,
+    })
+    expect(value(await call('assets.read_content', { id })).content).toBe(png)
+  }
+  const reads = vi.spyOn(agent.ctx.get('fs'), 'readByteRange')
+  cleanups.push(() => reads.mockRestore())
+  const imported = value(await call('assets.import_file', { file_path: path, name: ' 立绘 ', expectedRevision: 0 }))
+  await verifyImage(imported, '立绘.PNG')
+  expect(reads.mock.calls.map(call => call[1].length)).toEqual([70])
+
+  const generated = { content: png, encoding: 'base64', expectedRevision: imported.revision }
+  for (const invalid of [
+    await call('assets.import_file', { file_path: path, name: '立绘.tiff', expectedRevision: imported.revision }),
+    await call('assets.import_file', { file_path: extensionless, expectedRevision: imported.revision }),
+    await call('assets.import', { ...generated, name: 'png' }),
+  ]) {
+    expect(invalid.isError, JSON.stringify(invalid)).toBe(true)
+    expect(invalid.content[0].text).toContain('文件名须带受支持的后缀')
+    const recovery = JSON.parse(invalid.content.at(-1).text)
+    expect(recovery.operation.inputSchema.properties.name.description).toContain('后缀')
+  }
+  expect(reads).toHaveBeenCalledTimes(1)
+  expect(value(await call('assets.list', {}))).toMatchObject({ revision: imported.revision, items: imported.items })
+
+  const generatedImage = value(await call('assets.import', { ...generated, name: '生成.png' }))
+  await verifyImage(generatedImage, '生成.png')
+  const namedFile = value(await call('assets.import_file', {
+    file_path: extensionless, name: '已知格式.png', expectedRevision: generatedImage.revision,
+  }))
+  await verifyImage(namedFile, '已知格式.png')
+  expect(reads.mock.calls.map(call => call[1].length)).toEqual([70, 70])
+}, 30_000)
+
 it.each(['desktop', 'android'])('%s calls Studio tools directly for single and batch reads, with scoped receipts and trajectory', async platform => {
   const f = await profileFixture(platform), { ctx } = f, data = ctx.eleckoiProductData
   const characterId = 'synthetic-native-author'

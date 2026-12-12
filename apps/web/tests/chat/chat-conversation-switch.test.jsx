@@ -364,10 +364,6 @@ describe('conversation switching', async () => {
         session: { id: 'session-a' },
         pendingInteraction: undefined,
       },
-      dshInputZone: {
-        session: { id: 'session-a' },
-        input: { text: '' },
-      },
     };
     const nativeSlot = vi.fn((name, owner, options) => {
       if (name === 'eleckoi.roleplay.conversation.composer.bar') {
@@ -421,6 +417,7 @@ describe('conversation switching', async () => {
           {...props}
           renderRoleplaySlot={renderSlot}
           renderRoleplaySlotChain={renderSlotChain}
+          dshInputDock={renderSlot('eleckoi.roleplay.conversation.input.dock', { session: { id: 'session-a' }, input: { text: '' } })}
         />
       </WithOfficialMarkdown>,
     );

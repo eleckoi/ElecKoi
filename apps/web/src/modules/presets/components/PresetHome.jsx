@@ -78,8 +78,8 @@ export function PresetHome({ renderLayout, requestedTab, onRequestedTabHandled }
   const sidebarItems = useMemo(() => orderPresets(records, sidebarSort.sort, t.locale), [records, sidebarSort.sort, t.locale]);
   const group = groups.find(item => item.id === groupsByPurpose[purpose])?.id || '';
   const query = keyword.trim().toLocaleLowerCase();
-  const visible = items.filter(preset => (!group || preset.libraryGroupId === group)
-    && (!query || `${preset.name} ${preset.profile.authorName}`.toLocaleLowerCase().includes(query)));
+  const visible = useMemo(() => items.filter(preset => (!group || preset.libraryGroupId === group)
+    && (!query || `${preset.name} ${preset.profile.authorName}`.toLocaleLowerCase().includes(query))), [items, group, query]);
   const showDetail = opened?.purpose === purpose && opened.id === selectedPresetId && records.some(record => record.id === opened.id);
   const currentSelection = selection?.purpose === purpose ? selection : null;
   const selected = items.filter(preset => currentSelection?.ids.includes(preset.id));
@@ -215,11 +215,19 @@ export function PresetHome({ renderLayout, requestedTab, onRequestedTabHandled }
     context.open(event, { kind: 'preset', record: preset, surface });
   }
 
-  const sortMenu = <PresetSortMenu sort={sidebarSort.sort} chooseSort={sidebarSort.chooseSort} compact />;
-  const sidePanel = <PresetListPanel home={{ items: sidebarItems, sortMenu, sortError: sidebarSort.error, busy, openedId: showDetail ? opened.id : '', onOpen: open,
-    onGroupMenu: (event, record) => context.open(event, { kind: 'group', record }),
-    onPresetMenu: (event, preset) => openPresetMenu(event, preset, 'pc-sidebar'),
-    onAddGroup: () => { setError(null); setGroupEdit(null); setGroupDraft(''); } }} />;
+  const sidebarHandlers = useRef(null);
+  sidebarHandlers.current = { open, openPresetMenu, openMenu: context.open, chooseSort: sidebarSort.chooseSort };
+  const openedId = showDetail ? opened.id : '';
+  // The main search only filters the grid. Keep the independent sidebar and
+  // its handlers stable while the user types into the grid search.
+  const sidePanel = useMemo(() => <PresetListPanel home={{
+    items: sidebarItems, sortError: sidebarSort.error, busy, openedId,
+    sortMenu: <PresetSortMenu sort={sidebarSort.sort} chooseSort={value => sidebarHandlers.current.chooseSort(value)} compact />,
+    onOpen: (...args) => sidebarHandlers.current.open(...args),
+    onGroupMenu: (event, record) => sidebarHandlers.current.openMenu(event, { kind: 'group', record }),
+    onPresetMenu: (event, preset) => sidebarHandlers.current.openPresetMenu(event, preset, 'pc-sidebar'),
+    onAddGroup: () => { setError(null); setGroupEdit(null); setGroupDraft(''); },
+  }} />, [sidebarItems, sidebarSort.error, sidebarSort.sort, busy, openedId]);
   const menu = context.menu;
   const menuRecord = menu?.target.record;
   const groupMenu = menu?.target.kind === 'group';

@@ -23,6 +23,37 @@ import { StartupReady } from "../services/StartupReady.jsx";
 const emptySidebarSnapshot = { shown: false };
 const emptySidebar = { subscribe: () => () => {}, getSnapshot: () => emptySidebarSnapshot };
 
+function createWindowPanelState() {
+  let settingsPage = "chat", communityOpen = false;
+  const listeners = new Set();
+  const publish = () => { for (const listener of listeners) listener(); };
+  return {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getSettingsPage: () => settingsPage,
+    getProfileActive: () => settingsPage === "profile",
+    getCommunityOpen: () => communityOpen,
+    setSettingsPage(page) {
+      if (settingsPage === page) return;
+      settingsPage = page;
+      publish();
+    },
+    setCommunityOpen(open) {
+      if (communityOpen === open) return;
+      communityOpen = open;
+      publish();
+    },
+  };
+}
+
+function WindowCommunityDialog({ panelState, onNotify, onReportProblem }) {
+  const open = useSyncExternalStore(panelState.subscribe, panelState.getCommunityOpen, panelState.getCommunityOpen);
+  return <CommunityDialog open={open} onClose={() => panelState.setCommunityOpen(false)} onNotify={onNotify}
+    onReportProblem={onReportProblem && (() => { panelState.setCommunityOpen(false); onReportProblem(); })} />;
+}
+
 function openPluginWindow(id, instanceId, options) {
   // 与角色编辑器共用受管子窗口。同一个插件实例复用已经打开的窗口。
   const url = new URL("/", window.location.href);
@@ -67,9 +98,9 @@ export function MainWindow({ nativeFrame, onStartupReady, conversations, charact
   const [captionTarget, setCaptionTarget] = useState(null);
   const isPluginPanel = Boolean(navigation && !navigation.productPanelIds?.includes(chat.activeSection) && chat.activeSection !== "plugins");
   const [chatBackgroundOpen, setChatBackgroundOpen] = useState(false);
-  const [communityOpen, setCommunityOpen] = useState(false);
+  const [panelState] = useState(createWindowPanelState);
+  const { setSettingsPage, setCommunityOpen } = panelState;
   const reportProblem = useReportProblem({ onDismissNotice: chat.dismissNotice });
-  const [settingsPage, setSettingsPage] = useState("chat");
   const [presetRequestedTab, setPresetRequestedTab] = useState("");
   const presetNavigationGuardRef = useRef(null);
   const modelNavigationGuardRef = useRef(null);
@@ -156,9 +187,9 @@ export function MainWindow({ nativeFrame, onStartupReady, conversations, charact
   const pageView = {
     tUi, navigation, sidebar, sidebarTarget, setSidebarTarget, railTarget, captionTarget, openPluginWindow,
     railProps: {
-      activeSection: communityOpen ? "community" : chat.activeSection,
+      activeSection: chat.activeSection,
       navigationItems: navigation.items,
-      profileActive: chat.activeSection === "settings" && settingsPage === "profile",
+      panelState,
       onSectionChange: changeActiveSection,
       onNavigationAction: id => {
         if (id === "community") return setCommunityOpen(true);
@@ -188,8 +219,7 @@ export function MainWindow({ nativeFrame, onStartupReady, conversations, charact
     renderConversationList,
     renderPresetEditorSection,
     renderRoleplay,
-    settingsPage,
-    setSettingsPage,
+    panelState,
     presetNavigationGuardRef,
     modelNavigationGuardRef,
     presetRequestedTab,
@@ -249,7 +279,7 @@ export function MainWindow({ nativeFrame, onStartupReady, conversations, charact
         open={chatBackgroundOpen}
         character={chat.chatBackgroundCharacter}
         persona={chat.chatPersona}
-        messages={chat.messages}
+        messageView={chat.messageView}
         chatDisplay={appearance.chatDisplay}
         globalWallpaper={appearance.globalChatWallpaper}
         newCharacterBackground={appearance.newCharacterBackground}
@@ -259,14 +289,10 @@ export function MainWindow({ nativeFrame, onStartupReady, conversations, charact
         onSaveNewCharacterBackground={appearance.saveNewCharacterBackground}
         onNotify={chat.notify}
       />
-      <CommunityDialog
-        open={communityOpen}
-        onClose={() => setCommunityOpen(false)}
+      <WindowCommunityDialog
+        panelState={panelState}
         onNotify={chat.notify}
-        onReportProblem={reportProblem.available ? () => {
-          setCommunityOpen(false);
-          reportProblem.openReport();
-        } : undefined}
+        onReportProblem={reportProblem.available ? reportProblem.openReport : undefined}
       />
       <BugReportDialog
         open={reportProblem.dialogProps.open}

@@ -124,7 +124,7 @@ it('updates official Chat seats by node through a long stream and refreshes a sp
   const nativeProps = { ...fixture.props, entries, pendingInputs: [], lastInputTurn: liveTurn,
     useChatNode, useChatNodeBottom: () => false, useGroupAction: () => React.useRef(null), useGroupHeaderAction: () => {},
     renderFactorySlot: () => null };
-  const oldNativeRenders = vi.fn(), oldProductRenders = vi.fn();
+  const oldNativeRenders = vi.fn(), oldProductRenders = vi.fn(), headerRenders = vi.fn();
   function Transcript({ before, renderChatNode }) {
     const renderSlot = React.useCallback((name, owner, options) => {
       if (name !== 'conversation.chat.node') return options?.fallback ?? null;
@@ -135,6 +135,7 @@ it('updates official Chat seats by node through a long stream and refreshes a sp
   }
   const renderRoleplaySlot = (name, owner, options) => {
     if (name === 'eleckoi.roleplay.chat') return <Transcript {...owner} />;
+    if (name === 'eleckoi.roleplay.conversation.header.corner') headerRenders();
     if (name === 'eleckoi.roleplay.message.after' && owner.productMessageId !== `reply-${liveTurn}`) oldProductRenders(owner.productMessageId);
     return options?.fallback ?? null;
   };
@@ -145,7 +146,7 @@ it('updates official Chat seats by node through a long stream and refreshes a sp
   const prop = { conversationId, runtimeSessionId: session, hasActiveChat: true, hasCharacters: true,
     renderRoleplaySlot, renderConversationContent: renderNativeConversationContent, scrollRef: { current: null },
     persona: {}, input: '', isSending: true, chatDisplay: DEFAULT_CHAT_DISPLAY_PREFERENCES };
-  const render = messages => root.render(<WithOfficialMarkdown><ChatPanel {...prop} messages={messages} /></WithOfficialMarkdown>);
+  const render = (messages, title = '原角色名') => root.render(<WithOfficialMarkdown><ChatPanel {...prop} currentTitle={title} messages={messages} /></WithOfficialMarkdown>);
   try {
     await act(() => render([...history, row(liveTurn, '开始')]));
     const firstSeat = node.querySelector('[data-chat-node-key="turn-1"]');
@@ -153,7 +154,10 @@ it('updates official Chat seats by node through a long stream and refreshes a sp
     expect(firstArticle).toBeTruthy();
     expect(oldNativeRenders).toHaveBeenCalledTimes(64);
     expect(oldProductRenders).toHaveBeenCalledTimes(64);
-    oldNativeRenders.mockClear(); oldProductRenders.mockClear();
+    expect(headerRenders).toHaveBeenCalledTimes(1);
+    const activeTab = node.querySelector('.chat-header [role="tab"][aria-selected="true"]');
+    activeTab.focus();
+    oldNativeRenders.mockClear(); oldProductRenders.mockClear(); headerRenders.mockClear();
     for (let count = 1; count <= 100; count++) {
       await act(() => {
         const key = `turn-${liveTurn}`;
@@ -165,11 +169,18 @@ it('updates official Chat seats by node through a long stream and refreshes a sp
     }
     expect(oldNativeRenders).not.toHaveBeenCalled();
     expect(oldProductRenders).not.toHaveBeenCalled();
+    expect(headerRenders).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(activeTab);
     expect(firstSeat.querySelector('article')).toBe(firstArticle);
     await act(() => render([{ ...history[0], displayContent: '正则更新后的旧正文' }, ...history.slice(1), row(liveTurn, '流式片段 100')]));
     expect(firstArticle.textContent).toContain('正则更新后的旧正文');
     expect(oldNativeRenders).not.toHaveBeenCalled();
     expect(oldProductRenders).toHaveBeenCalledExactlyOnceWith('reply-1');
+    expect(headerRenders).not.toHaveBeenCalled();
+    await act(() => render([...history, row(liveTurn, '流式片段 100')], '更新的角色名'));
+    expect(node.querySelector('.chat-header h1').textContent).toBe('更新的角色名');
+    expect(headerRenders).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(activeTab);
   } finally { await act(() => root.unmount()); node.remove(); vi.unstubAllGlobals(); }
 });
 

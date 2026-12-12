@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import React, { act, useLayoutEffect } from 'react'
+import React, { act, useLayoutEffect, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
 import { useChatSessions } from '../../src/modules/chat/hooks/useChatSessions.js'
@@ -66,7 +66,8 @@ describe('DSH chat live rendering', () => {
     let chat
     function Probe() {
       chat = useChatSessions(props)
-      return React.createElement('div', null, chat.messages.map(item =>
+      const messages = useSyncExternalStore(chat.messageView.subscribe, chat.messageView.getSnapshot)
+      return React.createElement('div', null, messages.map(item =>
         React.createElement('p', { key: item.renderKey || item.id, 'data-role': item.role }, item.content)))
     }
     const contents = () => [...container.querySelectorAll('p')].map(node => node.textContent)
@@ -125,7 +126,8 @@ describe('DSH chat live rendering', () => {
     const message = (id, role, content, sequence, messageIndex) => ({ id, role, content, sequence, messageIndex })
     function Probe() {
       chat = useConversationMessages()
-      return React.createElement('div', null, chat.messages.map(item =>
+      const messages = useSyncExternalStore(chat.messageView.subscribe, chat.messageView.getSnapshot)
+      return React.createElement('div', null, messages.map(item =>
         React.createElement('p', { key: item.id }, `${item.messageIndex}:${item.content || ''}`)))
     }
     try {
@@ -232,7 +234,8 @@ describe('DSH chat live rendering', () => {
       useLayoutEffect(() => {
         committedBody.push(container.querySelector('[data-role="assistant"] .bubble')?.textContent ?? '')
       })
-      return React.createElement('div', null, chat.messages.map(message =>
+      const messages = useSyncExternalStore(chat.messageView.subscribe, chat.messageView.getSnapshot)
+      return React.createElement('div', null, messages.map(message =>
         React.createElement('div', { key: message.renderKey || message.id, 'data-role': message.role },
           React.createElement(MessageBubble, { message, layoutMode: 'agent' }))))
     }
@@ -390,7 +393,8 @@ describe('DSH chat live rendering', () => {
     let chat
     function Probe() {
       chat = useChatSessions(props)
-      return React.createElement('div', null, chat.messages.map(message =>
+      const messages = useSyncExternalStore(chat.messageView.subscribe, chat.messageView.getSnapshot)
+      return React.createElement('div', null, messages.map(message =>
         React.createElement('p', { key: message.renderKey || message.id, 'data-role': message.role }, message.content)))
     }
     try {

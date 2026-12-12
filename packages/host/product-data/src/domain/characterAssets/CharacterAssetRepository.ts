@@ -75,10 +75,16 @@ export class CharacterAssetRepository {
       return this.assetFile(catalog.characterId, byId.get(id)).asset
     })
   }
-  begin(characterId: string, input: CharacterAssetUpload): CharacterAssetUploadTicket {
-    this.requireOwner(characterId); const name = this.name(input.name)
+  begin(characterId: string, input: CharacterAssetUpload, sourceFilename?: string): CharacterAssetUploadTicket {
+    this.requireOwner(characterId)
+    let name = this.name(input.name)
+    // Resolve the import name once, before the caller starts reading byte windows.
+    if (sourceFilename && !name.includes('.')) {
+      const dot = sourceFilename.lastIndexOf('.')
+      if (dot >= 0) name += sourceFilename.slice(dot).trimEnd()
+    }
     this.requireFolder(this.list(characterId), input.folderId ?? null)
-    if (!characterAssetFormat(name)) fail('暂不支持这种资产格式。')
+    if (!characterAssetFormat(name)) fail('暂不支持这种资产格式。文件名须带受支持的后缀，例如 .png。')
     if (!Number.isSafeInteger(input.size) || input.size < 0) fail('资产文件大小无效。')
     const id = randomUUID(), path = join(this.root, 'uploads', id)
     writeFileSync(path, new Uint8Array(), { flag: 'wx' })

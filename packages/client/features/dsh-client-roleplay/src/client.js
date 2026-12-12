@@ -95,13 +95,17 @@ window.__ModuleLoader__.load({
         && Object.keys(left).every(key => Object.hasOwn(right, key) && Object.is(left[key], right[key]))
     }
 
+    function RoleplayInputDock({ session, useInput, renderSlot }) {
+      const input = useInput(snapshot => snapshot)
+      return renderSlot('eleckoi.roleplay.conversation.input.dock', { session, input })
+    }
+
     function RoleplaySessionView({
       matched, sessionId, useSession, useSessionStatus, useInput, renderSlot, renderSlotChain
     }) {
       // The official Session can publish a new snapshot on a transient chunk
       // without changing its fields. Chat's keyed nodes carry the actual delta.
       const session = useSession(snapshot => snapshot, sameSessionFields)
-      const input = useInput(snapshot => snapshot)
       const pendingInteraction = useSessionStatus(snapshot => snapshot.get(sessionId)?.pendingInteraction)
       const renderRoleplayMessage = React.useCallback((owner, content) => renderSlotChain(
         'eleckoi.roleplay.message.content', owner, {
@@ -114,7 +118,8 @@ window.__ModuleLoader__.load({
         renderRoleplaySlotChain: renderSlotChain,
         renderRoleplayMessage,
         dshComposerOwner: { sessionId, session, pendingInteraction },
-        dshInputZone: { session, input }
+        // Draft changes only reach dock extensions and the native composer.
+        dshInputDock: React.createElement(RoleplayInputDock, { session, useInput, renderSlot })
       }
       return renderSlot('eleckoi.roleplay.session.header', {
         matched: { ...matched, props }
@@ -193,7 +198,7 @@ window.__ModuleLoader__.load({
         renderRoleplayMessage: undefined,
         dshConversation: undefined,
         dshComposerOwner: undefined,
-        dshInputZone: undefined
+        dshInputDock: undefined
       })
       if (!active) return React.createElement(SessionProvider, { session: undefined, empty: () => view }, view)
       const scopedView = renderSlot('eleckoi.roleplay.session', { matched }, { fallback: view })

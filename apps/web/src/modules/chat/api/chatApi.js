@@ -4,7 +4,7 @@ import { conversationPreviewText } from "../../../ui/messages/conversationPrevie
 
 const mappedMessages = new WeakMap();
 const EMPTY_ITEMS = Object.freeze([]);
-function mapMessage(message) {
+export function mapMessage(message) {
   const previous = mappedMessages.get(message);
   if (previous) return previous;
   const mapped = {

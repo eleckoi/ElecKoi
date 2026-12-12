@@ -3,7 +3,7 @@ import { useProductTranslation } from "../../../app/i18n/ProductLocaleContext.js
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives';
 import '../../../ui/styles/product-dialogs.css';
 import { assetSrc } from '../../../app/services/assets.js';
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { DshCheckIcon } from "../../../ui/icons/dshComposerIcons.jsx";
 import { PictureFrameIcon } from "../../../ui/icons/openSourceIcons.jsx";
 import { Avatar } from "../../../ui/ui/Avatar.jsx";
@@ -48,7 +48,11 @@ function previewText(message, fallback) {
   return source ? `${source.slice(0, 62)}${source.length > 62 ? "…" : ""}` : fallback;
 }
 
-function ChatBackgroundPreview({ image, opacity, blur, scrim, persona, messages, chatDisplay }) {
+const subscribeEmpty = () => () => {};
+
+function ChatBackgroundPreview({ image, opacity, blur, scrim, persona, messages: providedMessages, messageView, chatDisplay }) {
+  const readMessages = messageView?.getSnapshot || (() => providedMessages);
+  const messages = useSyncExternalStore(messageView?.subscribe || subscribeEmpty, readMessages, readMessages);
   const tUi = useProductTranslation();
   const { layout, profile } = resolveChatDisplayProfile(chatDisplay);
   const avatarShape = resolveChatAvatarShape(layout, profile?.avatar_shape || "portrait");
@@ -98,6 +102,7 @@ export function ChatBackgroundModal({
   character,
   persona,
   messages,
+  messageView,
   chatDisplay,
   globalWallpaper,
   newCharacterBackground,
@@ -263,6 +268,7 @@ export function ChatBackgroundModal({
               scrim={activeScrim}
               persona={persona}
               messages={messages}
+              messageView={messageView}
               chatDisplay={chatDisplay}
             />
 

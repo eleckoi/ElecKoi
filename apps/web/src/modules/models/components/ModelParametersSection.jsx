@@ -1,5 +1,5 @@
 import { useProductTranslation } from "../../../app/i18n/ProductLocaleContext.jsx";
-import { Children, Fragment } from 'react';
+import { Children, Fragment, memo } from 'react';
 import { Button, Checkbox } from '@deepseek-ai/dsh-client-ui-primitives';
 import { EditorToggle } from '../../../ui/ui/EditorToggle.jsx';
 import { reasoningEffortIds, reasoningEffortLabel, reasoningOptions } from "../model/modelReasoningOptions.js";
@@ -31,7 +31,7 @@ function CapabilityCheckbox({ picker, className = '', ...props }) {
   return <Checkbox className={`${className}${picker ? ' chat-model-capability-choice' : ''}`} {...props} />;
 }
 
-export function ModelParametersSection({ form, activeModelOption, automaticContextWindow, effectiveContextWindow, parameterError, modelCapabilities, showReasoningProfileEditor = false, showCapabilities = true, compact = false, picker = false, menu = false, onChange }) {
+export const ModelParametersSection = memo(function ModelParametersSection({ form, activeModelOption, automaticContextWindow, effectiveContextWindow, parameterError, modelCapabilities, showReasoningProfileEditor = false, showCapabilities = true, compact = false, picker = false, menu = false, onChange }) {
   const tUi = useProductTranslation();
   const options = reasoningOptions(modelCapabilities.reasoningEfforts, undefined, tUi);
   const selectedEffort = options.some((item) => item.id === activeModelOption?.reasoningEffort)
@@ -147,4 +147,4 @@ export function ModelParametersSection({ form, activeModelOption, automaticConte
       {activeModelOption?.inputModalities?.length === 0 && <p className="model-parameter-error">{tUi("至少选择一种输入能力。")}</p>}
     </section>
   );
-}
+});

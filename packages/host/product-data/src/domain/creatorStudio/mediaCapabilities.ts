@@ -54,7 +54,10 @@ export function creatorMediaCapabilities(data: Context['eleckoiProductData']): C
         content: bytes.subarray(0, size).toString('base64'), next_offset: input.offset + size < asset.size ? input.offset + size : null }
     } finally { closeSync(descriptor) }
   })
-  operation('assets', 'import', '将生成的文本或已有 base64 内容导入当前角色资产库', 'write', z.object({ ...expected, name: id, content: z.string(), encoding: z.enum(['utf8', 'base64']), folderId: folderId.default(null) }).strict(), (characterId, input) => {
+  operation('assets', 'import', '将生成的文本或已有 base64 内容导入当前角色资产库', 'write', z.object({
+    ...expected, name: id.describe('完整的资产文件名，须带与内容匹配的受支持后缀，例如 立绘.png 或 背景.svg。'),
+    content: z.string(), encoding: z.enum(['utf8', 'base64']), folderId: folderId.default(null),
+  }).strict(), (characterId, input) => {
     checkAssets(characterId, input.expectedRevision)
     const bytes = Buffer.from(input.content, input.encoding)
     if (input.encoding === 'base64' && bytes.toString('base64') !== input.content) throw new DesktopError(codes.inputInvalid, '资产 base64 内容无效。', { field: 'content' })

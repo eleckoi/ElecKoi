@@ -1,5 +1,5 @@
 import { useProductTranslation } from "../../../i18n/ProductLocaleContext.jsx";
-import { Suspense } from "react";
+import { Suspense, useSyncExternalStore } from "react";
 import { PluginNavIcon, SettingsIcon } from "../../../../ui/icons/index.jsx";
 import { Avatar } from "../../../../ui/ui/Avatar.jsx";
 import logoIcon from "../../../../assets/eleckoi-app-icon.png";
@@ -76,8 +76,18 @@ function RailSettingsButton({ active, onOpenSettings, expanded }) {
   );
 }
 
-export function SidebarRail({ activeSection, navigationItems = [], renderEntryActions, renderSidebarSlot, profileActive, onSectionChange, onNavigationAction, persona, onOpenProfile, onOpenSettings, expanded = false, compactAccount = false, onCollapse, footerActions }) {
+const subscribeEmpty = () => () => {};
+const readClosed = () => false;
+
+export function SidebarRail({ activeSection: section, navigationItems = [], renderEntryActions, renderSidebarSlot, profileActive: providedProfileActive, panelState, onSectionChange, onNavigationAction, persona, onOpenProfile, onOpenSettings, expanded = false, compactAccount = false, onCollapse, footerActions }) {
   const tUi = useProductTranslation();
+  const subscribe = panelState?.subscribe || subscribeEmpty;
+  const readCommunityOpen = panelState?.getCommunityOpen || readClosed;
+  const readProfileActive = panelState?.getProfileActive || (() => providedProfileActive);
+  const communityOpen = useSyncExternalStore(subscribe, readCommunityOpen, readCommunityOpen);
+  const profileSelected = useSyncExternalStore(subscribe, readProfileActive, readProfileActive);
+  const activeSection = communityOpen ? "community" : section;
+  const profileActive = panelState ? section === "settings" && profileSelected : profileSelected;
   const brand = <span className="rail-brand-seat" aria-hidden="true">
     {renderSidebarSlot?.("sidebar.brand.mark", { size: 30, content: <img src={logoIcon} alt="" draggable="false" /> }) || <img src={logoIcon} alt="" draggable="false" />}
     {renderSidebarSlot?.("sidebar.toggle.badge", {})}

@@ -156,10 +156,11 @@ describe('cancelled official Chat projection', () => {
     let running, stopping
     function ChatControls() {
       const chat = useChatSessions(props)
+      const messages = React.useSyncExternalStore(chat.messageView.subscribe, chat.messageView.getSnapshot)
       return React.createElement(React.Fragment, null,
         React.createElement('button', { onClick: () => { stopping = f.model.cancelGeneration('synthetic-chat') } }, '停止生成'),
         React.createElement(RoleplayInputMenu, { isSending: chat.isSending,
-          regenerateTargetMessageId: findLatestRegenerateTargetMessageId(chat.messages),
+          regenerateTargetMessageId: findLatestRegenerateTargetMessageId(messages),
           onRegenerate: selection => { running = chat.regenerateReply(selection) } }))
     }
     const append = { surfaceOp: 'append' }, model = { provider: 'synthetic', model: 'synthetic' }
@@ -270,18 +271,19 @@ describe('cancelled official Chat projection', () => {
       setStatus: vi.fn(), setActiveSectionState: vi.fn(), notify: vi.fn() }
     function Probe() {
       chat = useChatSessions(props)
+      const messages = React.useSyncExternalStore(chat.messageView.subscribe, chat.messageView.getSnapshot)
       const [deleteMode, setDeleteMode] = React.useState(false)
       const [selected, setSelected] = React.useState('')
       return React.createElement(React.Fragment, null,
         React.createElement(RoleplayInputMenu, {
           isSending: chat.isSending,
-          canDeleteMessages: chat.messages.length > 0,
-          regenerateTargetMessageId: findLatestRegenerateTargetMessageId(chat.messages),
+          canDeleteMessages: messages.length > 0,
+          regenerateTargetMessageId: findLatestRegenerateTargetMessageId(messages),
           onRegenerate: input => { regenerating = chat.regenerateReply(input) },
           onEnterDeleteMode: () => setDeleteMode(true),
         }),
         React.createElement(MessageList, {
-          messages: chat.messages, layoutMode: 'agent', profile: { reply_spacing: 10, turn_spacing: 10 },
+          messages, layoutMode: 'agent', profile: { reply_spacing: 10, turn_spacing: 10 },
           avatarShape: 'portrait', userAvatar: '', assistantAvatar: '',
           userName: '合成用户', assistantName: '合成角色', deleteMode,
           deleteFromMessageId: selected, onSelectDeleteFrom: setSelected,

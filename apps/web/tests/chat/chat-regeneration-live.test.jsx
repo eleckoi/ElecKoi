@@ -191,7 +191,8 @@ describe('regeneration with the official Session client projection', () => {
       setStatus: vi.fn(), setActiveSectionState: vi.fn(), notify: vi.fn() }
     function Probe() {
       chat = useChatSessions(props)
-      return <section>{chat.messages.map(message => {
+      const messages = useSyncExternalStore(chat.messageView.subscribe, chat.messageView.getSnapshot)
+      return <section>{messages.map(message => {
         const document = detectRichMessagePresentation(message.displayContent ?? message.content, false)?.parts.find(part => part.kind === 'rich')?.document
         return document ? <RichMessageFrame key={message.renderKey || message.id} message={message} document={document} />
           : <p key={message.renderKey || message.id}>{message.displayContent ?? message.content}</p>
@@ -334,7 +335,8 @@ describe('regeneration with the official Session client projection', () => {
       setStatus: vi.fn(), setActiveSectionState: vi.fn(), notify: vi.fn() }
     function Probe() {
       chat = useChatSessions(props)
-      return <section>{chat.messages.map(message => <p key={message.renderKey || message.id}
+      const messages = useSyncExternalStore(chat.messageView.subscribe, chat.messageView.getSnapshot)
+      return <section>{messages.map(message => <p key={message.renderKey || message.id}
         data-input-seq={message.role === 'user' ? message.sessionEventSeq : undefined}>
         {message.displayContent ?? message.content}</p>)}</section>
     }
@@ -414,15 +416,21 @@ describe('regeneration with the official Session client projection', () => {
     document.body.append(container)
     const root = createRoot(container)
     let chat
+    let shellRenders = 0
+    function Transcript({ view }) {
+      const messages = useSyncExternalStore(view.subscribe, view.getSnapshot)
+      return React.createElement('div', null, messages.map(message =>
+        React.createElement('p', { key: message.renderKey || message.id, 'data-role': message.role },
+          message.displayContent ?? message.content)))
+    }
     function Probe() {
       chat = useChatSessions(props)
+      shellRenders++
       const { stats } = useSyncExternalStore(runtime.model.subscribeStats, runtime.model.getStatsSnapshot)
       return React.createElement('section', null,
         React.createElement('output', null, stats?.sessionStats?.steps > 0
           ? `${stats.sessionStats.steps}:${stats.tokenUsage.outputTokens}:${stats.contextPressure.projectedTokens}` : null),
-        React.createElement('div', null, chat.messages.map(message =>
-        React.createElement('p', { key: message.renderKey || message.id, 'data-role': message.role },
-          message.displayContent ?? message.content))))
+        React.createElement(Transcript, { view: chat.messageView }))
     }
     const text = () => [...container.querySelectorAll('p')].map(node => node.textContent)
     try {
@@ -464,8 +472,10 @@ describe('regeneration with the official Session client projection', () => {
         await act(async () => runtime.live('内部处理<FINAL>\n新版'))
         expect(text()).toEqual(['前轮输入', '前轮回复', '本轮输入', '新版'])
         const liveRow = container.querySelector('div').lastElementChild
+        const shellBefore = shellRenders
         await act(async () => runtime.live('内部处理<FINAL>\n新版正文\n</FI'))
         expect(text()).toEqual(['前轮输入', '前轮回复', '本轮输入', '新版正文'])
+        expect(shellRenders).toBe(shellBefore)
         await act(async () => { runtime.complete('<FINAL>\n新版正文\n</FINAL>'); await regenerating })
         expect(text()).toEqual(['前轮输入', '前轮回复', '本轮输入', '新版正文'])
         expect(container.querySelector('div').lastElementChild).toBe(liveRow)

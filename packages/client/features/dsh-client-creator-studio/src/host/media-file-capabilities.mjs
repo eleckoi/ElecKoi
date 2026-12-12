@@ -3,10 +3,13 @@ import { z } from 'zod'
 import { productFailure, ELECKOI_FAILURE_CODES as codes } from '@eleckoi/dsh-product-api'
 
 const fields = { file_path: z.string().min(1).describe('已存在的 Host 工作区文件路径，由当前会话的文件服务解析；不是 asset:// 引用。'),
-  name: z.string().min(1).optional(), expectedRevision: z.number().int().nonnegative() }
+  expectedRevision: z.number().int().nonnegative() }
 const schemas = {
-  assets: z.object({ ...fields, folderId: z.string().uuid().nullable().default(null) }).strict(),
-  frontends: z.object({ ...fields, select: z.boolean().default(false) }).strict(),
+  assets: z.object({ ...fields,
+    name: z.string().min(1).optional().describe('可选的资产文件名。省略时沿用源文件名；只填不含点的名称时沿用源文件的后缀。源文件没有后缀时，请填写含受支持后缀的完整文件名，例如 立绘.png。'),
+    folderId: z.string().uuid().nullable().default(null),
+  }).strict(),
+  frontends: z.object({ ...fields, name: z.string().min(1).optional(), select: z.boolean().default(false) }).strict(),
 }
 
 /** Import working files through the current DSH filesystem execution world. */
@@ -24,7 +27,8 @@ export function mediaFileCapabilities(ctx, readState) {
       const target = await fs.resolve(input.file_path, { cwd: await directories.ensure(exec.agent, signal), signal })
       const info = await fs.stat(target, signal)
       if (info?.type !== 'file' || !Number.isSafeInteger(info.size) || info.size < 0) throw productFailure(codes.inputInvalid, '导入源必须是有明确字节数的普通文件。', { field: 'file_path' })
-      const name = input.name ?? basename(target.displayPath.replaceAll('\\', '/'))
+      const filename = basename(target.displayPath.replaceAll('\\', '/'))
+      const name = input.name ?? filename
       const data = ctx.eleckoiProductData, assets = data.characterAssets(), projects = data.frontendProjects()
       const owner = { scope: 'character', characterId }
       const checkRevision = () => {
@@ -37,7 +41,6 @@ export function mediaFileCapabilities(ctx, readState) {
       }
       assertTarget(); checkRevision()
       if (domain === 'frontends') {
-        const filename = basename(target.displayPath.replaceAll('\\', '/'))
         if (!/\.(?:html?|zip)$/i.test(filename)) throw productFailure(codes.inputInvalid, '独立前端文件须为 HTML 或 ZIP。', { field: 'file_path' })
         const bytes = await fs.readBytes(target, signal, info.size)
         await checkSource()
@@ -46,7 +49,7 @@ export function mediaFileCapabilities(ctx, readState) {
         ctx.emit('fs/observed', target, { kind: 'present', version: info.version }, exec)
         return { ...workspace, importedProjectIds: workspace.projects.filter(item => !previous.has(item.id)).map(item => item.id) }
       }
-      const ticket = assets.begin(characterId, { name, size: info.size, folderId: input.folderId })
+      const ticket = assets.begin(characterId, { name, size: info.size, folderId: input.folderId }, filename)
       try {
         for (let offset = 0; offset < info.size;) {
           const bytes = await fs.readByteRange(target, { offset, length: Math.min(1024 * 1024, info.size - offset) }, signal)

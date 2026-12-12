@@ -72,7 +72,11 @@ export interface ConversationGenerationChange {
 export type ConversationGenerationReply = { status: 'pending' }
   | { status: 'ready'; message: ConversationClientMessage | null }
   | { status: 'unavailable'; reason: string }
-export interface ConversationChatSnapshot { details: ConversationDetailsSnapshot; stream: ConversationStreamSnapshot }
+export interface ConversationChatSnapshot {
+  details: ConversationDetailsSnapshot
+  stream: ConversationStreamSnapshot
+  liveChange?: { previous: ConversationDetailsSnapshot; indices: readonly number[] }
+}
 /** 当前聊天的 DSH 统计显示快照；重新生成期间保留至新步骤结算。 */
 export interface ConversationStatsSnapshot {
   id: string

@@ -1,7 +1,7 @@
 import { useProductTranslation } from "../../../app/i18n/ProductLocaleContext.jsx";
 import { ELECKOI_FAILURE_CODES } from "@shared/contracts/errors/codes";
 import { DesktopError } from "@shared/foundation/DesktopError";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   createChat as createChatSession,
   deleteChat,
@@ -10,6 +10,7 @@ import {
   forkChat,
   getChat,
   mapChatDetails,
+  mapMessage,
   mapConversation,
   mapConversations,
   regenerateChatMessage,
@@ -36,7 +37,7 @@ import {
 } from "../model/chatSessionView.js";
 import { useConversationListPreferences } from "./useConversationListPreferences.js";
 import { useActiveChatModel } from "./useActiveChatModel.js";
-import { useConversationMessages } from "./useConversationMessages.js";
+import { preserveMessageRenderKeys, useConversationMessages } from "./useConversationMessages.js";
 import { useChatHistoryPaging } from "./useChatHistoryPaging.js";
 import { useExternalChatRuns } from "./useExternalChatRuns.js";
 import { useChatInputImages } from "./useChatInputImages.js";
@@ -56,13 +57,23 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
   );
   const [sessionId, setSessionId] = useState(() => conversations?.getDetailsSnapshot()?.id || "");
   const subscribeChat = conversations?.subscribeChat || subscribeEmptyCatalog;
-  const readDetails = () => conversations?.getChatSnapshot().details ?? EMPTY_DETAILS;
+  const readDetails = useMemo(() => {
+    let previous;
+    return () => {
+      const { id, status, error, details, runtimeSessionId } = conversations?.getChatSnapshot().details ?? EMPTY_DETAILS;
+      const conversation = details?.conversation, metadata = details?.metadata;
+      const runtimeId = details?.runtimeSessionId || runtimeSessionId || '';
+      if (previous?.id === id && previous.status === status && previous.error === error
+        && previous.conversation === conversation && previous.metadata === metadata && previous.runtimeId === runtimeId) return previous;
+      return previous = { id, status, error, conversation, metadata, runtimeId };
+    };
+  }, [conversations]);
   const readLiveRunId = () => {
     const stream = conversations?.getChatSnapshot().stream;
     return stream?.id === sessionId && stream.status === "running" ? stream.runId || "" : "";
   };
-  // Read both slices from the same chat publication. Only the display projection
-  // and active run identity are used here; raw fragments belong to the stream.
+  // This owner renders the shell. Transcript fragments go straight to the
+  // message view below, while the shell subscribes to identity and status.
   const detailsSnapshot = useSyncExternalStore(subscribeChat, readDetails, readDetails);
   const liveRun = Boolean(useSyncExternalStore(subscribeChat, readLiveRunId, readLiveRunId));
   const notifyRef = useRef(notify);
@@ -138,8 +149,7 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
     conversations,
   });
   const {
-    messages,
-    displayedMessages,
+    messageView,
     setMessages,
     setMessagesWithScroll,
     reconcileMessages,
@@ -233,18 +243,47 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
     });
   }
 
-  const selectedDetails = conversations && detailsSnapshot.details?.conversation.id === sessionId
-    ? detailsSnapshot.details : null;
-  const [reconciledDetails, setReconciledDetails] = useState({ details: null, chatBusy: false });
-  // Consume the official publication before rendering children. A passive
-  // effect can be starved by Session notifications while the model streams.
-  if (reconciledDetails.details !== selectedDetails || reconciledDetails.chatBusy !== chatBusy) {
-    setReconciledDetails({ details: selectedDetails, chatBusy });
-    if (selectedDetails) reconcileChatMessages(mapChatDetails(selectedDetails));
-  }
+  const reconciledDetails = useRef(null);
+  useLayoutEffect(() => {
+    if (!conversations) return;
+    function consume() {
+      const { details: snapshot, liveChange } = conversations.getChatSnapshot();
+      const details = snapshot.details;
+      if (details?.conversation.id !== sessionId) {
+        reconciledDetails.current = null;
+        return;
+      }
+      const pendingUser = requestRef.current?.pendingUserMessage;
+      const last = reconciledDetails.current;
+      if (last?.snapshot === snapshot && last.pendingUser === pendingUser && last.chatBusy === chatBusy) return;
+      const current = messageView.getSnapshot();
+      if (liveChange && last?.snapshot === liveChange.previous && last.view === current
+        && last.pendingUser === pendingUser && last.chatBusy === chatBusy && current.length === details.messages.length) {
+        // DSH supplies the changed seats for an in-place reply fragment. Read
+        // those rows only, keeping optimistic, paged and replaced views on the
+        // existing full reconciliation path.
+        const next = current.slice();
+        for (const index of liveChange.indices) {
+          [next[index]] = preserveMessageRenderKeys([current[index]], [mapMessage(details.messages[index])]);
+        }
+        messageView.setMessages(next);
+      } else {
+        const chat = mapChatDetails(details);
+        reconcileMessages(chat.messages, {
+          hasMore: chat.messages_has_more,
+          beforeSequence: chat.messages_before_sequence,
+          preservePendingUser: pendingUser,
+        });
+      }
+      reconciledDetails.current = { snapshot, pendingUser, chatBusy, view: messageView.getSnapshot() };
+    }
+    const unsubscribe = subscribeChat(consume);
+    consume();
+    return unsubscribe;
+  }, [conversations, subscribeChat, sessionId, chatBusy, requestRef, reconcileMessages, messageView]);
 
-  const selectedConversation = selectedDetails?.conversation;
-  const selectedMetadata = selectedDetails?.metadata;
+  const selectedConversation = detailsSnapshot.conversation?.id === sessionId ? detailsSnapshot.conversation : null;
+  const selectedMetadata = selectedConversation ? detailsSnapshot.metadata : null;
   useEffect(() => {
     if (!selectedConversation || !selectedMetadata) return;
     const character = normalizeLatestChatCharacter(mapConversation(selectedConversation, selectedMetadata));
@@ -610,7 +649,7 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
   async function deleteMessagesFrom(messageId) {
     if (!sessionId || !messageId || chatBusy) return false;
     try {
-      const message = messages.find((item) => item.id === messageId);
+      const message = messageView.getSnapshot().find((item) => item.id === messageId);
       if (!message || !Number.isSafeInteger(message.sessionEventSeq)) throw new DesktopError(ELECKOI_FAILURE_CODES.lookupNotFound, "找不到对应的 DSH 消息", { what: "聊天消息" });
       const result = await deleteChatMessagesFrom(sessionId, message, { model: conversations });
       replaceChatMessages(result.chat, "auto");
@@ -746,9 +785,9 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
     sessions: displaySessions,
     sessionId,
     isSwitchingChat,
-    runtimeSessionId: detailsSnapshot.id === sessionId
-      ? detailsSnapshot.details?.runtimeSessionId || detailsSnapshot.runtimeSessionId || '' : '',
-    messages: displayedMessages,
+    runtimeSessionId: detailsSnapshot.id === sessionId ? detailsSnapshot.runtimeId : '',
+    get messages() { return messageView.getSnapshot(); },
+    messageView,
     input,
     setInput,
     inputImages,

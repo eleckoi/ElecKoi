@@ -47,7 +47,7 @@ export function ChatWindow({ conversations, characters, characterConfiguration, 
           currentTitle={chat.currentTitle}
           characterId={chat.chatCharacter?.character_id || ""}
           persona={chat.chatPersona}
-          messages={chat.messages}
+          messageView={chat.messageView}
           input={chat.input}
           isSending={chat.isSending}
           onNotify={chat.notify}
@@ -86,7 +86,7 @@ export function ChatWindow({ conversations, characters, characterConfiguration, 
         open={chatBackgroundOpen}
         character={chat.chatBackgroundCharacter}
         persona={chat.chatPersona}
-        messages={chat.messages}
+        messageView={chat.messageView}
         chatDisplay={appearance.chatDisplay}
         globalWallpaper={appearance.globalChatWallpaper}
         newCharacterBackground={appearance.newCharacterBackground}

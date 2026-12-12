@@ -1168,6 +1168,13 @@
   grid-row: 1;
 }
 
+/* A live reply can invalidate the transcript paint without changing the old
+   toolbars. Contain idle toolbars; expanded actions and focus rings can
+   extend beyond the toolbar's own box. */
+.chat-panel.layout-roleplay .message-roleplay > .message-tools:not(.expanded, :focus-within) {
+  contain: paint;
+}
+
 .message-tools > button,
 .message-tools-leading > button,
 .message-tools-expanded > button,

@@ -239,7 +239,7 @@ describe('ElecKoi roleplay client contribution', () => {
       renderRoleplayMessage: undefined,
       dshConversation: undefined,
       dshComposerOwner: undefined,
-      dshInputZone: undefined
+      dshInputDock: undefined
     } })
     const presentation = { header: null, views: 'product body' }
     result.child.props.renderConversationContent(presentation)
@@ -305,6 +305,7 @@ describe('ElecKoi roleplay client contribution', () => {
       options: expect.objectContaining({ fallback: expect.anything() })
     })
 
+    const useInput = vi.fn((selector: (snapshot: unknown) => unknown) => selector(inputSnapshot))
     const sessionResult = sessionComponent({
       matched,
       sessionId: reference.sessionId,
@@ -318,7 +319,7 @@ describe('ElecKoi roleplay client contribution', () => {
       useSessionStatus: (selector: (snapshot: Map<string, unknown>) => unknown) => selector(new Map([
         [reference.sessionId, { pendingInteraction }]
       ])),
-      useInput: (selector: (snapshot: unknown) => unknown) => selector(inputSnapshot),
+      useInput,
       renderSlot,
       renderSlotChain
     })
@@ -331,7 +332,11 @@ describe('ElecKoi roleplay client contribution', () => {
       session: sessionSnapshot,
       pendingInteraction
     })
-    expect(productProps.dshInputZone).toEqual({ session: sessionSnapshot, input: inputSnapshot })
+    expect(useInput).not.toHaveBeenCalled()
+    const dock = productProps.dshInputDock
+    expect(dock.type(dock.props)).toMatchObject({ name: 'eleckoi.roleplay.conversation.input.dock',
+      owner: { session: sessionSnapshot, input: inputSnapshot } })
+    expect(useInput).toHaveBeenCalledOnce()
     const messageOwner = { productMessageId: 'm1', content: '流式正文', streaming: true }
     const content = { type: 'official-markdown', props: { text: '流式正文', streaming: true } }
     const rendered = productProps.renderRoleplayMessage(messageOwner, content)

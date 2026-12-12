@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 function sameMessageIdentity(current, incoming) {
   if (!current || !incoming || current.role !== incoming.role) return false;
@@ -150,12 +150,30 @@ export function preservePendingUser(currentMessages, incomingMessages, pendingUs
   ];
 }
 
+function createMessageView() {
+  let messages = [];
+  const listeners = new Set();
+  return {
+    getSnapshot: () => messages,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    setMessages(update) {
+      const next = typeof update === 'function' ? update(messages) : update;
+      if (next === messages) return;
+      messages = next;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
 export function useConversationMessages() {
-  const [messages, setMessages] = useState([]);
+  const [messageView] = useState(createMessageView);
+  const { setMessages } = messageView;
   const scrollRef = useRef(null);
   const [historyPage, setHistoryPage] = useState({ hasMore: false, beforeSequence: null });
   const [scrollRequest, setScrollRequest] = useState({ revision: 0, behavior: "auto" });
-  const displayedMessages = messages;
 
   function requestScrollToEnd(behavior = "smooth", source = "submission") {
     setScrollRequest((current) => ({ revision: current.revision + 1, behavior, source }));
@@ -174,14 +192,14 @@ export function useConversationMessages() {
     if (behavior) requestScrollToEnd(behavior);
   }
 
-  function reconcileMessages(nextMessages, page = {}) {
+  const reconcileMessages = useCallback((nextMessages, page = {}) => {
     setMessages((current) => {
       const merged = preserveMessageRenderKeys(current, nextMessages);
       return preservePendingUser(current, merged, page.preservePendingUser);
     });
     setHistoryPage(current => current.hasMore === Boolean(page.hasMore) && current.beforeSequence === (page.beforeSequence ?? null)
       ? current : { hasMore: Boolean(page.hasMore), beforeSequence: page.beforeSequence ?? null });
-  }
+  }, [setMessages]);
 
   function prependMessages(olderMessages, page = {}) {
     setMessages((current) => {
@@ -196,8 +214,8 @@ export function useConversationMessages() {
   }
 
   return {
-    messages,
-    displayedMessages,
+    get messages() { return messageView.getSnapshot(); },
+    messageView,
     setMessages,
     setMessagesWithScroll,
     reconcileMessages,

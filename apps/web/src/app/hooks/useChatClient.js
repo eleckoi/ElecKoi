@@ -192,7 +192,7 @@ export function useChatClient({ conversations, characters: characterCatalog, mod
     sessionId: chatSessions.sessionId,
     isSwitchingChat: chatSessions.isSwitchingChat,
     runtimeSessionId: chatSessions.runtimeSessionId,
-    messages: chatSessions.messages,
+    messageView: chatSessions.messageView,
     input: chatSessions.input,
     setInput: chatSessions.setInput,
     inputImages: chatSessions.inputImages,

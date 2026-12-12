@@ -3,7 +3,7 @@ import { useProductTranslation } from "../../../app/i18n/ProductLocaleContext.js
 import { ELECKOI_FAILURE_CODES } from "@shared/contracts/errors/codes";
 import { DesktopError } from "@shared/foundation/DesktopError";
 import { isBehindModal } from '@deepseek-ai/dsh-client-ui-primitives';
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import {
   addableProviderItems,
   configurationItems,
@@ -28,11 +28,14 @@ import { ModelProviderSidebar } from "./ModelProviderSidebar.jsx";
 import { UnsavedChangesDialog } from "../../../ui/ui/UnsavedChangesDialog.jsx";
 import { LIST_COLLAPSE_AREAS, usePersistentCollapseState } from "../../settings/index.js";
 
+const EMPTY_ITEMS = Object.freeze([]);
+const EMPTY_MODEL_OPTIONS = Object.freeze({});
+
 export const ModelConfigPanel = forwardRef(function ModelConfigPanel({
   config,
-  configs = [],
-  providers = [],
-  modelOptionsByKey = {},
+  configs = EMPTY_ITEMS,
+  providers = EMPTY_ITEMS,
+  modelOptionsByKey = EMPTY_MODEL_OPTIONS,
   onSave,
   onRevealApiKey,
   onDeleteConfig,
@@ -135,15 +138,18 @@ export const ModelConfigPanel = forwardRef(function ModelConfigPanel({
   const createProviderItems = useMemo(() => addableProviderItems(providers, tUi), [providers, tUi]);
   const configItems = useMemo(() => normalizedConfigs(configs), [configs]);
   const { orderedConfigs, reorder, error: sortError } = useModelConfigOrder(configItems);
-  const allConfigs = useMemo(() => {
-    const items = [...orderedConfigs, ...draftConfigs.filter(draft => !orderedConfigs.some(item => item.id === draft.id))];
-    const key = form.draftKey;
-    const index = items.findIndex(item => key ? item.draftKey === key : item.id === form.id);
-    if (index >= 0) items[index] = form;
-    else if (form.id) items.push(form);
-    return items;
-  }, [orderedConfigs, draftConfigs, form]);
-  const providerItems = useMemo(() => configurationItems(allConfigs, providers, tUi), [allConfigs, providers, tUi]);
+  const allConfigs = useMemo(() => [...orderedConfigs, ...draftConfigs.filter(draft => !orderedConfigs.some(item => item.id === draft.id))],
+    [orderedConfigs, draftConfigs]);
+  const { id, draftKey, name, provider, model, builtin, useBuiltinModels, model_options, image_settings } = form;
+  const providerItems = useMemo(() => {
+    // Typing an endpoint or editing a parameter does not change list entries.
+    const items = [...allConfigs];
+    const index = items.findIndex(item => draftKey ? item.draftKey === draftKey : item.id === id);
+    const current = { id, draftKey, name, provider, model, builtin };
+    if (index >= 0) items[index] = current;
+    else if (id) items.push(current);
+    return configurationItems(items, providers, tUi);
+  }, [allConfigs, id, draftKey, name, provider, model, builtin, providers, tUi]);
 
   useEffect(() => {
     const current = formRef.current || {};
@@ -158,17 +164,20 @@ export const ModelConfigPanel = forwardRef(function ModelConfigPanel({
   const currentModelOptionsKey = modelOptionsKey(form);
   const scopedModelOptions = localModelOptions.key === currentModelOptionsKey
     ? localModelOptions.items
-    : modelOptionsByKey[currentModelOptionsKey] || form.model_options || [];
-  const modelItems = useMemo(() => mergeModelOptions(form, scopedModelOptions), [form, scopedModelOptions]);
+    : modelOptionsByKey[currentModelOptionsKey] || model_options || EMPTY_ITEMS;
+  const modelItems = useMemo(() => mergeModelOptions({ model, model_options }, scopedModelOptions), [model, model_options, scopedModelOptions]);
   const removableModelIds = useMemo(
     () => new Set((form.model_options || []).filter((item) => item.isUserAdded === true).map((item) => item.id)),
     [form.model_options],
   );
   const { activeModelOption, automaticContextWindow, effectiveContextWindow, parameterError } = useMemo(
-    () => modelParameterState(form, activeProviderId),
-    [activeProviderId, form],
+    () => modelParameterState({ model, model_options, builtin }, activeProviderId),
+    [activeProviderId, model, model_options, builtin],
   );
-  const imageParameterError = useMemo(() => isImageProvider ? tUi(imageSettingsError(form)) : "", [form, isImageProvider, tUi]);
+  const parameterForm = useMemo(() => ({ model, builtin, useBuiltinModels, provider, image_settings }),
+    [model, builtin, useBuiltinModels, provider, image_settings]);
+  const imageParameterError = useMemo(() => isImageProvider ? tUi(imageSettingsError({ provider, image_settings })) : "",
+    [provider, image_settings, isImageProvider, tUi]);
   const modelCapabilities = useModelCapabilities(form, form.model);
   const providerIdError = !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(form.id || '')
     || Boolean(form.draftKey && configItems.some(item => item.id === form.id));
@@ -192,11 +201,11 @@ export const ModelConfigPanel = forwardRef(function ModelConfigPanel({
     return () => document.removeEventListener("pointerdown", closeMenus);
   }, []);
 
-  function updateField(key, value) {
+  const updateField = useCallback((key, value) => {
     setConfirmDeleteConfig(false);
     setDeleteTargetConfig(null);
     if (["provider", "base_url", "api_key", "api_format", "custom_headers"].includes(key)) {
-      setLocalModelOptions({ key: "", items: [] });
+      setLocalModelOptions(current => current.key ? { key: "", items: [] } : current);
     }
     isDirtyRef.current = true;
     setIsDirty(true);
@@ -208,9 +217,9 @@ export const ModelConfigPanel = forwardRef(function ModelConfigPanel({
       formRef.current = next;
       return next;
     });
-  }
+  }, []);
 
-  function updateActiveModelOption(patch) {
+  const updateActiveModelOption = useCallback((patch) => {
     if (!(formRef.current?.model || "").trim()) return;
     isDirtyRef.current = true;
     setIsDirty(true);
@@ -236,7 +245,8 @@ export const ModelConfigPanel = forwardRef(function ModelConfigPanel({
       formRef.current = next;
       return next;
     });
-  }
+  }, []);
+  const updateImageSettings = useCallback(settings => updateField("image_settings", settings), [updateField]);
 
   function selectModel(modelId) {
     const id = String(modelId || "").trim();
@@ -403,7 +413,7 @@ export const ModelConfigPanel = forwardRef(function ModelConfigPanel({
 
   function selectConfigId(configId) {
     if (!configId) return;
-    const item = allConfigs.find((candidate) => candidate.id === configId);
+    const item = configId === formRef.current.id ? formRef.current : allConfigs.find(candidate => candidate.id === configId);
     if (!item) return;
     setModelMenuOpen(false);
     setConfirmDeleteConfig(false);
@@ -418,7 +428,7 @@ export const ModelConfigPanel = forwardRef(function ModelConfigPanel({
 
   function createConfigPlaceholder(providerId = 'custom') {
     const route = providers.find(item => item.provider === providerId);
-    const existing = route && allConfigs.find(item => item.id === route.provider);
+    const existing = route && (formRef.current.id === route.provider ? formRef.current : allConfigs.find(item => item.id === route.provider));
     if (existing) { selectConfigId(existing.id); return; }
     requestDraftReplacement(() => {
       const draft = initialConfigForProvider(providerId, providers, tUi);
@@ -509,23 +519,35 @@ export const ModelConfigPanel = forwardRef(function ModelConfigPanel({
     }
   }
 
-  const sidePanel = (
+  const sidebarActionsRef = useRef(null);
+  sidebarActionsRef.current = {
+    toggleGroup, selectConfigId, createConfigPlaceholder, reorder,
+    deleteConfig: (item, trigger) => {
+      const config = item.id === formRef.current.id ? formRef.current : allConfigs.find(candidate => candidate.id === item.id);
+      if (config) requestDelete(config, trigger);
+    },
+  };
+  const sidebarActions = useMemo(() => ({
+    onToggle: (...args) => sidebarActionsRef.current.toggleGroup(...args),
+    onSelect: (...args) => sidebarActionsRef.current.selectConfigId(...args),
+    onCreate: (...args) => sidebarActionsRef.current.createConfigPlaceholder(...args),
+    onRequestDelete: (...args) => sidebarActionsRef.current.deleteConfig(...args),
+    onReorder: (...args) => sidebarActionsRef.current.reorder(...args),
+  }), []);
+  const reorderableIds = useMemo(() => configItems.map(item => item.id), [configItems]);
+  const sidePanel = useMemo(() => (
     <ModelProviderSidebar
       providerItems={providerItems}
       createProviderItems={createProviderItems}
-      activeProviderId={form.id}
+      activeProviderId={id}
       collapsedGroups={collapsedGroups}
       collapseStateReady={collapseStateReady}
-      onToggle={toggleGroup}
-      onSelect={selectConfigId}
-      onCreate={createConfigPlaceholder}
-      onRequestDelete={(item, trigger) => requestDelete(item.config, trigger)}
-      reorderableIds={configItems.map(item => item.id)}
-      onReorder={reorder}
+      {...sidebarActions}
+      reorderableIds={reorderableIds}
       sortError={sortError}
       builtinProviders={providers}
     />
-  );
+  ), [providerItems, createProviderItems, id, collapsedGroups, collapseStateReady, sidebarActions, reorderableIds, sortError, providers]);
 
   const detailProps = {
     showHeader, activeProvider, isImageProvider, hasUnsavedChanges, saving, saveBlockedByParameters,
@@ -540,8 +562,8 @@ export const ModelConfigPanel = forwardRef(function ModelConfigPanel({
       onRevealApiKey, onCredentialError: message => showNotice("error", message),
     },
     parameterEditor: {
-      form, imageParameterError, activeModelOption, automaticContextWindow, effectiveContextWindow, parameterError, modelCapabilities,
-      onUpdateImageSettings: (settings) => updateField("image_settings", settings),
+      form: parameterForm, imageParameterError, activeModelOption, automaticContextWindow, effectiveContextWindow, parameterError, modelCapabilities,
+      onUpdateImageSettings: updateImageSettings,
       onUpdateModelOption: updateActiveModelOption,
     },
     networkEditor: {

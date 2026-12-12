@@ -31,7 +31,9 @@ const groups: Array<[CharacterAsset['type'], Record<string, string>]> = [
   ['model', { glb: 'model/gltf-binary', gltf: 'model/gltf+json', vrm: 'model/gltf-binary', obj: 'model/obj', fbx: 'application/octet-stream', stl: 'model/stl', ply: 'application/octet-stream', zip: 'application/zip' }],
 ]
 export function characterAssetFormat(name: string): { type: CharacterAsset['type']; mimeType: string } | undefined {
-  const extension = name.split('.').at(-1)?.toLowerCase() ?? ''
+  const dot = name.lastIndexOf('.')
+  if (dot < 0) return undefined
+  const extension = name.slice(dot + 1).toLowerCase()
   for (const [type, formats] of groups) if (Object.hasOwn(formats, extension)) return { type, mimeType: formats[extension]! }
 }
 export const characterAssetAccept = groups.flatMap(([, formats]) => Object.keys(formats).map(value => `.${value}`)).join(',')
