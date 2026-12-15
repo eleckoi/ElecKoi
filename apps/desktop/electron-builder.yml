@@ -6,7 +6,8 @@ directories:
   output: ../../release
 
 files:
-  - out/**/*
+  - out/main/**/*
+  - out/preload/**/*
   - resources/**/*
   - '!resources/native/**/*'
   - '!resources/installer/**/*'

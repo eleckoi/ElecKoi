@@ -1,13 +1,11 @@
 import { resolve } from 'node:path'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
-import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
 
 const desktopRoot = import.meta.dirname
 const workspaceRoot = resolve(desktopRoot, '../..')
-const webRoot = resolve(workspaceRoot, 'apps/web')
 const sharedRoot = resolve(workspaceRoot, 'packages/shared/src')
 
+// The desktop Host serves the official DSH page. Its product client is built by build:dsh-renderer.
 export default defineConfig({
   main: {
     build: { lib: { entry: resolve(desktopRoot, 'src/main/main.ts') } },
@@ -23,15 +21,5 @@ export default defineConfig({
     },
     resolve: { alias: { '@shared': sharedRoot } },
     plugins: [externalizeDepsPlugin()]
-  },
-  renderer: {
-    root: webRoot,
-    build: {
-      outDir: resolve(desktopRoot, 'out/renderer'),
-      rollupOptions: { input: resolve(webRoot, 'index.html') }
-    },
-    server: { cors: { origin: 'dsh-app://app' }, fs: { allow: [workspaceRoot] } },
-    resolve: { alias: { '@renderer': resolve(webRoot, 'src'), '@shared': sharedRoot } },
-    plugins: [react(), tailwindcss()]
   }
 })
