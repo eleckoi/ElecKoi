@@ -187,7 +187,7 @@ describe('regeneration with the official Session client projection', () => {
     const root = createRoot(container)
     let chat
     const props = { conversations: runtime.model, characters: [],
-      modelConfigs: [{ id: 'test-provider', model: 'test-model' }],
+      modelConfigs: [],
       setStatus: vi.fn(), setActiveSectionState: vi.fn(), notify: vi.fn() }
     function Probe() {
       chat = useChatSessions(props)

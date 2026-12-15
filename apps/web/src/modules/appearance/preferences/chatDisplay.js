@@ -28,7 +28,7 @@ export function roleplayStyleCssVariables(style) {
     '--rp-backdrop-blur': `${value.backdrop_blur}px`,
     '--rp-backdrop-tint': value.backdrop_tint || themeTint('backdrop'),
     '--rp-backdrop-opacity': `${value.backdrop_opacity}%`,
-    '--rp-bubble-blur': `${value.bubble_blur}px`,
+    '--rp-bubble-filter': value.bubble_blur > 0 ? `blur(${value.bubble_blur}px)` : 'none',
     '--rp-user-tint': value.user_bubble_tint || themeTint('bubble'),
     '--rp-assistant-tint': value.assistant_bubble_tint || themeTint('bubble'),
     '--rp-user-opacity': `${value.user_bubble_opacity}%`,

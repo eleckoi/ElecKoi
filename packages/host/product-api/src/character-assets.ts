@@ -1,9 +1,10 @@
 import type { Context, Plugin } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
-import type {} from '@deepseek-ai/dsh-api-session-controller'
+import type {} from '@deepseek-ai/dsh-api-workspace-files'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { createReadStream } from 'node:fs'
 import { ELECKOI_FAILURE_CODES } from './errorCodes.generated.js'
+import { productFailure } from './productFailure.js'
 import { singleByteRange } from './author-frontends.js'
 import type { CharacterAssetCatalog, CharacterAssetUpload, CharacterAssetUploadTicket } from './types.js'
 export type { CharacterAssetFolder, CharacterAsset, CharacterAssetCatalog, CharacterAssetUpload, CharacterAssetUploadTicket } from './types.js'
@@ -14,7 +15,7 @@ type Subscriber = { characterId: string; pending?: Change | undefined; closed: b
 
 /** 通过正式 Remote 管理角色资产目录与分段上传；文件正文由资源路由提供。 */
 export class ElecKoiCharacterAssetsApi extends TypertRemoteService {
-  static inject = ['typert', 'eleckoiProductData', 'sessionController']
+  static inject = ['typert', 'eleckoiProductData']
   private subscribers = new Set<Subscriber>()
   constructor(private readonly owner: Context) {
     super(owner, 'eleckoiCharacterAssetsApi', { namespace: 'eleckoiCharacterAssets' })
@@ -37,7 +38,7 @@ export class ElecKoiCharacterAssetsApi extends TypertRemoteService {
    * @returns 系统文件定位操作是否可用。
    */
   @Remote
-  canReveal(): boolean { return this.owner.sessionController.canOpenWorkspacePath() }
+  canReveal(): boolean { return this.owner.get('desktopFiles', false)?.canOpen() ?? false }
   /** 在当前 Host 的文件管理器中定位角色库实际保存的文件。
    * @param characterId - 明确所属角色。
    * @param assetId - 要定位的资产编号，不接受客户端路径。
@@ -47,7 +48,9 @@ export class ElecKoiCharacterAssetsApi extends TypertRemoteService {
   @Remote
   async reveal(characterId: string, assetId: string, signal: AbortSignal): Promise<void> {
     const { path } = this.repository().readAsset(characterId, assetId)
-    await this.owner.sessionController.openWorkspacePath({ path, action: 'reveal' }, signal)
+    const desktop = this.owner.get('desktopFiles', false)
+    if (!desktop?.canOpen()) throw productFailure(ELECKOI_FAILURE_CODES.inputUnsupported, '当前 Host 无法打开系统文件管理器。', { what: '系统文件管理器' })
+    await desktop.open({ path, action: 'reveal' }, signal)
   }
   /** 开始一项分段上传，不创建聊天或 Session。
    * @param characterId - 明确所属角色。

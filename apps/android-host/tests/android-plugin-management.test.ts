@@ -5,8 +5,44 @@ import { Context } from '@deepseek-ai/cordis'
 import { initProfile, loadProfileDirectory, readProfileManifest } from '@deepseek-ai/dsh-app-boot'
 import { PluginManager } from '@deepseek-ai/dsh-plugin-manager'
 import { describe, expect, it } from 'vitest'
+import { registerAndroidFrontendBundles } from '../src/androidPluginBundles'
+import { ELECKOI_ANDROID_RECOVERY_BUNDLES } from '../src/androidPluginRecovery'
 
 describe('Android required surface and optional bundle management', () => {
+  it('leaves the shipped optional bundles disabled and persists explicit Connectors choices', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'eleckoi-android-official-plugins-'))
+    const ctx = new Context()
+    const connectors = '@deepseek-ai/dsh-client-ui-connectors'
+    const other = ['@deepseek-ai/dsh-read-aloud-bundle', '@deepseek-ai/dsh-timeline', '@deepseek-ai/dsh-session-auto-resume']
+    try {
+      initProfile(directory, ELECKOI_ANDROID_RECOVERY_BUNDLES)
+      registerAndroidFrontendBundles(directory)
+      ctx.reflect.provide('profileContext', { dir: directory, name: 'android',
+        installAnchor: resolve('apps/android-host/package.json'), startedBundles: ELECKOI_ANDROID_RECOVERY_BUNDLES })
+      ctx.reflect.provide('loader', { entries: () => [] })
+      await ctx.plugin(PluginManager)
+      const bundles = await ctx.pluginManager.listBundles({ names: [connectors, ...other] })
+      const byName = new Map(bundles.map(bundle => [bundle.name, bundle]))
+      for (const name of [connectors, ...other]) {
+        expect(byName.get(name)).toMatchObject({ availability: 'installation', version: '0.3.0-rc.2',
+          official: true, enabled: false })
+        expect(byName.get(name)?.error).toBeUndefined()
+      }
+      for (const enabled of [true, false]) {
+        expect((await ctx.pluginManager.setBundleEnabled(connectors, enabled)).changed).toBe(true)
+        registerAndroidFrontendBundles(directory)
+        const selected = readProfileManifest('dsh', directory).dsh?.profile?.bundles
+        expect(selected?.includes(connectors)).toBe(enabled)
+        const [bundle] = await ctx.pluginManager.listBundles({ names: [connectors] })
+        expect(bundle).toMatchObject({ name: connectors, enabled })
+      }
+    } finally {
+      await ctx.fiber.dispose()
+      expect(resolve(directory).startsWith(resolve(tmpdir()) + sep)).toBe(true)
+      rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
   it('offers automatic illustration from the Android installation without enabling it until selected', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'eleckoi-android-illustration-'))
     const ctx = new Context()

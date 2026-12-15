@@ -244,9 +244,15 @@ for (const file of productSources) {
 const dshHostComposition = join(root, 'apps/desktop/src/main/host/dshHostPlugin.ts')
 for (const file of productSources) {
   const content = readFileSync(file, 'utf8')
-  if (moduleImports(withoutDesktopTypeImports(content), file).some(isDshRuntimeImport)
+  const imports = moduleImports(withoutDesktopTypeImports(content), file)
+  if (imports.some(isDshRuntimeImport)
     && file !== dshHostComposition && !nativeSources.has(file)) {
     failures.push(`${relative(root, file)} 绕过了 Desktop Host 组合根；产品侧不得直接依赖 DSH Runtime。`)
+  }
+  if (file.startsWith(join(root, 'apps/desktop/src/main') + sep)
+    && imports.some(specifier => (specifier === '@eleckoi/dsh-runtime' || specifier.startsWith('@eleckoi/dsh-runtime/'))
+      && specifier !== '@eleckoi/dsh-runtime/host-diagnostics')) {
+    failures.push(`${relative(root, file)} 在窗口主进程装载了会话运行时；本机日志请使用独立的 host-diagnostics 入口。`)
   }
 }
 const dshRuntimeExports = JSON.parse(readFileSync(join(root, 'packages/host/runtime/package.json'), 'utf8')).exports

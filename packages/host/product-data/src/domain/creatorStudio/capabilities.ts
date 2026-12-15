@@ -17,6 +17,7 @@ import { loadVariableSchema } from '../variables/index'
 import { ELECKOI_FAILURE_CODES } from '@shared/contracts/errors/codes'
 import { DesktopError } from '@shared/foundation/DesktopError'
 import { creatorMediaCapabilities } from './mediaCapabilities'
+import { entryTextEdit, entryTextEditFields } from './entryTextEdit'
 import { previewCreatorRegex, regexBehavior, regexExampleSchema, regexTestsSchema, regexVersionTestsSchema,
   verifyCreatorRegex, verifyCreatorRegexVersions } from './regexTests'
 export { creatorToolsets, creatorAuthoringInstructions } from './guides'
@@ -49,7 +50,7 @@ const creatorOpenings = z.strictObject({
 const configurationTarget = z.discriminatedUnion('scope', [
   z.object({ scope: z.literal('character') }).strict(),
   z.object({ scope: z.literal('global') }).strict(),
-]).describe('character=本次调用定位的角色，默认当前快捷目标，也可由外层 character_id 显式指定；global=共享全局。读写使用同一 target，省略时为角色范围；target 内只填范围，不填角色编号。创作工具不修改预设。')
+]).describe('character=本次调用定位的角色，默认当前快捷目标，也可由外层 character_id 显式指定；global=共享全局。读写使用同一 target，省略时为角色范围；target 内只填范围，不填角色编号。')
 const settingListTarget = z.discriminatedUnion('scope', [
   z.object({ scope: z.literal('character') }).strict(),
   z.object({ scope: z.literal('global'), libraryId: id.optional() }).strict(),
@@ -102,7 +103,7 @@ type SettingEntryUpdate = Parameters<Context['eleckoiProductData']['updateSettin
 const changes = <T extends z.ZodObject>(schema: T) => schema.partial().strict().refine(value => Object.keys(value).length > 0, '修改不能为空。')
 const stamp = () => new Date().toISOString()
 type Defined<T> = { [K in keyof T]: Exclude<T[K], undefined> }
-const defined = <T extends object>(value: T): Defined<T> => Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as Defined<T>
+export const defined = <T extends object>(value: T): Defined<T> => Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as Defined<T>
 const find = <T extends { id: string }>(items: T[], key: string): T => {
   const matches = items.filter(item => item.id === key)
   if (matches.length !== 1) throw new DesktopError(ELECKOI_FAILURE_CODES.lookupNotFound, `找不到唯一的条目：${key}`, { what: '唯一匹配的条目' })
@@ -138,7 +139,7 @@ const mapScript = (library: ScriptLibrary, scriptId: string, change: (item: z.ou
 
 export interface CreatorCapability {
   id: string; toolsetId: string; title: string; effect: 'read' | 'write'
-  target: 'selected-character' | 'new-character' | 'explicit-scope'
+  target: 'selected-character' | 'new-character' | 'explicit-scope' | 'roleplay-preset'
   inputSchema: Record<string, unknown>
   execute(characterId: string, input: unknown, signal?: AbortSignal): unknown
 }
@@ -357,17 +358,11 @@ export function creatorCapabilities(data: Context['eleckoiProductData']): Creato
   operation('settings', 'update_many', '在同一事务批量修改设定、启停或关键词匹配', 'write',
     z.object({ updates: z.array(settingUpdate).min(1), ...settingWriteFields }).strict(), (characterId, input) => updateSettings(characterId, input.updates, input), 'explicit-scope')
   operation('settings', 'edit', '精确替换设定正文片段，保留其余内容', 'write', z.object({
-    id, ...settingWriteFields,
-    old_string: z.string().min(1).describe('要替换的准确原文；包含必要上下文以唯一定位，不做正则或模板展开。'),
-    new_string: z.string().describe('替换文本，按字面量写入；空字符串表示删除该片段。'),
-    replace_all: z.boolean().optional().describe('默认 false，仅允许原文唯一匹配；明确要替换全部匹配时设为 true。'),
+    id, ...settingWriteFields, ...entryTextEditFields,
   }).strict(), (characterId, input) => {
-    if (input.old_string === input.new_string) throw new DesktopError(ELECKOI_FAILURE_CODES.inputInvalid, '原文和替换文本不能相同。', { field: 'new_string' })
     const store = settingsStore(characterId, input), entry = find(store.library.entries, input.id)
-    const parts = entry.content.split(input.old_string), replacements = parts.length - 1
-    if (!replacements) throw new DesktopError(ELECKOI_FAILURE_CODES.lookupNotFound, '正文中找不到 old_string，请重新读取并提供准确原文。', { what: '要替换的原文片段' })
-    if (replacements > 1 && input.replace_all !== true) throw new DesktopError(ELECKOI_FAILURE_CODES.lookupDuplicate, 'old_string 出现多次，请补充上下文使原文唯一；明确替换全部时才使用 replace_all。', { what: '要替换的原文片段' })
-    store.update([{ id: entry.id, changes: { content: parts.join(input.new_string) } }])
+    const { content, replacements } = entryTextEdit(entry.content, input)
+    store.update([{ id: entry.id, changes: { content } }])
     return store.receipt({ id: entry.id, changed: true, replacements })
   }, 'explicit-scope')
   operation('settings', 'remove', '删除当前角色或指定全局库的设定条目', 'write', entity.extend(settingWriteFields), (characterId, input) => {

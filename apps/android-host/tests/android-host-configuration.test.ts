@@ -7,7 +7,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { composeEntries, loadProfileDirectory } from '@deepseek-ai/dsh-app-boot'
 import WorkspaceController from '@deepseek-ai/dsh-api-workspace-controller'
 import RemoteAccessService from '@deepseek-ai/dsh-api-remote-access'
-import SessionStore from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import Storage from '@deepseek-ai/dsh-storage'
 import * as JsonStorage from '@deepseek-ai/dsh-storage-json'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
@@ -109,6 +109,15 @@ describe('Android Host resource admission', () => {
     for (const id of ['ui-layout', 'ui-sidebar', 'ui-settings-models', 'directory-picker']) {
       expect(entries.find(entry => entry.id === id)?.disabled).toBe(true)
     }
+  })
+
+  it('disables the packaged Office services while keeping the shared document preview mounted', () => {
+    const { entries } = preparedWorkspace()
+    expect(entries.find(entry => entry.id === 'office-kit')).toMatchObject({ disabled: true })
+    expect(entries.find(entry => entry.id === 'skill-office')).toMatchObject({ disabled: true })
+    const preview = entries.find(entry => entry.id === 'ui-sidebar-documentpreview')
+    expect(preview?.name).toBe('@deepseek-ai/dsh-client-ui-sidebar-documentpreview')
+    expect(preview?.disabled).not.toBe(true)
   })
 
   it('starts configuration loading with the shipped manifest and installed DSH batch', () => {

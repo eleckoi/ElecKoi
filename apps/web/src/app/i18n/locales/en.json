@@ -1320,7 +1320,6 @@
   "配置名称": "Configuration name",
   "Provider ID 必须唯一，使用小写字母、数字和连字符，并以小写字母开头。": "Provider IDs must be unique, use lowercase letters, numbers, and hyphens, and start with a lowercase letter.",
   "以小写字母开头的标识，在请求中唯一标识该提供商，并用于派生凭据名。": "Lowercase identifier, starting with a letter, that uniquely names this provider in requests and as its credential name.",
-  "使用内置模型目录": "Using the built-in model directory",
   "接口格式": "Interface format",
   "提供商默认": "Provider default",
   "API 地址": "Base URL",

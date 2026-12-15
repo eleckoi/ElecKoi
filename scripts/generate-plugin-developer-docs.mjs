@@ -103,7 +103,8 @@ for (const packageName of bundles) {
   }
 }
 
-const mobileOnly = androidBundles.filter(name => !bundles.includes(name))
+// 官方 Android bundle 的开发接口随 DSH 发布，产品清单只登记本地 bundle。
+const mobileOnly = androidBundles.filter(name => !bundles.includes(name) && !name.startsWith('@deepseek-ai/'))
 if (mobileOnly.length) {
   lines.push('', '## Android 专用装配', '',
     'Android 组合清单为 `apps/android-host/src/androidPluginBundleManifest.json`。共享 bundle 使用上述相同合同，下列专用 bundle 不进入桌面运行组合。', '',

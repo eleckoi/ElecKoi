@@ -1,5 +1,6 @@
 import { Context } from '@deepseek-ai/cordis'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
+import DeepSeekAuth from '@deepseek-ai/dsh-deepseek-auth'
 import * as deepSeek from '@deepseek-ai/dsh-llm-deepseek-api-key'
 import * as piAi from '@deepseek-ai/dsh-llm-pi-ai'
 import { createServer } from 'node:http'
@@ -22,8 +23,12 @@ export async function captureSerializedRequest(api, request) {
     const baseURL = `http://127.0.0.1:${server.address().port}/v1`
     const retryPolicy = { mode: 'normal', maxRetries: 0 }
     const provider = api === 'deepseek_messages' ? 'deepseek-official' : 'synthetic-wire-provider'
-    if (api === 'deepseek_messages') await ctx.plugin(deepSeek, { baseURL, retryPolicy, models: [{ id: 'synthetic-wire-model' }] })
-    else await ctx.plugin(piAi, { providers: { [provider]: { baseURL, api, apiKeyEnv: 'SYNTHETIC_KEY', retryPolicy, models: [{ id: 'synthetic-wire-model' }] } } })
+    if (api === 'deepseek_messages') {
+      await ctx.plugin(DeepSeekAuth)
+      await ctx.plugin(deepSeek, { baseURL, apiKeyEnv: 'SYNTHETIC_KEY', retryPolicy, models: [{ id: 'synthetic-wire-model' }] })
+    } else {
+      await ctx.plugin(piAi, { providers: { [provider]: { baseURL, api, apiKeyEnv: 'SYNTHETIC_KEY', retryPolicy, models: [{ id: 'synthetic-wire-model' }] } } })
+    }
     await Array.fromAsync(ctx.llm.stream({ provider, model: 'synthetic-wire-model', messages: request.messages, tools: request.tools,
       maxTokens: 128, signal: AbortSignal.timeout(10_000) }))
     expect(captured, api).toHaveLength(1)

@@ -841,12 +841,12 @@ export class ElecKoiConversationsApi extends TypertRemoteService {
         })
         createdIds.push(id)
         try {
-          await handle.append(session.snapshotEvents())
+          await handle.append(session.events)
           await handle.flush()
         } finally {
           await handle.close()
         }
-        const reader = await this.ownerContext.sessionPersistence.open(session.id, 'read')
+        const reader = await this.ownerContext.sessionPersistence.open(session.header.id, 'read')
         try { await reader.read() } finally { await reader.close() }
       }
       importedId = this.productData.importConversationArchive(snapshot, characterId, ids, conversationId)
@@ -880,7 +880,9 @@ export class ElecKoiConversationsApi extends TypertRemoteService {
       throw productFailure(ELECKOI_FAILURE_CODES.lookupNotFound, '文件不在当前聊天记录中。', { what: '当前聊天记录中的文件' })
     }
     const path = storedFilePath(attachmentId, name)
-    await this.ownerContext.sessionController.openWorkspacePath({ path, action: 'reveal' }, signal)
+    const desktop = this.ownerContext.get('desktopFiles', false)
+    if (!desktop?.canOpen()) throw productFailure(ELECKOI_FAILURE_CODES.inputUnsupported, '当前 Host 无法打开系统文件管理器。', { what: '系统文件管理器' })
+    await desktop.open({ path, action: 'reveal' }, signal)
   }
 
   /**
@@ -2145,6 +2147,30 @@ export class ElecKoiCharacterConfigurationApi extends TypertRemoteService {
   }
 
   /**
+   * 查询当前 Host 的系统文件管理器能力。
+   * @returns 是否支持打开脚本源码目录。
+   */
+  @Remote
+  canOpenScriptDirectory(): boolean {
+    return this.ctx.get('desktopFiles', false)?.canOpen() ?? false
+  }
+
+  /**
+   * 打开正式脚本库的源码目录，由 Host 按归属解析本机路径。
+   * @param scope - 全局、角色或预设作用域。
+   * @param ownerId - 所属编号；全局使用空字符串。
+   * @param signal - 调用的取消信号。
+   */
+  @Remote
+  async openScriptDirectory(scope: ScriptLibraryScope, ownerId: string, signal: AbortSignal): Promise<void> {
+    const desktop = this.ctx.get('desktopFiles', false)
+    if (!desktop?.canOpen()) throw productFailure(ELECKOI_FAILURE_CODES.inputUnsupported, '当前 Host 无法打开系统文件管理器。', { what: '系统文件管理器' })
+    signal.throwIfAborted()
+    const { path } = this.productData.readScriptWorkspace(scope, ownerId)
+    await desktop.open({ path }, signal)
+  }
+
+  /**
    * 保存脚本库，检查修改版本以防止覆盖其他窗口或 SDK 的更新。
    * @param library - 完整脚本库，revision 为读取时的版本。
    * @returns 保存后的配置与新版本。
@@ -2428,7 +2454,7 @@ export class ElecKoiCharacterConfigurationApi extends TypertRemoteService {
   }
 
   private publish(
-    domain: Exclude<CharacterConfigurationChange, { kind: 'snapshot' }>['domain'],
+    domain: Extract<CharacterConfigurationChange, { kind: 'configuration' }>['domain'],
     characterId?: string
   ): void {
     this.changeFeed.publish({ kind: 'configuration', domain, ...(characterId ? { characterId } : {}) })

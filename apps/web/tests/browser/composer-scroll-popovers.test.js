@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
-import { browserThemeCss } from '../helpers/browserTheme.js';
+import { browserThemeCss, clientStyleStaticText } from '../helpers/browserTheme.js';
+import { dshBrowserClientModules } from '../../../../tests/helpers/dshTestClientModules.mjs';
 const require = createRequire(import.meta.url);
 const { build } = createRequire(require.resolve('vite/package.json'))('esbuild');
 
@@ -18,7 +19,7 @@ it('keeps official composer popovers attached through long roleplay scrolling, r
       bundle: true, format: 'iife', jsx: 'automatic', logLevel: 'silent', alias: { '@shared': resolve('packages/shared/src') },
       define: { 'process.env.NODE_ENV': '"production"' },
       loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file', '.png': 'file', '.svg': 'file' },
-      plugins: [{ name: 'official-scroll-popovers', setup(build) {
+      plugins: [dshBrowserClientModules, { name: 'official-scroll-popovers', setup(build) {
         build.onResolve({ filter: /^official-scroll-popovers$/ }, () => ({ path: 'official-scroll-popovers', namespace: 'scroll-popovers' }));
         build.onLoad({ filter: /.*/, namespace: 'scroll-popovers' }, () => ({ resolveDir: resolve('.'), contents: `
           import * as React from 'react'; import * as jsxRuntime from 'react/jsx-runtime'; import * as ReactDOM from 'react-dom';
@@ -30,7 +31,7 @@ it('keeps official composer popovers attached through long roleplay scrolling, r
           ${source.replace('window.__ModuleLoader__.load(', 'captureModule(')
             .replace('return module.exports', 'return { ...module.exports, ChatView, ChatFlow, ActivityPill, UsagePill };')}
           const modules = { '@tanstack/react-virtual': virtual, react: React, 'react/jsx-runtime': jsxRuntime, 'react-dom': ReactDOM,
-            '@deepseek-ai/dsh-client-store': store, '@deepseek-ai/dsh-client-ui-primitives': primitives };
+            '@deepseek-ai/dsh-client-store': store, '@deepseek-ai/dsh-client-ui-primitives/client': primitives };
           const load = Object.assign(name => { if (!(name in modules)) throw new Error(name); return modules[name]; }, { asset: name => name });
           const { ChatView: OfficialChatView, ChatFlow, ActivityPill, UsagePill } = registration.factory(load);
           export { ActivityPill, UsagePill };
@@ -45,7 +46,12 @@ it('keeps official composer popovers attached through long roleplay scrolling, r
       } }],
     });
     const html = resolve(directory, 'fixture.html'), report = resolve(directory, 'report.json');
-    await writeFile(resolve(directory, 'theme.css'), browserThemeCss());
+    const primitives = await readFile(require.resolve('@deepseek-ai/dsh-client-ui-primitives/client'), 'utf8');
+    const css = [browserThemeCss(),
+      ...['Button', 'Menu', 'MenuSurface', 'Tooltip'].map(name => clientStyleStaticText(primitives, name)),
+      ...['ChatView', 'stat-dialog'].map(name => clientStyleStaticText(source, name)),
+    ];
+    await writeFile(resolve(directory, 'theme.css'), css.join('\n'));
     await writeFile(html, '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="fixture.css"><style>html,body,#root{height:100%;margin:0}.chat-panel{height:100%;width:100%}</style><div id="root"></div><script src="fixture.js"></script>');
     const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
     // Alternate isolated Electron runtimes exercise the system-WebView Chromium generation.

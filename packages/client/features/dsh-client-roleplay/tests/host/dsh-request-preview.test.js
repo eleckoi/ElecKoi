@@ -1,5 +1,5 @@
 import { officialTrajectoryFixture } from '../../../../../../tests/helpers/officialTrajectory.js'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import * as SpillPolicy from '@deepseek-ai/dsh-spill-policy'
 import { runtimeContextsFor } from '../../../../../../tests/helpers/runtime-contexts.js'
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'

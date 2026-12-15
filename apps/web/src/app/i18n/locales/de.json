@@ -1320,7 +1320,6 @@
   "配置名称": "Konfigurationsname",
   "Provider ID 必须唯一，使用小写字母、数字和连字符，并以小写字母开头。": "Anbieter-IDs müssen eindeutig sein, Kleinbuchstaben, Zahlen und Bindestriche verwenden und mit einem Kleinbuchstaben beginnen.",
   "以小写字母开头的标识，在请求中唯一标识该提供商，并用于派生凭据名。": "Bezeichner in Kleinbuchstaben, beginnend mit einem Buchstaben, der diesen Anbieter in Anfragen und als Anmeldeinformationsname eindeutig benennt.",
-  "使用内置模型目录": "Verwendung des integrierten Modellverzeichnisses",
   "接口格式": "Schnittstellenformat",
   "提供商默认": "Provider-Standard",
   "API 地址": "Basis-URL",

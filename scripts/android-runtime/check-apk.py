@@ -91,11 +91,15 @@ with zipfile.ZipFile(args.apk) as apk:
     spec.loader.exec_module(packager)
     with apk.open("assets/runtime/app.archive") as source, tarfile.open(fileobj=source, mode="r:gz") as app:
         inventory = json.load(app.extractfile("production-closure.json"))
+        packager.verify_runtime_package_policy(app, inventory)
         packager.verify_workspace_entrypoints(app, inventory)
         packager.verify_shared_asset_layout(app, inventory)
+        packager.verify_android_tool_entries(app, inventory)
     if json.loads(apk.read("assets/licenses/glibc/execution-provenance.json")) != execution:
         raise ValueError("APK glibc execution provenance differs from the current runtime")
-    native_entries = set()
+    ripgrep_entry = "lib/arm64-v8a/" + packager.RIPGREP_LIBRARY
+    packager.check_android_ripgrep(apk.read(ripgrep_entry))
+    native_entries = {ripgrep_entry}
     for output in execution["outputs"]:
         if "/src/main/jniLibs/" not in output["path"]: continue
         entry = "lib/arm64-v8a/" + Path(output["path"]).name

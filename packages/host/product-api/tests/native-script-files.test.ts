@@ -7,6 +7,8 @@ import * as Cordis from '@deepseek-ai/cordis'
 import TypertRegistry, { type TypertContribution } from '@deepseek-ai/dsh-typert-registry'
 import TypertGatewayService from '@deepseek-ai/dsh-api-gateway'
 import WebServer from '@deepseek-ai/dsh-host-webserver'
+import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
+import { DesktopFiles } from '@deepseek-ai/dsh-api-workspace-files'
 import productDataPlugin from '@eleckoi/dsh-product-data'
 import { CharacterConfigurationChangeFeed, ProductRecordChangeFeed, ElecKoiAuthorScriptsApi, ElecKoiCharacterConfigurationApi,
   ElecKoiVariableProcessing, eleckoiScriptAssetsPlugin, type NativeAuthorScriptCatalog } from '@eleckoi/dsh-product-api'
@@ -42,6 +44,8 @@ it('serves registered modules and relative resources through the actual Host, Re
   const processor = new ElecKoiVariableProcessing(ctx.eleckoiProductData)
   ctx.provide('eleckoiVariableProcessing', processor); cleanups.push(() => processor.close())
   await ctx.plugin(ElecKoiAuthorScriptsApi)
+  const peer = ownerPeer(ctx)
+  ctx.on('webserver/authorize', () => ({ kind: 'allow', peer }))
   await ctx.plugin(WebServer, { host: '127.0.0.1', port: 0 })
   ctx.eleckoiProductData.createCharacter({ id: 'synthetic-character', name: 'Synthetic character' })
   const conversationId = ctx.eleckoiProductData.createConversation({ metadata: { characterId: 'synthetic-character' } }).conversation.id
@@ -70,6 +74,20 @@ it('serves registered modules and relative resources through the actual Host, Re
   const workspace = () => ctx.typertGateway.invoke({ peer: ownerPeer(ctx), namespace: 'eleckoiCharacterConfiguration', method: 'readScriptWorkspace',
     args: { scope: 'character', ownerId: 'synthetic-character' } }) as Promise<{ path: string; version: string; entries: Array<{ id: string; file: string }> }>
   const before = await workspace()
+  const scriptDirectory = { scope: 'character', ownerId: 'synthetic-character' }
+  expect(await invoke('canOpenScriptDirectory', {})).toBe(false)
+  await expect(invoke('openScriptDirectory', scriptDirectory)).rejects.toMatchObject({ code: 'eleckoi/input/unsupported' })
+  const openPath = vi.fn(async () => {})
+  await ctx.plugin(LocalFileSystem, { cwd: directory })
+  class TestDesktopFiles extends DesktopFiles {
+    constructor(scope: Cordis.Context) { super(scope, {}, { openPath }) }
+  }
+  await ctx.plugin(TestDesktopFiles)
+  expect(await invoke('canOpenScriptDirectory', {})).toBe(true)
+  await invoke('openScriptDirectory', scriptDirectory)
+  expect(openPath).toHaveBeenCalledExactlyOnceWith(before.path, expect.any(AbortSignal))
+  await expect(invoke('openScriptDirectory', { ...scriptDirectory, ownerId: 'synthetic-missing-owner' })).rejects.toMatchObject({ code: 'eleckoi/character/not-found' })
+  expect(openPath).toHaveBeenCalledTimes(1)
   mkdirSync(join(before.path, 'helpers'))
   writeFileSync(join(before.path, 'helpers', 'derive.js'), 'export const derive = n => n * 2;')
   const ready = await workspace(), base = `http://127.0.0.1:${ctx.webServer.port}/eleckoi/scripts/character/synthetic-character/${ready.version}`

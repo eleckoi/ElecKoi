@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { clientStyleStaticText } from '../helpers/browserTheme.js';
+import { browserThemeCss, clientStyleStaticText } from '../helpers/browserTheme.js';
 
 const chatStyles = readFileSync(
   new URL('../../src/modules/chat/styles/chat-panel.css', import.meta.url),
@@ -60,7 +60,7 @@ describe('chat layout width alignment', () => {
     expect(inputStyles).toMatch(/\.[\w]+_scroll\{[^}]*max-height:var\(--dsh-composer-text-max-height\);[^}]*overflow-y:auto/);
     expect(conversationClient).toMatch(/"data-input-scroll":\s*true/);
     expect(inputStyles).toContain('--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2)');
-    expect(themeClient).toMatch(/\[["`]scrollbar\.css["`],\s*scrollbar_css_default\]/);
+    expect(browserThemeCss()).toMatch(/::-webkit-scrollbar\{[^}]*width:var\(--dsh-scrollbar-width\)/);
     expect(chatStyles).not.toMatch(/\[data-input-scroll\][^{]*\{[^}]*overflow[^;]*:\s*(hidden|clip)/);
   });
 
@@ -69,8 +69,12 @@ describe('chat layout width alignment', () => {
     const scrollBody = rootStyles.match(/\.[\w]+_scrollBody\{([^}]+)\}/)?.[1];
     expect(scrollBody).toContain('overflow-y:auto');
     expect(scrollBody).toContain('scrollbar-gutter:stable');
-    expect(rootStyles).toContain('[data-conversation-frame]');
-    expect(rootStyles).toContain('[data-composer-clearance]');
+    expect(conversationClient).toContain('"data-conversation-frame":phase');
+    expect(conversationClient).toContain('"data-composer-clearance":');
+    expect(rootStyles).toMatch(/\[data-conversation-frame\]>\.[\w]+_composerSeat\{[^}]*align-self:end/);
+    expect(rootStyles).toMatch(/\[data-conversation-frame=hero\]>\.[\w]+_composerSeat\{align-self:center\}/);
+    expect(rootStyles).not.toMatch(/_scrollBody\{[^}]*justify-content:center/);
+    expect(rootStyles).toMatch(/_scrollBody:has\(\[data-conversation-composer-overlay\]\)>\[data-composer-clearance\]\{display:none\}/);
     expect(chatStyles).not.toMatch(/^\.message-area\s*\{/m);
     expect(chatStyles).not.toMatch(/^\.chat-composer-region\s*\{[^}]*(position|bottom):/m);
     expect(chatStyles).not.toContain('.message-area [data-chat-to-bottom]');

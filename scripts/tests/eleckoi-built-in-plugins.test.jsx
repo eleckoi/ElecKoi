@@ -420,7 +420,8 @@ describe('ElecKoi built-in bundle details', () => {
         const lock = parseYaml(readFileSync(resolve('pnpm-lock.yaml'), 'utf8'));
         const lockedPatches = Object.fromEntries(Object.entries(lock.patchedDependencies).map(([spec, patch]) => [spec, patch.path]));
         expect(workspace.patchedDependencies).toEqual(lockedPatches);
-        expect(workspace.patchedDependencies['@deepseek-ai/dsh-typert-generator@0.2.2-rc.5'])
-            .toBe('patches/@deepseek-ai__dsh-typert-generator@0.2.2-rc.5.patch');
+        const { upstream } = JSON.parse(readFileSync(resolve('apps/desktop/resources/dsh/runtime-manifest.json'), 'utf8'));
+        expect(workspace.patchedDependencies[`@deepseek-ai/dsh-typert-generator@${upstream.version}`])
+            .toBe(`patches/@deepseek-ai__dsh-typert-generator@${upstream.version}.patch`);
     });
 });

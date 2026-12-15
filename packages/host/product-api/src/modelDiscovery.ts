@@ -2,6 +2,7 @@ import { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-settings'
 import { LlmRuntime } from '@deepseek-ai/dsh-llm'
 import { CredentialProvider, credentialRef, type CredentialKey, type CredentialRecord, type CredentialRef } from '@deepseek-ai/dsh-credentials'
+import { DeepSeekAuth } from '@deepseek-ai/dsh-deepseek-auth'
 import * as piAi from '@deepseek-ai/dsh-llm-pi-ai'
 import * as deepSeek from '@deepseek-ai/dsh-llm-deepseek-api-key'
 import type { ModelDiscoveryInput, ModelDiscoveryResult } from './types.js'
@@ -91,6 +92,7 @@ export async function discoverDraftModels(owner: Context, input: ModelDiscoveryI
     if (input.api === 'deepseek_messages') {
       if (!key) throw productFailure(ELECKOI_FAILURE_CODES.modelConfigInvalid, 'DSH 官方模型目录要求先配置 DeepSeek API Key。', { field: 'DeepSeek API Key' })
       const settings = owner.settings.describe().find(row => row.ns === 'llm-deepseek')?.value as deepSeek.Options | undefined
+      await ctx.plugin(DeepSeekAuth)
       await ctx.plugin(deepSeek, { apiKeyEnv: 'PROBE_API_KEY', baseURL: input.baseURL,
         ...(settings?.thinking === undefined ? {} : { thinking: settings.thinking }),
         ...(settings?.reasoningEffort === undefined ? {} : { reasoningEffort: settings.reasoningEffort }),

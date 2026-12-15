@@ -198,7 +198,10 @@ window.__ModuleLoader__.load({
             if (this.disposed) return
             const change = item?.value ?? item
             item?.accept?.()
-            if (change?.kind === 'snapshot'
+            if (change?.kind === 'agentPresetDetails') {
+              if (change.catalogChanged) void this.refresh().catch(failureAlreadyPublished)
+              if (this.detailListeners.has(change.presetId)) void this.read(change.presetId).catch(failureAlreadyPublished)
+            } else if (change?.kind === 'snapshot'
               || (change?.kind === 'configuration' && change.domain === 'agentPresets')) {
               void this.refresh().catch(failureAlreadyPublished)
               for (const id of this.detailListeners.keys()) void this.read(id).catch(failureAlreadyPublished)

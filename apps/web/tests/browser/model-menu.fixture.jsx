@@ -5,8 +5,9 @@ import { createRoot } from 'react-dom/client';
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives';
 import * as cordis from '@deepseek-ai/cordis';
 import * as store from '@deepseek-ai/dsh-client-store';
-import { ModelLabel, ModelProviderLabel, ModelMenuParameters } from '../../src/modules/models/components/ModelMenuParameters.jsx';
+import { ModelLabel, ModelProviderLabel, ModelMenuParameters, ModelMenuParametersTrigger } from '../../src/modules/models/components/ModelMenuParameters.jsx';
 import { installBrowserIconSprite } from '../helpers/browserIconSprite.js';
+import { withDshAssets } from '../../../../tests/helpers/clientModuleRequire.js';
 import '../../src/app/windows/styles/index.css';
 import '../../src/mobile/mobile.css';
 installBrowserIconSprite();
@@ -22,12 +23,14 @@ const catalog = { subscribe: listener => { listeners.add(listener); return () =>
 
 window.modelMenuFixture = { calls };
 window.__ModuleLoader__ = { load(entry) {
-  const modules = { react:React, 'react/jsx-runtime':jsxRuntime, 'react-dom':ReactDOM, '@deepseek-ai/cordis':cordis, '@deepseek-ai/dsh-client-store':store, '@deepseek-ai/dsh-client-ui-primitives':primitives };
-  const {ModelSelect,zh}=entry.factory(name => { if(!(name in modules))throw Error('Unexpected model dependency '+name);return modules[name]; });
-  createRoot(document.getElementById('root')).render(<main style={{height:'100dvh',padding:18,display:'flex',alignItems:'flex-end',justifyContent:'flex-end'}}>
+  const modules = { react:React, 'react/jsx-runtime':jsxRuntime, 'react-dom':ReactDOM, '@deepseek-ai/cordis':cordis, '@deepseek-ai/dsh-client-store':store, '@deepseek-ai/dsh-client-ui-primitives/client':primitives };
+  const {ModelSelect,zh}=entry.factory(withDshAssets(name => { if(!(name in modules))throw Error('Unexpected model dependency '+name);return modules[name]; }));
+  const Portal = ({ children }) => ReactDOM.createPortal(children, document.body);
+  createRoot(document.getElementById('root')).render(<main style={{height:'100dvh',padding:'18px 112px 18px 18px',display:'flex',alignItems:'flex-end',justifyContent:'flex-end'}}>
     <ModelSelect available locked={false} directory={{subscribe:catalog.subscribe,getSnapshot:()=>state}} load={()=>{}} resolveText={text=>text}
+      useMobile={() => document.documentElement.dataset.eleckoiMobile === 'true'} useDocumentPortal={() => Portal}
       t={(key,values={})=>Object.entries(values).reduce((text,[key,value])=>text.replaceAll('{'+key+'}',value),zh[key]||key)}
       select={async selection=>{calls.push({selection});state={...state,current:selection};publish();return {ok:true};}}
-      renderSlot={(name,owner,options)=>name==='conversation.input.model.label'?<ModelLabel {...owner} catalog={catalog} resolveText={text=>text}/>:name.endsWith('.parameters')?<ModelMenuParameters {...owner} sessionId="synthetic-session" catalog={catalog}/>:name.endsWith('.provider.label')?<ModelProviderLabel {...owner} catalog={catalog}/>:options?.fallback}/>
+      renderSlot={(name,owner,options)=>name==='conversation.input.model.label'?<ModelLabel {...owner} catalog={catalog} resolveText={text=>text}/>:name.endsWith('.parameters')?<ModelMenuParametersTrigger {...owner} catalog={catalog}/>:name.endsWith('.pane') && options?.entryKey === 'eleckoi-parameters'?<ModelMenuParameters {...owner} sessionId="synthetic-session" catalog={catalog}/>:name.endsWith('.provider.label')?<ModelProviderLabel {...owner} catalog={catalog}/>:options?.fallback}/>
   </main>);
 } };

@@ -2,7 +2,7 @@
 
 # Host 完整服务参考
 
-DSH 基准：`0.2.2-rc.5`，提交 `9c2670d3bce5275e0d1610272958121af87787bb`。
+DSH 基准：`0.3.0-rc.2`，提交 `3c8592f5417a5cb74e52832ac656260f3a3b58ee`。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -614,6 +614,20 @@ Source: [`packages/host/product-api/src/character-assets.ts`](../../packages/hos
  * @returns 本机目录、文件版本与按明确脚本编号登记的入口。
  */
 @Remote readScriptWorkspace(scope: ScriptLibraryScope, ownerId: string): ScriptWorkspace
+
+/**
+ * 查询当前 Host 的系统文件管理器能力。
+ * @returns 是否支持打开脚本源码目录。
+ */
+@Remote canOpenScriptDirectory(): boolean
+
+/**
+ * 打开正式脚本库的源码目录，由 Host 按归属解析本机路径。
+ * @param scope - 全局、角色或预设作用域。
+ * @param ownerId - 所属编号；全局使用空字符串。
+ * @param signal - 调用的取消信号。
+ */
+@Remote async openScriptDirectory(scope: ScriptLibraryScope, ownerId: string, signal: AbortSignal): Promise<void>
 
 /**
  * 保存脚本库，检查修改版本以防止覆盖其他窗口或 SDK 的更新。

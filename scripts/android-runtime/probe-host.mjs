@@ -9,10 +9,12 @@ import { once } from 'node:events'
 import { Context } from '@deepseek-ai/cordis'
 import { initProfile } from '@deepseek-ai/dsh-app-boot'
 import { PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
 import { SessionFormatUnsupportedError } from '@deepseek-ai/dsh-session-persistence'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { ELECKOI_ANDROID_BUNDLES } from '../../apps/android-host/dist/index.mjs'
+import { detachedSession } from '../../tests/helpers/dshSessionData.js'
 
 const root = mkdtempSync(join(tmpdir(), 'eleckoi-android-host-'))
 const config = join(root, 'runtime-config.json')
@@ -27,7 +29,8 @@ const modelServer = createServer(async (request, response) => {
   for await (const chunk of request) body += chunk
   assert.equal(JSON.parse(body).model, 'example-model')
   const count = ++modelRequests
-  const text = count === 1 ? 'Synthetic Android reply' : 'Synthetic unfinished reply'
+  const text = ['Synthetic Android reply', 'Synthetic unfinished reply', 'Synthetic regenerated Android reply'][count - 1]
+  assert(text, 'Unexpected synthetic model request')
   const item = { id: `synthetic-message-${count}`, type: 'message', role: 'assistant', content: [] }
   const events = [
     { type: 'response.created', response: { id: 'synthetic-response', model: 'example-model', status: 'in_progress', output: [] } },
@@ -51,6 +54,7 @@ await new Promise(resolve => modelServer.listen(0, '127.0.0.1', resolve))
 const profile = join(root, 'home', 'profiles', 'android')
 initProfile(profile, [...PROFILE_TEMPLATES.web.bundles, ...ELECKOI_ANDROID_BUNDLES])
 writeFileSync(join(profile, 'cordis.patch.yml'), JSON.stringify([
+  { id: 'agent-loop', config: { agents: [{ deprecated: true }] } },
   { id: 'llm-pi-ai', config: { providers: { synthetic: { api: 'openai-responses',
     baseURL: `http://127.0.0.1:${modelServer.address().port}/v1`, apiKeyEnv: 'ELECKOI_ANDROID_PROBE_KEY',
     models: [{ id: 'example-model', contextWindow: 65536, maxTokens: 8192 }] } } } },
@@ -86,18 +90,25 @@ async function connect() {
   assert.equal(health.status, 200)
   assert.equal((await health.json()).architecture, 'dsh-remote')
   assert.equal((await fetch(new URL('/_eleckoi/health', ready.url))).status, 401)
+  const invalidHealth = new URL(ready.healthUrl)
+  invalidHealth.searchParams.set('token', 'incorrect')
+  assert.equal((await fetch(invalidHealth)).status, 401)
+  const duplicateHealth = new URL(ready.healthUrl)
+  duplicateHealth.searchParams.append('token', 'extra')
+  assert.equal((await fetch(duplicateHealth)).status, 401)
   const handshake = await fetch(ready.url, { redirect: 'manual' })
   const cookie = handshake.headers.get('set-cookie')?.split(';', 1)[0]
   await handshake.body?.cancel()
   assert.equal(handshake.status, 303)
   assert(cookie)
+  assert.equal((await fetch(new URL('/_eleckoi/health', ready.url), { headers: { cookie } })).status, 200)
   const document = await fetch(new URL('/', ready.url), { headers: { cookie } })
   assert.equal(document.status, 200)
   assert.match(await document.text(), /__ELECKOI_CLIENT_ASSETS__/)
   const asset = ready.injections.find(row => row.kind === 'global' && row.name === '__ELECKOI_CLIENT_ASSETS__')
   assert(asset)
   for (const url of [asset.value.script, asset.value.style]) {
-    const response = await fetch(new URL(url, ready.url))
+    const response = await fetch(new URL(url, ready.url), { headers: { cookie } })
     assert.equal(response.status, 200)
     await response.body?.cancel()
   }
@@ -152,7 +163,14 @@ try {
   assert.equal((await first.call('credentials/describe', { refs: [credentialRef] }))[credentialRef].configured, false)
   await first.call('credentials/set', { ref: credentialRef, value: 'synthetic-probe-key' })
   assert.equal((await first.call('credentials/describe', { refs: [credentialRef] }))[credentialRef].configured, true)
-  const created = await first.call('eleckoiConversations/create', { input: { title: 'Synthetic Android chat' } })
+  const modelCatalog = await first.call('models/catalog', {})
+  assert(modelCatalog.groups.some(group => group.id === provider && group.models.some(model => model.id === 'example-model')),
+    'The Android Host did not expose the saved model through the official catalog')
+  const characterId = 'synthetic-android-character'
+  await first.call('eleckoiCharacters/create', { character: { id: characterId, name: 'Synthetic Android character' } })
+  const created = await first.call('eleckoiConversations/create', {
+    input: { title: 'Synthetic Android chat', metadata: { characterId } },
+  })
   const conversationId = created.conversation.id
   const original = await first.call('eleckoiConversationModels/current', { conversationId })
   assert.deepEqual(original, { provider: 'synthetic', model: 'example-model' })
@@ -165,18 +183,20 @@ try {
       mode: 'queue', content: [{ type: 'text', text }] } })
     return prepared.operationId
   }
-  const waitForTurn = async count => {
+  const waitForEvents = async (client, description, settled) => {
     const deadline = Date.now() + 30_000
     while (Date.now() < deadline) {
-      const projections = await first.call('session/projections', { request: { sessionId: conversationId } })
-      const page = await first.call('session/page', { request: { address: { kind: 'session', sessionId: conversationId },
+      const projections = await client.call('session/projections', { request: { sessionId: conversationId } })
+      const page = await client.call('session/page', { request: { address: { kind: 'session', sessionId: conversationId },
         throughSeq: projections.asOfSeq, maxMessages: 100 } })
       const events = page.records.map(record => record.event)
-      if (events.filter(event => event.type === 'turn/end').length === count) return events
+      if (settled(events)) return events
       await new Promise(resolve => setTimeout(resolve, 200))
     }
-    throw new Error(`Session did not settle turn ${count}`)
+    throw new Error(`Session did not settle ${description}`)
   }
+  const waitForTurn = count => waitForEvents(first, `turn ${count}`,
+    events => events.filter(event => event.type === 'turn/end').length === count)
   const firstOperation = await prompt('Synthetic Android input')
   const completed = await waitForTurn(1)
   assert(completed.some(event => event.type === 'turn/end' && event.data.reason.kind === 'completed'))
@@ -199,6 +219,7 @@ try {
   let legacyPath, legacyBytes
   try {
     await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'data', 'sessions'), compression: 'none' })
+    await ctx.plugin(PersistedSessionData)
     const handle = await ctx.sessionPersistence.open(SessionId(conversationId), 'read')
     try {
       const { events } = await handle.read()
@@ -210,7 +231,7 @@ try {
     const legacyWriter = await ctx.sessionPersistence.open(legacySessionId, 'write')
     try {
       const { events } = await legacyWriter.read()
-      const legacy = Session.create(legacySessionId, events, legacyWriter.header, legacyWriter.inheritedEventCount)
+      const legacy = detachedSession(ctx, legacySessionId, events, legacyWriter.header, legacyWriter.inheritedEventCount)
       legacy.append('turn/start', { turn: 1 })
       const step = legacy.append('step/start', { turn: 1, step: 1 })
       legacy.append('eleckoi/request-context', { requestSeq: step.seq, context: [
@@ -218,7 +239,7 @@ try {
       ] }, { ignorable: true })
       legacy.append('step/end', { turn: 1, step: 1 })
       legacy.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
-      await legacyWriter.append(legacy.snapshotEvents(events.length))
+      await legacyWriter.append(legacy.snapshotEvents().slice(events.length))
       await legacyWriter.flush()
     } finally { await legacyWriter.close() }
     const legacyLocation = (await ctx.sessionPersistence.stat(legacySessionId)).location
@@ -247,6 +268,33 @@ try {
   const conversations = await second.call('eleckoiConversations/list', {})
   assert(conversations.some(conversation => conversation.id === conversationId))
   assert(conversations.some(conversation => conversation.id === legacyChat.conversation.id))
+  const originalInput = restoredPage.records.find(({ event }) => event.type === 'user/message' && event.data.source.kind === 'user')
+  assert(originalInput, 'Restored chat is missing its original input')
+  const branchBoundary = restoredPage.records.find(({ event }) => event.type === 'turn/end' && event.data.reason.kind === 'completed')
+  assert(branchBoundary, 'Restored chat is missing its completed turn boundary')
+  const branchId = await second.call('eleckoiConversations/fork', {
+    conversationId, atSeq: branchBoundary.event.seq, retainedTurnIds: [], title: 'Synthetic Android branch'
+  })
+  assert.notEqual(branchId, conversationId)
+  assert((await second.call('eleckoiConversations/list', {})).some(conversation => conversation.id === branchId))
+  await second.call('eleckoiConversations/delete', { conversationId: branchId })
+  assert(!(await second.call('eleckoiConversations/list', {})).some(conversation => conversation.id === branchId))
+  const requestId = 'synthetic-android-regeneration'
+  const regenerated = await second.call('eleckoiConversations/regenerateMessage', {
+    conversationId, eventSeq: originalInput.event.seq, requestId
+  })
+  const started = await second.call('eleckoiConversations/startRegeneration', { conversationId, requestId, cancelled: false })
+  assert.equal(started.accepted, true)
+  const isRegeneratedReply = event => event.type === 'assistant/message' &&
+    event.data.message.content.some(part => part.type === 'text' && part.text === 'Synthetic regenerated Android reply')
+  const regeneratedEvents = await waitForEvents(second, 'the regenerated reply', events => {
+    const reply = events.find(isRegeneratedReply)
+    return reply && events.some(event => event.type === 'turn/end' && event.seq > reply.seq && event.data.reason.kind === 'completed')
+  })
+  await second.call('eleckoiConversations/waitForGeneration', { conversationId, operationId: regenerated.operationId })
+  const newReply = regeneratedEvents.find(isRegeneratedReply)
+  const deleted = await second.call('eleckoiConversations/deleteMessagesFrom', { conversationId, eventSeq: newReply.seq, role: 'assistant' })
+  assert.equal(deleted.deletedMessageCount, 1)
   const modelSettings = await namespace(second, 'agent-default-model')
   await second.call('settings/replace', { ns: modelSettings.ns, section: original, expectedRevision: modelSettings.revision })
   assert.deepEqual(await second.call('eleckoiConversationModels/current', { conversationId: '' }), original)
@@ -262,7 +310,7 @@ try {
   assert.deepEqual((await second.call('eleckoiConversations/list', {})).map(conversation => conversation.id), [legacyChat.conversation.id])
   await second.close()
   assert.equal(readFileSync(legacyPath, 'utf8'), legacyBytes)
-  process.stdout.write('Android Node Host authentication, settings, send, cancellation, cold history, legacy session isolation and probe cleanup passed.\n')
+  process.stdout.write('Android Node Host authentication, legacy Agent settings, send, cancellation, cold history, branch, regeneration, deletion, legacy session isolation and probe cleanup passed.\n')
 } catch (error) {
   probeFailure = error
   throw error

@@ -5,12 +5,21 @@ window.__ModuleLoader__.load({
     const empty = []
     const anchorSelector = ':scope > [data-chat-flow-key]:not([data-roleplay-window-placeholder])'
 
-    function describeEntry(entry, node) {
+    // The official ChatNodeSeat gives split reasoning its own position and keeps
+    // the original Node key for the response.
+    function nodeAnchor(entry) {
+      return entry.groupPart && entry.groupPart !== 'response'
+        ? JSON.stringify([entry.key, entry.groupPart]) : entry.key
+    }
+
+    function describeEntry(entry, nodes) {
+      if (entry.kind === 'group') {
+        return { key: entry.key, group: true, estimate: 200 }
+      }
+      const node = nodes.get(entry.key)
       const location = node?.location
       const kind = node?.kind
-      // A reasoning part has its own anchor. The response uses the original node key.
-      const key = entry.groupPart && entry.groupPart !== 'response'
-        ? JSON.stringify([entry.key, entry.groupPart]) : entry.key
+      const key = nodeAnchor(entry)
       return {
         key,
         nodeKey: entry.key,
@@ -20,21 +29,41 @@ window.__ModuleLoader__.load({
       }
     }
 
-    const Placeholders = memo(function Placeholders({ rows, from, to, sizes }) {
+    function placeholder({ key, anchor, group, nodeKey, kind, turn, height }, children) {
+      return h('div', { key,
+        'aria-hidden': 'true',
+        'data-roleplay-window-placeholder': '',
+        'data-chat-anchor-key': anchor,
+        'data-chat-group-key': group,
+        'data-chat-node-key': nodeKey,
+        'data-chat-flow-key': key,
+        'data-chat-flow-kind': kind,
+        'data-chat-turn': turn,
+        style: { height, position: 'relative', flexShrink: 0, marginBlock: 0, overflowAnchor: 'none' },
+      }, children)
+    }
+
+    const GroupPlaceholder = memo(function GroupPlaceholder({ groupKey, height, useChatGroup }) {
+      // Only watch the official anchors. Group summary and streaming body
+      // updates do not change the position of this offscreen row.
+      const members = useChatGroup(groupKey, group => group?.members)
+      const turn = useChatGroup(groupKey, group => group?.data.turn)
+      const anchors = members?.map(member => {
+        const anchor = nodeAnchor(member)
+        return h('span', { key: anchor, 'data-chat-anchor-key': anchor, 'data-chat-node-key': member.key,
+          style: { position: 'absolute', top: 0, width: 0, height: 0, pointerEvents: 'none' } })
+      })
+      return placeholder({ key: groupKey, anchor: `group:${groupKey}`, group: groupKey, turn, height }, anchors)
+    })
+
+    const Placeholders = memo(function Placeholders({ rows, from, to, sizes, useChatGroup }) {
       const result = []
       for (let index = from; index < to; index++) {
         const row = rows[index]
-        result.push(h('div', {
-          key: row.key,
-          'aria-hidden': 'true',
-          'data-roleplay-window-placeholder': '',
-          'data-chat-anchor-key': row.key,
-          'data-chat-node-key': row.nodeKey,
-          'data-chat-flow-key': row.key,
-          'data-chat-flow-kind': row.kind,
-          'data-chat-turn': row.turn,
-          style: { height: sizes.get(row.key) ?? row.estimate, flexShrink: 0, marginBlock: 0, overflowAnchor: 'none' },
-        }))
+        const height = sizes.get(row.key) ?? row.estimate
+        result.push(row.group
+          ? h(GroupPlaceholder, { key: row.key, groupKey: row.key, height, useChatGroup })
+          : placeholder({ ...row, anchor: row.key, height }))
       }
       return result
     })
@@ -76,20 +105,22 @@ window.__ModuleLoader__.load({
         && (outlet.contains(selection.anchorNode) || outlet.contains(selection.focusNode))
     }
 
-    // RETIRE WHEN: the locked DSH ChatFlow windows the roleplay transcript and
-    // Android long history, turn jumps, and streaming pass with the native flow.
-    // Remove this plugin, its roleplay bridge and patch row, and the dedicated checks.
-    // It only affects the mounted transcript while the built-in row is enabled.
+    // RETIRE WHEN: official ChatFlow windows grouped and individual roleplay
+    // rows, and Android standard/compat pass long history, jumps, and streaming.
+    // This wraps the active roleplay transcript when the built-in plugin is on.
+    // Remove the plugin, bridge, profile row, and dedicated windowing checks.
     function WindowedFlow({ NativeFlow, ...props }) {
       const marker = useRef(null)
       const schedule = useRef(null)
       const observed = useRef(null)
       const sizes = useRef(new Map()).current
       const nodeStore = props.useChat(snapshot => snapshot.nodes)
-      const canWindow = useMemo(() => typeof ResizeObserver === 'function'
-        && props.entries.every(entry => entry.kind === 'node'), [props.entries])
+      const canWindow = typeof ResizeObserver === 'function'
+      // Live fragments change Node bodies and group details. The root entry list
+      // changes when positions enter, leave, or regroup. Keep indexing off the
+      // scroll/resize path and reuse it while the root positions stay stable.
       const rows = useMemo(() => canWindow
-        ? props.entries.map(entry => describeEntry(entry, nodeStore.get(entry.key))) : empty,
+        ? props.entries.map(entry => describeEntry(entry, nodeStore)) : empty,
       [canWindow, props.entries, nodeStore])
       const indexes = useMemo(() => new Map(rows.map((row, index) => [row.key, index])), [rows])
       const current = useRef({ rows, indexes })
@@ -145,14 +176,25 @@ window.__ModuleLoader__.load({
         }
 
         const observer = new view.ResizeObserver(entries => {
-          for (const { target } of entries) {
+          let geometryChanged = false
+          for (const { target, borderBoxSize } of entries) {
+            if (target === scroller) {
+              geometryChanged = true
+              continue
+            }
             const key = target.dataset.chatFlowKey
             if (key === undefined || !current.current.indexes.has(key)) continue
+            // Streaming can resize the active row on every frame. Use the
+            // observer's measurement and update the range only on a size change.
+            const height = borderBoxSize?.[0]?.blockSize ?? target.getBoundingClientRect().height
             const css = view.getComputedStyle(target)
             const margin = (parseFloat(css.marginTop) || 0) + (parseFloat(css.marginBottom) || 0)
-            sizes.set(key, Math.max(0, target.getBoundingClientRect().height + margin))
+            const size = Math.max(0, height + margin)
+            if (sizes.get(key) === size) continue
+            sizes.set(key, size)
+            geometryChanged = true
           }
-          queue()
+          if (geometryChanged) queue()
         })
         const rowsObserved = new Set()
         observed.current = { observer, rowsObserved, outlet }
@@ -182,24 +224,25 @@ window.__ModuleLoader__.load({
         const { observer, rowsObserved, outlet } = active
         const next = new Set(outlet.querySelectorAll(anchorSelector))
         for (const row of rowsObserved) if (!next.has(row)) observer.unobserve(row)
-        for (const row of next) if (!rowsObserved.has(row)) observer.observe(row)
+        for (const row of next) if (!rowsObserved.has(row)) observer.observe(row, { box: 'border-box' })
         active.rowsObserved = next
         schedule.current?.()
       }, [rows, first, end, deleting])
 
       const windowing = canWindow && !deleting
       const hasTail = windowing && end < rows.length
-      const hasTailControls = hasTail && (props.pendingInputs.length > 0 || props.runningStatusTarget)
       const native = !windowing ? props : hasTail ? { ...props, entries: slice, pendingInputs: empty, runningStatusTarget: null }
         : { ...props, entries: slice }
-      // The rewind can remove the last grouped reply. Keep the opening slot
-      // and native rows mounted when that switches the windowing mode.
+      // Keep the opening and native flow seats stable across rewind, paging,
+      // and temporary full mounting for message selection.
       return h(Fragment, null,
         h(Fragment, { key: 'opening' }, props.renderSlot('conversation.chat.before', {})),
-        windowing && h(Placeholders, { rows, from: 0, to: first, sizes }),
+        windowing && h(Placeholders, { rows, from: 0, to: first, sizes, useChatGroup: props.useChatGroup }),
         h(NativeFlow, { ...native, renderSlot: renderWithoutOpening, key: 'visible' }),
-        hasTail && h(Placeholders, { rows, from: end, to: hasTailControls ? rows.length - 1 : rows.length, sizes }),
-        hasTailControls && h(NativeFlow, { ...props, entries: props.entries.slice(-1), key: 'pending',
+        hasTail && h(Placeholders, { rows, from: end, to: rows.length - 1, sizes, useChatGroup: props.useChatGroup }),
+        // Let the native flow place its status and pending inputs beside the
+        // latest turn even while the reader is looking at older messages.
+        hasTail && h(NativeFlow, { ...props, entries: props.entries.slice(-1), key: 'pending',
           renderSlot: renderWithoutOpening,
         }),
         canWindow && h('span', { ref: marker, hidden: true, 'aria-hidden': 'true' }),

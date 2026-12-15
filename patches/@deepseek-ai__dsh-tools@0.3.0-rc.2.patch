@@ -1,0 +1,66 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -433,6 +433,7 @@
+ 		this.ctx.emit("tools/change");
+ 	};
+ 	layers = new ScopedLayers((scope) => new ToolLayer(scope), this.notifyChange);
++	registrationOwners = new WeakMap();
+ 	/** Root selections by scope key; ended scopes release theirs, while an unloaded selection stays recorded. */
+ 	roots = /* @__PURE__ */ new WeakMap();
+ 	/** The `roots` key of the unscoped selection, which serves every scope without its own. */
+@@ -480,11 +481,19 @@
+ 			const offered = findToolCandidate(void 0, this.ownLayer()?.includes.values() ?? [], tool.name, void 0);
+ 			if (offered !== void 0) resolveToolCandidate(tool.name, mergeToolCandidate(offered, tool));
+ 		});
++		const owner = this.ctx;
++		const registerOwned = (layer) => {
++			const release = layer.tools.insert(tool.name, tool);
++			let owners = this.registrationOwners.get(layer);
++			if (owners === void 0) this.registrationOwners.set(layer, owners = new Map());
++			owners.set(tool, owner);
++			return () => { owners.delete(tool); release(); };
++		};
+ 		const guidance = tool.guidance;
+-		if (guidance === void 0) return this.layers.effect(this.ctx, (layer) => layer.tools.insert(tool.name, tool), { label: "tools.register()" });
++		if (guidance === void 0) return this.layers.effect(this.ctx, registerOwned, { label: "tools.register()" });
+ 		const section = guidance.section ?? `tool:${tool.name}`;
+ 		return this.ctx.effect(function* () {
+-			yield this.layers.effect(this.ctx, (layer) => layer.tools.insert(tool.name, tool), { label: "tools.register()" });
++			yield this.layers.effect(this.ctx, registerOwned, { label: "tools.register()" });
+ 			const tools = this.guidanceTools.get(section) ?? [];
+ 			this.guidanceTools.set(section, tools);
+ 			tools.push(tool);
+@@ -670,6 +679,20 @@
+ 	* @throws ToolCompositionError when a visible name has several definitions in its deciding scope, or
+ 	* when the root or an included registry reads `ctx.tools`.
+ 	*/
++	// RETIRE WHEN: the tool registry exports visible contributions and their exact owners.
++	schemas(scope) {
++		return listToolCandidates(this.visible(scope)).map(definition => projectToolSchema(definition, true));
++	}
++	registrant(name, scope) {
++		const definition = this.registered(name, scope);
++		if (definition === void 0) return void 0;
++		const own = this.layers.peek(scope);
++		const layers = this.layers.chainLayers(scope).toReversed();
++		for (const layer of [own, ...layers.filter(layer => layer !== own), this.layers.global]) {
++			if (layer?.candidate(name, scope) !== definition) continue;
++			return this.registrationOwners.get(layer)?.get(definition);
++		}
++	}
+ 	getAll(scope) {
+ 		return this.callRoot(() => resolveToolList(this.selectRoot(scope).getAll(scope)));
+ 	}
+diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+--- a/lib/types/index.d.ts
++++ b/lib/types/index.d.ts
+@@ -167,6 +167,8 @@
+      * when the root or an included registry reads `ctx.tools`.
+      */
+     getAll(scope?: ScopeKey): readonly ToolDefinition[];
++    schemas(scope?: ScopeKey): ReturnType<typeof import("./schema.ts").projectToolSchema>[];
++    registrant(name: string, scope?: ScopeKey): Context | undefined;
+     /**
+      * Run one call into a root registry. A root receives the registrations from
+      * `setRoot()`, so a root that reads `ctx.tools` during the call would read

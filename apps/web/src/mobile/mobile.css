@@ -271,6 +271,8 @@
 .mobile-conversation-page .message-roleplay > .opening-pager .opening-pager-index { justify-items: end; text-align: right; }
 .mobile-conversation-page .chat-composer-region { --dsh-composer-text-max-height: min(160px, 28dvh); grid-template-columns: minmax(0, 1fr); }
 .mobile-conversation-page .chat-composer-region :has(> [data-composer-card]) { min-width: 0; max-width: 100%; }
+/* Match the 32px command trigger in the official InputBar. */
+:root[data-eleckoi-mobile="true"] [data-composer-card] .roleplay-menu-trigger { width: 32px; height: 32px; }
 .mobile-conversation-page :is([data-slot="conversation.input.attachments"], [data-slot="eleckoi.roleplay.conversation.input.attachments"]) > div:has([role="group"]) { padding: 2px 16px 0; margin-bottom: 8px; }
 .mobile-conversation-page :is([data-slot="conversation.input.attachments"], [data-slot="eleckoi.roleplay.conversation.input.attachments"]) [role="group"] button:has(> img) + button { width: 32px; height: 32px; min-height: 32px; top: 0; right: 0; border: 4px solid transparent; background-clip: padding-box; opacity: 1; }
 .mobile-conversation-page :is(.composer-more-menu, [data-trigger-menu]) { --dsw-elevation-stroke-color: var(--dsw-alias-border-l1); border: 0; border-radius: var(--dsw-radius-lg); corner-shape: round; box-shadow: var(--dsw-elevation-prominent); padding: 4px; font-size: 13px; line-height: 20px; }

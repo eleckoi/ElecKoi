@@ -43,6 +43,7 @@ describe("community navigation", () => {
         }}
         onSectionChange={() => {}}
         onNavigationAction={() => {}}
+        onOpenSettings={() => {}}
       />,
     );
 
@@ -53,7 +54,8 @@ describe("community navigation", () => {
     expect(html).toContain('width="19"');
     expect(html).toContain('class="community-nav-group"');
     expect(html).toContain('class="model-nav-cube"');
-    expect(html.match(/class="plugin-nav-icon"/g)).toHaveLength(2);
+    expect(html.match(/data-icon="dsw-icon-plugin-pinwheel-outline-medium"/g)).toHaveLength(2);
+    expect(html).toContain('data-icon="dsw-icon-settings-outline-medium"');
     expect(html).not.toContain('plugin-nav-filled');
     expect(html).toContain('class="rail-icon-layer active-fill"');
   });
@@ -97,7 +99,7 @@ describe("community navigation", () => {
     );
 
     expect(html).toContain('aria-label="扩展页面"');
-    expect(html).toContain('class="plugin-nav-icon"');
+    expect(html).toContain('data-icon="dsw-icon-plugin-pinwheel-outline-medium"');
     expect(html).toContain('aria-label="扩展页面" aria-current="page"');
     expect(html).not.toContain('aria-label="插件"');
   });

@@ -76,7 +76,9 @@ APK 分别位于 `app/build/outputs/apk/standard/debug/` 和 `app/build/outputs/
 
 资产准备从当前工作区锁文件生成生产依赖闭包，固定并校验 Ubuntu、Node 与 Linux ARM64 SQLite，按锁文件完整性下载平台原生依赖。它只构建 JavaScript 与归档，不在 Windows 执行 ARM64 二进制，也不启动 Docker、WSL 或模拟器。日常 APK 构建直接复用准备好的三份归档。
 
-LibreOfficeKit 的 `frame-forwarding/prebuilds` 按平台目录只保留 Linux ARM64，排除同一发布包附带的 macOS 和 Windows 文件；JavaScript 导出、许可证和已锁定的 WASM 引擎保留。保留下来的原生文件仍须通过 ARM64 ELF 校验，不通过时明确停止打包。
+Android 依赖闭包排除 LibreOffice 和桌面电脑操控的 Windows、macOS 提供程序。Windows 提供程序的 npm 平台声明也允许 Linux，暂存与产物校验以官方 Web 层的实际启用条件为准。
+
+Android 停用 DSH 的 Office 转换服务和内置 Office 技能，保留通用附件和 PDF 预览。标准版与兼容版共用 Android 依赖策略，排除整个 LibreOfficeKit 包族，包括 ARM64 原生引擎和 WASM 引擎。归档准备与 APK 验证都会拒绝误入的办公引擎。
 
 Android 平台辅助程序使用锁定的 NDK 在 Windows 交叉编译，具体流程见 `native/android-runtime/README.md`；DSH 或 ARM64 业务依赖需要源码编译时才安排原生 ARM64 Runner，没有已验证资产时必须明确失败。当前基础版本和校验和见 `scripts/android-runtime/runtime-base-lock.json`。
 
@@ -87,6 +89,8 @@ Android 平台辅助程序使用锁定的 NDK 在 Windows 交叉编译，具体�
 工作区依赖版本变化后，旧闭包不能猜测重用。准备脚本会报告需要重新生成的依赖；删除经过确认的 `build/android-runtime/closure` 构建目录后重新准备即可。运行时目录、下载缓存、编译后的 `jniLibs` 和 APK 不属于版本控制内容；源码、来源锁定及许可证记录保留在仓库。
 
 ## 插件启动恢复
+
+连接器随安卓安装包提供，用户可在「插件」中按需开启。升级时保留已有的启停选择，服务连接器由用户按需安装和授权。安卓打包会按锁定 DSH 的官方可选清单核对插件页所需的直接依赖，防止文件已经入包而插件卡片缺失。
 
 Host 或客户端插件启动失败时，原生错误页面提供「停用用户插件并重启」。安卓壳先确认旧 Host 已停止，再由新 Host 在加载插件前调用锁定 DSH 的 `sanitizeProfile`：备份当前 profile 的 `cordis.patch.yml`，启用官方 Web 基础组合和 `ELECKOI_ANDROID_BUNDLES` 中的内置组合，并保留已选中的官方 `OPTIONAL_BUNDLES`。用户安装的包与依赖声明、产品数据库和会话文件保留，恢复后可在插件中心卸载或重新启用插件。Profile 覆写配置保存在备份中，恢复启动时不重放。该入口共用于标准版和兼容版，操作失败会保留错误诊断。
 

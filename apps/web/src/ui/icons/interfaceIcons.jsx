@@ -1,4 +1,4 @@
-import { IconCopyOutlineRegular, IconTrashOutlineRegular, IconEditOutlineRegular, IconPlusOutlineRegular, IconSearchOutlineRegular, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconChevronUpOutlineRegular, IconEllipsisOutlineRegular, IconCloseOutlineRegular, IconDatabaseOutlineRegular, IconSlidersTwoOutlineRegular, IconLinkOutlineRegular, IconPinOutlineRegular, IconDownloadOutlineRegular, IconRefreshOutlineRegular, IconSettingsOutlineRegular, IconUsersOutlineRegular, IconPlayOutlineRegular, IconCodeOutlineRegular, IconFolderCloseRegular } from '@deepseek-ai/dsh-client-ui-primitives';
+import { IconCopyOutlineRegular, IconTrashOutlineRegular, IconEditOutlineRegular, IconPlusOutlineRegular, IconSearchOutlineMedium, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconChevronUpOutlineRegular, IconEllipsisOutlineRegular, IconCloseOutlineRegular, IconDatabaseOutlineRegular, IconSlidersTwoOutlineRegular, IconLinkOutlineRegular, IconPinOutlineRegular, IconDownloadOutlineRegular, IconRefreshOutlineRegular, IconSettingsOutlineRegular, IconUsersOutlineRegular, IconPlayOutlineRegular, IconCodeOutlineRegular, IconFolderCloseRegular } from '@deepseek-ai/dsh-client-ui-primitives';
 
 export * from '@phosphor-icons/react';
 
@@ -14,7 +14,7 @@ export const Trash = interfaceIcon(IconTrashOutlineRegular);
 export const PencilSimple = interfaceIcon(IconEditOutlineRegular);
 export const NotePencil = interfaceIcon(IconEditOutlineRegular);
 export const Plus = interfaceIcon(IconPlusOutlineRegular);
-export const MagnifyingGlass = interfaceIcon(IconSearchOutlineRegular);
+export const MagnifyingGlass = interfaceIcon(IconSearchOutlineMedium);
 export const CaretDown = interfaceIcon(IconChevronDownOutlineRegular);
 export const CaretLeft = interfaceIcon(IconChevronLeftOutlineRegular);
 export const CaretRight = interfaceIcon(IconChevronRightOutlineRegular);

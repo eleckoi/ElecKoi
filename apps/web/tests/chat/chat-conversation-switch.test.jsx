@@ -30,8 +30,10 @@ async function renderMarkup(view) {
 describe('conversation switching', async () => {
   it('keeps the same official user node mounted through regeneration and editing', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const resizeCallbacks = new Map();
     vi.stubGlobal('ResizeObserver', class {
-      observe() {}
+      constructor(callback) { this.callback = callback; }
+      observe(target) { resizeCallbacks.set(target, this.callback); }
       disconnect() {}
     });
     const fixture = chatFixture('session-a');
@@ -85,7 +87,17 @@ describe('conversation switching', async () => {
       expect(scrollport.contains(composerSeat)).toBe(false);
       expect(scrollport.querySelector('[data-composer-clearance]')).not.toBeNull();
       expect(scrollport.querySelector('.chat-transcript-region [data-chat-view]')).not.toBeNull();
+      const resize = resizeCallbacks.get(scrollport);
+      expect(resize).toBeTypeOf('function');
+      resize();
       expect(scrollport.style.getPropertyValue('--dsh-conversation-viewport-height')).toBe('0px');
+      expect(scrollport.style.getPropertyValue('--dsh-composer-height')).toBe('0px');
+      const writeSize = vi.spyOn(scrollport.style, 'setProperty');
+      resize();
+      expect(writeSize).not.toHaveBeenCalled();
+      Object.defineProperty(composerSeat, 'offsetHeight', { configurable: true, value: 126 });
+      resize();
+      expect(writeSize.mock.calls).toEqual([['--dsh-composer-height', '126px']]);
       expect(container.querySelector('[data-conversation-tabs] [role="tab"]').textContent).toBe('对话');
       await act(async () => {
         fixture.update({ nodes: new Map([[formal.key, userNode(formal.key, 7, requestId, 1, '修改后的输入')], [next.key, next]]) });

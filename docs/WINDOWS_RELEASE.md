@@ -6,6 +6,7 @@
 
 1. 准备实际发布源码及必要构建输入，按既有要求完成依赖、源码编译和运行资源检查。
    跨端依赖可以同时安装，但入包必须按目标系统／CPU 筛选；内含多平台 prebuild 的包还须按其正式加载路径保留目标目录。`verify:packaged-dsh` 检查实际 ASAR 的所有依赖声明、原生二进制与编译残留，报告保存在 `build/windows-package-content.json`。不能通过删除必要的 Windows 功能、许可证或 WebAssembly 资源来缩包。
+   依赖中的 JavaScript、TypeScript 和 CSS 调试映射沿锁定 DSH 桌面壳的规则排除，减少主进程启动时持有的 ASAR 文件索引。普通 `.map` 数据资源照常入包，开发工作区保留调试映射。
 2. 先启动 GitHub Windows 打包，跟进安装包生成及发布。
 3. 出包后，让 GitHub 的独立检查任务运行功能、UI 或所需回归，读取失败日志并修复。
 4. 对应安装包出现在 GitHub Release 的 Assets 后，更新[公开仓库的双语下载徽章](#公开仓库的双语下载徽章)。发布收尾时确认首页显示正确版本。

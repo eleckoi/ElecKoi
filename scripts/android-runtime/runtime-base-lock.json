@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "architecture": "arm64-v8a",
-  "upstreamCommit": "9c2670d3bce5275e0d1610272958121af87787bb",
+  "upstreamCommit": "3c8592f5417a5cb74e52832ac656260f3a3b58ee",
   "rootfs": {
     "version": "24.04.4",
     "url": "https://cdimage.ubuntu.com/ubuntu-base/releases/noble/release/ubuntu-base-24.04.4-base-arm64.tar.gz",
@@ -9,10 +9,10 @@
     "sha256": "04207713ece899c3740823d33690441ad3a7f0ded1101aca744e2b0f37ac7ff2"
   },
   "node": {
-    "version": "24.19.0",
-    "url": "https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-arm64.tar.gz",
-    "file": "node-v24.19.0-linux-arm64.tar.gz",
-    "sha256": "d28c8a5bf0a808f0ed434a1dce8c54ae98f0371c0bd86ac58abc613f73e6643f",
+    "version": "24.22.3",
+    "url": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-arm64.tar.gz",
+    "file": "node-v24.22.3-linux-arm64.tar.gz",
+    "sha256": "261af2af250dfd7e9f25cf151d1b2713a0adf8f10a9ad116c4947f68627affe8",
     "abi": 137
   },
   "sqlite": {

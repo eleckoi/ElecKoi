@@ -34,7 +34,7 @@ final class RuntimeCommand {
             Files.deleteIfExists(resolver);
             Files.createSymbolicLink(resolver, paths.resolver.toPath());
         }
-        List<String> args = new ArrayList<>(Arrays.asList(launcher.getAbsolutePath(), "--report-exclude-network"));
+        List<String> args = new ArrayList<>(Arrays.asList(launcher.getAbsolutePath(), "--report-exclude-network", "--conditions=eleckoi-android"));
         String entrypoint = new File(installation.app, "bin/eleckoi-host.mjs").getAbsolutePath();
         if (profileStartup && (context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             File startupEntry = new File(paths.temp, "startup-profile.mjs");
@@ -57,6 +57,7 @@ final class RuntimeCommand {
         env.put("ELECKOI_LINUX_ROOTFS", installation.rootfs.getAbsolutePath());
         env.put("ELECKOI_RUNTIME_ROOT", paths.root.getAbsolutePath());
         env.put("ELECKOI_NATIVE_DIRECTORY", paths.nativeLibraries.getAbsolutePath());
+        env.put("ELECKOI_ANDROID_RG", paths.nativeExecutable("libeleckoi_rg.so").getAbsolutePath());
         env.put("ELECKOI_RESOLVER", paths.resolver.getAbsolutePath());
         env.put("ELECKOI_HOST_ENTRYPOINT", new File(installation.app, "bin/eleckoi-host.mjs").getAbsolutePath());
         env.put("HOME", paths.home.getAbsolutePath()); env.put("DSH_HOME", paths.home.getAbsolutePath());

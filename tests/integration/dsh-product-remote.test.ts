@@ -12,8 +12,11 @@ import { Context } from '@deepseek-ai/cordis'
 import TypertGatewayService from '@deepseek-ai/dsh-api-gateway'
 import TypertRegistry, { type TypertContribution } from '@deepseek-ai/dsh-typert-registry'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import SessionStore from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import ToolRuntime, { defineTool } from '@deepseek-ai/dsh-tools'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RequestPreviewStore } from '../../packages/client/features/dsh-client-roleplay/src/host/request-preview.mjs'
 import ElecKoiSystemApi, {
@@ -496,9 +499,16 @@ describe('ElecKoi DSH Remote contract', () => {
       unregister = ctx.typert.register(TYPERT as TypertContribution)
       await ctx.plugin({
         name: 'test-session-controller',
-        provide: ['sessionController', 'sessionQuery'],
+        provide: ['sessionController', 'sessionQuery', 'desktopFiles'],
         apply(owner) {
           owner.provide('sessionQuery', queryFromInspection((id: string) => (owner as any).sessionController.inspect(id)))
+          owner.provide('desktopFiles', {
+            canOpen: () => true,
+            open: async ({ path, action }: { path: string; action: string }) => {
+              expect(action).toBe('reveal')
+              revealedPaths.push(path)
+            }
+          } as never)
           owner.provide('sessionController', {
             inspect: async (sessionId: string) => ({
               meta: {
@@ -527,10 +537,6 @@ describe('ElecKoi DSH Remote contract', () => {
               createdSessionIds.push(sessionId)
               return { sessionId }
             },
-            openWorkspacePath: async ({ path: target }: { path: string }) => {
-              revealedPaths.push(target)
-              return { opened: true }
-            }
           } as never)
         }
       })
@@ -1030,8 +1036,11 @@ describe('ElecKoi DSH Remote contract', () => {
       expect(presetCatalog.activePresetIds.roleplay).toBeTruthy()
       expect(presetCatalog.presets).toContainEqual(expect.objectContaining({ id: presetCatalog.activePresetIds.roleplay }))
 
+      await ctx.plugin(PersistedSessionData)
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt)
       await ctx.plugin(ToolRuntime)
+      await ctx.plugin(NativeToolRegistry)
       const toolPlugin = await ctx.plugin({ name: '合成骰子插件', inject: ['tools'], apply(owner) {
         owner.tools.register(defineTool({ name: 'synthetic_portable_dice', description: 'Synthetic plugin dice', parameters: {},
           output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] }, execute: async () => '6' }))

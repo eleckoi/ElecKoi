@@ -1,5 +1,6 @@
 import { delimiter, dirname, join } from 'node:path'
 import { createRequire } from 'node:module'
+import { Context } from '@deepseek-ai/cordis'
 import { loadLayeredEnv, loadProfileDirectory, reportSkippedBundles } from '@deepseek-ai/dsh-app-boot'
 import { runProfile } from '@deepseek-ai/dsh/profile-boot'
 import { retireDeepSeekExtensionSelection } from '@eleckoi/dsh-client-web-search/profile'
@@ -9,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-jobs'
 import { Peer } from '@deepseek-ai/dsh-client-connection'
 import { localDragResource } from './fileDrag'
-import type {} from '@deepseek-ai/dsh-host-webserver'
+import type { WebEntryUrl } from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@eleckoi/dsh-product-api'
 import { foldFailure } from '@shared/foundation/failure'
 import { ELECKOI_FAILURE_CODES } from '@shared/contracts/errors/codes'
@@ -72,7 +73,7 @@ async function main(): Promise<void> {
     throw error
   }
   const updateTasks = installUpdateTaskControl(ctx)
-  const startupPeer = new Peer(ctx.root, { principal: { kind: 'owner' } })
+  const startupPeer = new Peer(ctx[Context.root], { principal: { kind: 'owner' } })
   const remoteStatus = await ctx.typertGateway.invoke({
     peer: startupPeer,
     namespace: 'eleckoiSystem',
@@ -124,7 +125,10 @@ async function main(): Promise<void> {
       }))
   })
   process.once('disconnect', () => { void stop() })
-  const url = ctx.connection.authenticatedUrl(`http://127.0.0.1:${String(ctx.webServer.port)}`)
+  const entries: WebEntryUrl[] = []
+  ctx.emit(ctx.webServer, 'webserver/entry-url', ctx.webServer.getOrigin(), entries)
+  const url = entries.find(entry => entry.label === 'dsh web' && entry.open)?.url
+  if (!url) throw new DesktopError(ELECKOI_FAILURE_CODES.pluginLoadFailed, 'DSH Host 没有提供本机登录地址。', { what: 'DSH Host 本机登录地址' })
   const injections = [...ctx.webServer.collectIndexInjections(ctx.connection.browserPeer), {
     kind: 'global',
     name: '__ELECKOI_DESKTOP_PRODUCT_PROTOCOL__',

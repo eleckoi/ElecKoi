@@ -7,7 +7,6 @@ import { requiredSettingCache } from './required-setting-cache.mjs'
 import { selectContextSettings } from './setting-selection-transforms.mjs'
 import { awaitTransform } from './ordered-transforms.mjs'
 import { readToolResult, resultReadParameter } from '@eleckoi/dsh-client-roleplay/host/tool-result-access.mjs'
-import { withRoleplayReplyProtocolReminder } from './roleplay-reply-tool.mjs'
 import {
   ELECKOI_FAILURE_CODES,
   isCodedFailure,
@@ -29,7 +28,7 @@ const prepareDirective = /^[\t ]*<%#[\t ]+eleckoi:prepare[\t ]+%>[\t ]*(?:\r?\n|
 
 export function apply(ctx) {
   return runRuntimePluginApply(ctx, name, () => {
-    const register = (definition) => ctx.tools.register(withRuntimePluginExit(ctx, name, withRoleplayReplyProtocolReminder(definition)))
+    const register = (definition) => ctx.tools.register(withRuntimePluginExit(ctx, name, definition))
     return [
       register(globTool(ctx)),
       register(grepTool(ctx)),

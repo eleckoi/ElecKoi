@@ -8,7 +8,9 @@ import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
+import { detachedSession } from '../helpers/dshSessionData.js'
 import { LlmRuntime, createAssistantMessage, createSystemMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import * as piAi from '@deepseek-ai/dsh-llm-pi-ai'
 import SessionController from '@deepseek-ai/dsh-api-session-controller'
@@ -101,7 +103,8 @@ async function fixture(withOpening = true, { failPreparation = false,
   cleanups.push(() => ctx.fiber.dispose())
   const sessionRoot = join(root, 'sessions')
   await ctx.plugin(JsonlSessionPersistence, { root: sessionRoot, compression: 'none' })
-  const session = Session.create(SessionId(conversationId))
+  await ctx.plugin(PersistedSessionData)
+  const session = detachedSession(ctx, SessionId(conversationId))
   if (!emptySession) session.append('model/selection', { provider: 'removed-provider', model: 'old-model' })
   let userEvent
   if (!emptySession) {
@@ -152,7 +155,7 @@ async function fixture(withOpening = true, { failPreparation = false,
   }
   const reload = () => {
     const log = readDshSessionLog(sessionRoot, conversationId)
-    agent = createAgent(Session.create(SessionId(conversationId), log.events, log.header, log.inheritedEventCount))
+    agent = createAgent(detachedSession(ctx, SessionId(conversationId), log.events, log.header, log.inheritedEventCount))
   }
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
@@ -318,7 +321,7 @@ describe('old chat request preparation', { timeout: 30_000 }, () => {
     const sourceInspection = await readSessionInspection(f.ctx, f.conversationId)
     f.ctx.sessionQuery.inspectSession = async (id, read) => {
       expect(id).toBe(forkSession)
-      return read(Session.create(id, sourceInspection.events, { ...sourceInspection.meta, id }, sourceInspection.inheritedEventCount))
+      return read(detachedSession(f.ctx, id, sourceInspection.events, { ...sourceInspection.meta, id }, sourceInspection.inheritedEventCount))
     }
     await f.ctx.eleckoiRoleplaySessions.adoptFork(forkId, f.conversationId, 1, true)
     expect(JSON.parse(data.snapshotConversationRuntime(forkId).variableStateJson)).toEqual({ score: 2 })

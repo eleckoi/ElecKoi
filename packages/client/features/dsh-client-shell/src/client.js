@@ -456,7 +456,7 @@ window.__ModuleLoader__.load({
       }, message)
     }
 
-    function ElecKoiRoot({ nativeFrame, layout, onStartupReady, openRoleplaySession, slots, subscribeSlots, frontendConnection, locale, theme, subscribeTheme, conversations, characters, characterConfiguration, creatorStudio, models, persona, presets, webSearch, displayPreferences, sidebarRight, renderSlot, renderSlotChain }) {
+    function ElecKoiRoot({ nativeFrame, layout, onStartupReady, openRoleplaySession, slots, subscribeSlots, frontendConnection, locale, theme, subscribeTheme, conversations, characters, characterConfiguration, creatorStudio, models, persona, presets, webSearch, displayPreferences, sidebarRight, renderSlot, renderSlotChain, renderFactorySlot }) {
       const tUi = locale.bind('eleckoi.ui')
       const [ProductApp, setProductApp] = React.useState(null)
       const [loadError, setLoadError] = React.useState('')
@@ -733,9 +733,9 @@ window.__ModuleLoader__.load({
             setPanelGuard: guard => layout.setPanelGuard(guard)
           },
           renderWindow: (owner, fallback) => renderSlotChain('eleckoi.shell.window', { ...owner, fallback }, { fallback }),
-          renderLanguageSettings: () => renderSlot('settings.section', { itemId: 'language' }, { only: 'general' }),
-          renderTypographySettings: () => renderSlot('settings.section', { itemId: 'font-size' }, { only: 'general' }),
-          renderSettingsSection: (section, close) => renderSlot('settings.section', { close }, { only: section.id }),
+          renderLanguageSettings: () => renderFactorySlot('settings.section.view', { id: 'general', itemId: 'language' }),
+          renderTypographySettings: () => renderFactorySlot('settings.section.view', { id: 'general', itemId: 'font-size' }),
+          renderSettingsSection: (section, close) => renderFactorySlot('settings.section.view', { id: section.id, close }),
           renderUserProfileEditor: (owner, fallback) => renderSlotChain('eleckoi.persona.editor', { ...owner, fallback }, { fallback }),
           catalogSlots,
           renderCharacterPageSection: (section, owner, fallback) => renderSlotChain(`eleckoi.character.page.${section}`, { ...owner, fallback }, { fallback }),
@@ -898,7 +898,6 @@ window.__ModuleLoader__.load({
                 scope.effect(() => store.subscribe(routeProductSession), 'eleckoi: product Session destination')
                 const result = target.register({ ...options,
                   children: { ...options.children,
-            'settings.section': { kind: 'list', scope: 'root' },
             'eleckoi.shell.window': { kind: 'chain', scope: 'root' },
             [pluginWindowSlot]: { kind: 'keyed', scope: 'root' },
             'eleckoi.persona.editor': { kind: 'chain', scope: 'root' },

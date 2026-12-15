@@ -1,8 +1,9 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { parse } from 'yaml'
 import { inspectLinuxArchive, inspectWindowsArchive } from '../desktop-package-content.mjs'
 
 const require = createRequire(import.meta.url)
@@ -10,6 +11,7 @@ const builderRequire = createRequire(require.resolve('electron-builder/package.j
 const libRequire = createRequire(builderRequire.resolve('app-builder-lib/package.json'))
 const asar = libRequire('@electron/asar')
 const { archToNodeCpu, isPackageCompatible } = libRequire('./out/util/archCompatibility.js')
+const { getNodeModuleFileMatcher } = libRequire('./out/fileMatcher.js')
 const { Arch } = libRequire('builder-util')
 
 it('uses the target architecture and npm positive/negative constraints', () => {
@@ -21,6 +23,21 @@ it('uses the target architecture and npm positive/negative constraints', () => {
   expect(isPackageCompatible({ os: ['!linux'], cpu: ['!arm64'] }, 'x64', 'win32')).toBe(true)
   expect(isPackageCompatible({ os: ['win32', '!win32'] }, 'x64', 'win32')).toBe(false)
   expect(isPackageCompatible({ cpu: 'arm64' }, 'x64', 'win32')).toBe(false)
+})
+
+it.each(['win', 'linux'])('keeps runtime maps and omits compiled source maps from the %s dependency selection', async platform => {
+  const config = parse(await readFile(new URL('../../apps/desktop/electron-builder.yml', import.meta.url), 'utf8'))
+  const input = join(tmpdir(), 'eleckoi-file-selection')
+  const matcher = getNodeModuleFileMatcher(input, join(tmpdir(), 'eleckoi-file-output'),
+    value => value.replaceAll('${arch}', 'x64'), config[platform], { config, debugLogger: { isEnabled: false } })
+  const includes = matcher.createFilter()
+  const accepts = filename => includes(join(input, 'node_modules', 'one', 'node_modules', 'two', filename), { isDirectory: () => false })
+  for (const name of ['index.js.map', 'lib/client.mjs.map', 'lib/backend.cjs.map', 'types/index.d.ts.map', 'style.css.map']) {
+    expect(accepts(name), name).toBe(false)
+  }
+  for (const name of ['index.js', 'regions.map', 'engine.wasm', 'LICENSE', 'package.json']) {
+    expect(accepts(name), name).toBe(true)
+  }
 })
 
 it('inspects actual nested package declarations, foreign prebuilds and compiler residue in ASAR', async () => {
@@ -40,6 +57,7 @@ it('inspects actual nested package declarations, foreign prebuilds and compiler 
     await write('node_modules/synthetic-native/LICENSE', 'Synthetic license retained')
     await write('node_modules/synthetic-wasm/package.json', JSON.stringify({ name: 'synthetic-wasm' }))
     await write('node_modules/synthetic-wasm/runtime.wasm', Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]))
+    await write('node_modules/synthetic-wasm/regions.map', 'Synthetic runtime map')
     const good = join(root, 'good.asar')
     await asar.createPackage(input, good)
     const report = inspectWindowsArchive(good, 'x64')
@@ -49,6 +67,7 @@ it('inspects actual nested package declarations, foreign prebuilds and compiler 
     await write('node_modules/synthetic-js/node_modules/synthetic-linux/package.json', JSON.stringify({ name: 'synthetic-linux', os: ['linux'] }))
     await write('node_modules/synthetic-native/prebuilds/linux-x64/native.node', Buffer.from([0x7f, 69, 76, 70, 0, 0, 0, 0]))
     await write('node_modules/better-sqlite3/build/Release/obj/compiler.iobj', 'Synthetic intermediate')
+    await write('node_modules/synthetic-js/node_modules/synthetic-linux/index.mjs.map', '{}')
     pe.writeUInt16LE(0xaa64, 68)
     await write('node_modules/synthetic-native/prebuilds/win32-arm64/native.node', pe)
     const bad = join(root, 'bad.asar')
@@ -58,6 +77,7 @@ it('inspects actual nested package declarations, foreign prebuilds and compiler 
     expect(failures).toContain('Non-Windows native binary:')
     expect(failures).toContain('Wrong native architecture 0xaa64:')
     expect(failures).toContain('Build-only file:')
+    expect(failures).toContain('Build-only file: node_modules/synthetic-js/node_modules/synthetic-linux/index.mjs.map')
 
     const elf = Buffer.alloc(64)
     elf.writeUInt32BE(0x7f454c46)

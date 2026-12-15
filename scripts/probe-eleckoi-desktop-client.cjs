@@ -267,7 +267,10 @@ async function main() {
       if (await window.webContents.executeJavaScript(expression)) return
       await new Promise(resolve => setTimeout(resolve, 150))
     }
-    throw new Error(`${label}: ${(await window.webContents.executeJavaScript('document.body.innerText')).slice(0, 1600)}\n${errors.join('\n')}`)
+    const rows = await window.webContents.executeJavaScript(`(globalThis.__DSH_BOOT__?.entries ?? [])
+      .filter(row => row.id.startsWith('@eleckoi/') || /(?:shortcuts|ui-layout|ui-sidebar)$/.test(row.id))
+      .map(row => row.id).join(', ')`)
+    throw new Error(`${label}: ${(await window.webContents.executeJavaScript('document.body.innerText')).slice(0, 1600)}\n${errors.join('\n')}\nClient entries: ${rows}`)
   }
   if (process.argv.includes('--studio-rightbar-check')) {
     await window.loadURL('dsh-app://app/?view=creator-studio')
@@ -1147,6 +1150,35 @@ async function main() {
     })()`);
     if (failures.length) throw new Error(`Regeneration interrupted the conversation surface: ${failures.join(', ')}`);
     process.stdout.write('Regeneration kept the conversation and composer continuously mounted.\n');
+  }
+  if (chatOnlyMode && process.argv.includes('--core-actions-check')) {
+    const openChatMenu = () => window.webContents.executeJavaScript(`document.querySelector('button[aria-label="扮演菜单"]').click()`)
+    const clickAction = (scope, label) => window.webContents.executeJavaScript(`Array.from(document.querySelectorAll(${JSON.stringify(scope + ' button')})).find(button => button.innerText.trim() === ${JSON.stringify(label)}).click()`)
+    await openChatMenu()
+    await clickAction('.composer-more-menu', '删除消息')
+    const answer = 'Synthetic regenerated reply 4'
+    const answerCheckbox = `Array.from(document.querySelectorAll('.message-delete-selection-row')).find(row => row.textContent.includes(${JSON.stringify(answer)}))?.querySelector('input:not(:disabled)')`
+    await waitFor(`Boolean(${answerCheckbox})`, 'Regenerated reply was not selectable for deletion')
+    await window.webContents.executeJavaScript(`(${answerCheckbox}).click()`)
+    await window.webContents.executeJavaScript(`document.querySelector('.chat-message-delete-bar .delete-confirm').click()`)
+    await waitFor(`document.querySelector('[role="dialog"]')?.textContent.includes('删除这些消息？')`, 'Reply deletion did not ask for confirmation')
+    await clickAction('[role="dialog"]', '删除消息')
+    await waitFor(`!document.body.innerText.includes(${JSON.stringify(answer)}) && document.body.innerText.includes('Synthetic retry') && Boolean(document.querySelector('[data-composer-input][contenteditable="true"]'))`, 'Reply deletion did not preserve the user input and composer')
+
+    await openChatMenu()
+    await clickAction('.composer-more-menu', '聊天记录')
+    await waitFor(`Boolean(document.querySelector('.history-item.active .history-item-delete'))`, 'Current chat was missing from history')
+    await window.webContents.executeJavaScript(`document.querySelector('.history-item.active .history-item-delete').click()`)
+    await waitFor(`Array.from(document.querySelectorAll('[role="dialog"]')).some(dialog => dialog.textContent.includes('删除历史对话'))`, 'Chat deletion did not ask for confirmation')
+    await clickAction('[role="dialog"]', '确认删除')
+    await waitFor(`document.body.innerText.includes('暂无历史对话')`, 'Deleted chat still appeared in history')
+    try {
+      await remoteCall('eleckoiConversations/details', { conversationId: created.conversation.id })
+      throw new Error('Deleted chat still exists in the Host')
+    } catch (error) {
+      if (!error.message.includes('eleckoi/lookup/not-found')) throw error
+    }
+    process.stdout.write('Desktop reply deletion preserved the user input; history deletion removed the chat from the Host.\n')
   }
   if (chatOnlyMode && process.argv.includes('--handoff-check')) {
     await waitFor(`Array.from(document.querySelectorAll('.rich-message-frame')).some(frame => frame.style.height === '240px') && !document.querySelector('.rich-message-staging[aria-hidden="true"]')`, 'Rich conversation did not settle without scrolling')

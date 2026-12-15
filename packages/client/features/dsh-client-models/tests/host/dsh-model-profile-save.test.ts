@@ -46,7 +46,7 @@ async function fixture() {
   writeFileSync(join(dir, 'cordis.yml'), '[]\n')
   const profile: ProfileContext = {
     name: 'test', startedBundles: ['model-save-test'], dir, patchPath: join(dir, 'cordis.patch.yml'),
-    installAnchor: join(home, 'package.json'), cwd: home, home, overlays: [], telemetryDisabledEnv: undefined
+    installAnchor: join(home, 'package.json'), cwd: home, home, overlayPaths: [], telemetryDisabledEnv: undefined
   }
   const start = async () => {
     const ctx = await boot('test', join(dir, 'cordis.yml'), readProfilePatches('test', profile), context => {
@@ -90,7 +90,7 @@ async function clientCatalog(ctx: Context) {
       revealApiKey: (id: string) => result(() => readModelApiKey(ctx, id)),
       discoverModels: (input: any) => result(() => discoverDraftModels(ctx, input))
     },
-    session: { modelCatalog: () => result(async () => ({
+    models: { catalog: () => result(async () => ({
       groups: await Promise.all(ctx.llm.listProviders().map(async provider => ({
         id: provider.id, name: provider.name, models: await ctx.llm.listModels(provider.id)
       })))

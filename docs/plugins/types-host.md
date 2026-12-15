@@ -31,7 +31,7 @@ export interface AgentPreset {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:882](../../packages/host/product-api/src/types.ts#L882)
+源码：[packages/host/product-api/src/types.ts:883](../../packages/host/product-api/src/types.ts#L883)
 
 ## AgentPresetCatalog
 
@@ -43,7 +43,7 @@ export interface AgentPresetCatalog {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:859](../../packages/host/product-api/src/types.ts#L859)
+源码：[packages/host/product-api/src/types.ts:860](../../packages/host/product-api/src/types.ts#L860)
 
 ## AgentPresetExportFormat
 
@@ -51,7 +51,7 @@ export interface AgentPresetCatalog {
 export type AgentPresetExportFormat = 'json' | 'png';
 ```
 
-源码：[packages/host/product-api/src/types.ts:817](../../packages/host/product-api/src/types.ts#L817)
+源码：[packages/host/product-api/src/types.ts:818](../../packages/host/product-api/src/types.ts#L818)
 
 ## AgentPresetExportResult
 
@@ -63,7 +63,7 @@ export interface AgentPresetExportResult {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:919](../../packages/host/product-api/src/types.ts#L919)
+源码：[packages/host/product-api/src/types.ts:920](../../packages/host/product-api/src/types.ts#L920)
 
 ## AgentPresetImportDocument
 
@@ -75,7 +75,7 @@ export interface AgentPresetImportDocument {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:906](../../packages/host/product-api/src/types.ts#L906)
+源码：[packages/host/product-api/src/types.ts:907](../../packages/host/product-api/src/types.ts#L907)
 
 ## AgentPresetImportResult
 
@@ -88,7 +88,7 @@ export interface AgentPresetImportResult {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:912](../../packages/host/product-api/src/types.ts#L912)
+源码：[packages/host/product-api/src/types.ts:913](../../packages/host/product-api/src/types.ts#L913)
 
 ## AgentPresetImportSource
 
@@ -96,7 +96,7 @@ export interface AgentPresetImportResult {
 export type AgentPresetImportSource = 'eleckoi' | 'sillytavern';
 ```
 
-源码：[packages/host/product-api/src/types.ts:816](../../packages/host/product-api/src/types.ts#L816)
+源码：[packages/host/product-api/src/types.ts:817](../../packages/host/product-api/src/types.ts#L817)
 
 ## AgentPresetLibraryGroup
 
@@ -109,7 +109,7 @@ export interface AgentPresetLibraryGroup {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:839](../../packages/host/product-api/src/types.ts#L839)
+源码：[packages/host/product-api/src/types.ts:840](../../packages/host/product-api/src/types.ts#L840)
 
 ## AgentPresetModelFamily
 
@@ -117,7 +117,7 @@ export interface AgentPresetLibraryGroup {
 export type AgentPresetModelFamily = 'general' | 'claude' | 'openai' | 'gemini' | 'deepseek' | 'other';
 ```
 
-源码：[packages/host/product-api/src/types.ts:815](../../packages/host/product-api/src/types.ts#L815)
+源码：[packages/host/product-api/src/types.ts:816](../../packages/host/product-api/src/types.ts#L816)
 
 ## AgentPresetModelTag
 
@@ -129,7 +129,7 @@ export interface AgentPresetModelTag {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:819](../../packages/host/product-api/src/types.ts#L819)
+源码：[packages/host/product-api/src/types.ts:820](../../packages/host/product-api/src/types.ts#L820)
 
 ## AgentPresetProfile
 
@@ -142,7 +142,7 @@ export interface AgentPresetProfile {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:832](../../packages/host/product-api/src/types.ts#L832)
+源码：[packages/host/product-api/src/types.ts:833](../../packages/host/product-api/src/types.ts#L833)
 
 ## AgentPresetPurpose
 
@@ -150,7 +150,7 @@ export interface AgentPresetProfile {
 export type AgentPresetPurpose = 'roleplay' | 'creator';
 ```
 
-源码：[packages/host/product-api/src/types.ts:814](../../packages/host/product-api/src/types.ts#L814)
+源码：[packages/host/product-api/src/types.ts:815](../../packages/host/product-api/src/types.ts#L815)
 
 ## AgentPresetSummary
 
@@ -169,7 +169,7 @@ export interface AgentPresetSummary {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:846](../../packages/host/product-api/src/types.ts#L846)
+源码：[packages/host/product-api/src/types.ts:847](../../packages/host/product-api/src/types.ts#L847)
 
 ## AgentPresetTimelineItem
 
@@ -182,7 +182,7 @@ export interface AgentPresetTimelineItem {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:825](../../packages/host/product-api/src/types.ts#L825)
+源码：[packages/host/product-api/src/types.ts:826](../../packages/host/product-api/src/types.ts#L826)
 
 ## AgentToolGroup
 
@@ -200,7 +200,7 @@ export interface AgentToolGroup {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:870](../../packages/host/product-api/src/types.ts#L870)
+源码：[packages/host/product-api/src/types.ts:871](../../packages/host/product-api/src/types.ts#L871)
 
 ## AgentToolMember
 
@@ -211,7 +211,7 @@ export interface AgentToolMember {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:865](../../packages/host/product-api/src/types.ts#L865)
+源码：[packages/host/product-api/src/types.ts:866](../../packages/host/product-api/src/types.ts#L866)
 
 ## AuthorConversationState
 
@@ -226,7 +226,7 @@ export interface AuthorConversationState {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:378](../../packages/host/product-api/src/types.ts#L378)
+源码：[packages/host/product-api/src/types.ts:379](../../packages/host/product-api/src/types.ts#L379)
 
 ## AuthorScriptJson
 
@@ -289,7 +289,7 @@ export interface CharacterCastMember {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:430](../../packages/host/product-api/src/types.ts#L430)
+源码：[packages/host/product-api/src/types.ts:431](../../packages/host/product-api/src/types.ts#L431)
 
 ## CharacterCollection
 
@@ -301,12 +301,12 @@ export interface CharacterCollection {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:469](../../packages/host/product-api/src/types.ts#L469)
+源码：[packages/host/product-api/src/types.ts:470](../../packages/host/product-api/src/types.ts#L470)
 
 ## CharacterConfigurationChange
 
 ```ts
-export type CharacterConfigurationChange = { kind: 'snapshot'; } | { kind: 'configuration'; domain: 'openings' | 'settingLibraries' | 'globalSettingLibraries' | 'variables' | 'regexRules' | 'agentPresets' | 'scripts'; characterId?: string; };
+export type CharacterConfigurationChange = { kind: 'snapshot'; } | { kind: 'agentPresetDetails'; presetId: string; catalogChanged: boolean; } | { kind: 'configuration'; domain: 'openings' | 'settingLibraries' | 'globalSettingLibraries' | 'variables' | 'regexRules' | 'agentPresets' | 'scripts'; characterId?: string; };
 ```
 
 源码：[packages/host/product-api/src/types.ts:219](../../packages/host/product-api/src/types.ts#L219)
@@ -317,7 +317,7 @@ export type CharacterConfigurationChange = { kind: 'snapshot'; } | { kind: 'conf
 export type CharacterExportFormat = 'png' | 'zip';
 ```
 
-源码：[packages/host/product-api/src/types.ts:481](../../packages/host/product-api/src/types.ts#L481)
+源码：[packages/host/product-api/src/types.ts:482](../../packages/host/product-api/src/types.ts#L482)
 
 ## CharacterExportResult
 
@@ -329,7 +329,7 @@ export interface CharacterExportResult {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:519](../../packages/host/product-api/src/types.ts#L519)
+源码：[packages/host/product-api/src/types.ts:520](../../packages/host/product-api/src/types.ts#L520)
 
 ## CharacterGroupAssignment
 
@@ -340,7 +340,7 @@ export interface CharacterGroupAssignment {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:475](../../packages/host/product-api/src/types.ts#L475)
+源码：[packages/host/product-api/src/types.ts:476](../../packages/host/product-api/src/types.ts#L476)
 
 ## CharacterImportFrame
 
@@ -348,7 +348,7 @@ export interface CharacterGroupAssignment {
 export type CharacterImportFrame = { kind: 'read'; fileIndex: number; offset: number; length: number; } | { kind: 'end'; } | { kind: 'preview'; preview: CharacterImportPreview; };
 ```
 
-源码：[packages/host/product-api/src/types.ts:493](../../packages/host/product-api/src/types.ts#L493)
+源码：[packages/host/product-api/src/types.ts:494](../../packages/host/product-api/src/types.ts#L494)
 
 ## CharacterImportPreview
 
@@ -359,7 +359,7 @@ export interface CharacterImportPreview {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:508](../../packages/host/product-api/src/types.ts#L508)
+源码：[packages/host/product-api/src/types.ts:509](../../packages/host/product-api/src/types.ts#L509)
 
 ## CharacterImportPreviewItem
 
@@ -375,7 +375,7 @@ export interface CharacterImportPreviewItem {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:498](../../packages/host/product-api/src/types.ts#L498)
+源码：[packages/host/product-api/src/types.ts:499](../../packages/host/product-api/src/types.ts#L499)
 
 ## CharacterImportResult
 
@@ -387,7 +387,7 @@ export interface CharacterImportResult {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:513](../../packages/host/product-api/src/types.ts#L513)
+源码：[packages/host/product-api/src/types.ts:514](../../packages/host/product-api/src/types.ts#L514)
 
 ## CharacterImportSelection
 
@@ -398,7 +398,7 @@ export interface CharacterImportSelection {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:488](../../packages/host/product-api/src/types.ts#L488)
+源码：[packages/host/product-api/src/types.ts:489](../../packages/host/product-api/src/types.ts#L489)
 
 ## CharacterImportSource
 
@@ -406,7 +406,7 @@ export interface CharacterImportSelection {
 export type CharacterImportSource = 'eleckoi' | 'sillytavern';
 ```
 
-源码：[packages/host/product-api/src/types.ts:480](../../packages/host/product-api/src/types.ts#L480)
+源码：[packages/host/product-api/src/types.ts:481](../../packages/host/product-api/src/types.ts#L481)
 
 ## CharacterOpeningMessage
 
@@ -420,7 +420,7 @@ export interface CharacterOpeningMessage {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:557](../../packages/host/product-api/src/types.ts#L557)
+源码：[packages/host/product-api/src/types.ts:558](../../packages/host/product-api/src/types.ts#L558)
 
 ## CharacterOpenings
 
@@ -433,7 +433,7 @@ export interface CharacterOpenings {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:566](../../packages/host/product-api/src/types.ts#L566)
+源码：[packages/host/product-api/src/types.ts:567](../../packages/host/product-api/src/types.ts#L567)
 
 ## CharacterPersona
 
@@ -453,7 +453,7 @@ export interface CharacterPersona {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:416](../../packages/host/product-api/src/types.ts#L416)
+源码：[packages/host/product-api/src/types.ts:417](../../packages/host/product-api/src/types.ts#L417)
 
 ## CharacterRecord
 
@@ -488,7 +488,7 @@ export interface CharacterRecord {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:439](../../packages/host/product-api/src/types.ts#L439)
+源码：[packages/host/product-api/src/types.ts:440](../../packages/host/product-api/src/types.ts#L440)
 
 ## ConversationChange
 
@@ -523,7 +523,7 @@ export interface ConversationDetailsMetadata {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:292](../../packages/host/product-api/src/types.ts#L292)
+源码：[packages/host/product-api/src/types.ts:293](../../packages/host/product-api/src/types.ts#L293)
 
 ## ConversationMessageDisplayInput
 
@@ -542,7 +542,7 @@ export interface ConversationMessageDisplayInput {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:304](../../packages/host/product-api/src/types.ts#L304)
+源码：[packages/host/product-api/src/types.ts:305](../../packages/host/product-api/src/types.ts#L305)
 
 ## ConversationMessageDisplayResult
 
@@ -558,7 +558,7 @@ export interface ConversationMessageDisplayResult {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:329](../../packages/host/product-api/src/types.ts#L329)
+源码：[packages/host/product-api/src/types.ts:330](../../packages/host/product-api/src/types.ts#L330)
 
 ## ConversationMessageEdit
 
@@ -597,7 +597,7 @@ export interface ConversationMessageMetadata {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:257](../../packages/host/product-api/src/types.ts#L257)
+源码：[packages/host/product-api/src/types.ts:258](../../packages/host/product-api/src/types.ts#L258)
 
 ## ConversationMetadata
 
@@ -638,7 +638,7 @@ export interface ConversationOpeningOption {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:237](../../packages/host/product-api/src/types.ts#L237)
+源码：[packages/host/product-api/src/types.ts:238](../../packages/host/product-api/src/types.ts#L238)
 
 ## ConversationOpeningSegmentDisplayInput
 
@@ -649,7 +649,7 @@ export interface ConversationOpeningSegmentDisplayInput {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:320](../../packages/host/product-api/src/types.ts#L320)
+源码：[packages/host/product-api/src/types.ts:321](../../packages/host/product-api/src/types.ts#L321)
 
 ## ConversationOpeningSegmentDisplayResult
 
@@ -661,7 +661,7 @@ export interface ConversationOpeningSegmentDisplayResult {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:321](../../packages/host/product-api/src/types.ts#L321)
+源码：[packages/host/product-api/src/types.ts:322](../../packages/host/product-api/src/types.ts#L322)
 
 ## ConversationReasoningDisplayInput
 
@@ -672,7 +672,7 @@ export interface ConversationReasoningDisplayInput {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:318](../../packages/host/product-api/src/types.ts#L318)
+源码：[packages/host/product-api/src/types.ts:319](../../packages/host/product-api/src/types.ts#L319)
 
 ## ConversationReasoningDisplayResult
 
@@ -684,7 +684,7 @@ export interface ConversationReasoningDisplayResult {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:319](../../packages/host/product-api/src/types.ts#L319)
+源码：[packages/host/product-api/src/types.ts:320](../../packages/host/product-api/src/types.ts#L320)
 
 ## ConversationRecord
 
@@ -737,7 +737,7 @@ export interface ConversationRoleplayBlockDisplayInput extends ConversationOpeni
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:322](../../packages/host/product-api/src/types.ts#L322)
+源码：[packages/host/product-api/src/types.ts:323](../../packages/host/product-api/src/types.ts#L323)
 
 ## ConversationRuntimeSettingLibrary
 
@@ -751,7 +751,7 @@ export interface ConversationRuntimeSettingLibrary {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:925](../../packages/host/product-api/src/types.ts#L925)
+源码：[packages/host/product-api/src/types.ts:926](../../packages/host/product-api/src/types.ts#L926)
 
 ## ConversationSummary
 
@@ -773,7 +773,7 @@ export interface ConversationVariableConfiguration {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:370](../../packages/host/product-api/src/types.ts#L370)
+源码：[packages/host/product-api/src/types.ts:371](../../packages/host/product-api/src/types.ts#L371)
 
 ## CreateCreatorProjectInput
 
@@ -786,7 +786,7 @@ export interface CreateCreatorProjectInput {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:542](../../packages/host/product-api/src/types.ts#L542)
+源码：[packages/host/product-api/src/types.ts:543](../../packages/host/product-api/src/types.ts#L543)
 
 ## CreatorProject
 
@@ -803,7 +803,7 @@ export interface CreatorProject {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:527](../../packages/host/product-api/src/types.ts#L527)
+源码：[packages/host/product-api/src/types.ts:528](../../packages/host/product-api/src/types.ts#L528)
 
 ## CreatorProjectCollection
 
@@ -813,7 +813,7 @@ export interface CreatorProjectCollection {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:538](../../packages/host/product-api/src/types.ts#L538)
+源码：[packages/host/product-api/src/types.ts:539](../../packages/host/product-api/src/types.ts#L539)
 
 ## CreatorProjectMode
 
@@ -821,7 +821,7 @@ export interface CreatorProjectCollection {
 export type CreatorProjectMode = 'blank' | 'existing';
 ```
 
-源码：[packages/host/product-api/src/types.ts:525](../../packages/host/product-api/src/types.ts#L525)
+源码：[packages/host/product-api/src/types.ts:526](../../packages/host/product-api/src/types.ts#L526)
 
 ## CreatorStudioMessage
 
@@ -834,7 +834,7 @@ export interface CreatorStudioMessage {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:1169](../../packages/host/product-api/src/types.ts#L1169)
+源码：[packages/host/product-api/src/types.ts:1170](../../packages/host/product-api/src/types.ts#L1170)
 
 ## CreatorStudioSession
 
@@ -846,7 +846,7 @@ export interface CreatorStudioSession {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:1168](../../packages/host/product-api/src/types.ts#L1168)
+源码：[packages/host/product-api/src/types.ts:1169](../../packages/host/product-api/src/types.ts#L1169)
 
 ## CreatorStudioSessionSummary
 
@@ -859,7 +859,7 @@ export interface CreatorStudioSessionSummary extends CreatorStudioSession {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:1170](../../packages/host/product-api/src/types.ts#L1170)
+源码：[packages/host/product-api/src/types.ts:1171](../../packages/host/product-api/src/types.ts#L1171)
 
 ## DisplayPreferencesSnapshot
 
@@ -872,7 +872,7 @@ export interface DisplayPreferencesSnapshot {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:1162](../../packages/host/product-api/src/types.ts#L1162)
+源码：[packages/host/product-api/src/types.ts:1163](../../packages/host/product-api/src/types.ts#L1163)
 
 ## DisplayPreferenceValue
 
@@ -880,7 +880,7 @@ export interface DisplayPreferencesSnapshot {
 export type DisplayPreferenceValue = null | boolean | number | string | DisplayPreferenceValue[] | { [key: string]: DisplayPreferenceValue; };
 ```
 
-源码：[packages/host/product-api/src/types.ts:1159](../../packages/host/product-api/src/types.ts#L1159)
+源码：[packages/host/product-api/src/types.ts:1160](../../packages/host/product-api/src/types.ts#L1160)
 
 ## EditorLibraryAddress
 
@@ -1255,7 +1255,7 @@ export interface PersonaProfile {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:403](../../packages/host/product-api/src/types.ts#L403)
+源码：[packages/host/product-api/src/types.ts:404](../../packages/host/product-api/src/types.ts#L404)
 
 ## ProductRecordChange
 
@@ -1263,7 +1263,7 @@ export interface PersonaProfile {
 export type ProductRecordChange = { kind: 'snapshot'; } | { kind: 'records'; domain: 'characters' | 'persona' | 'creatorProjects'; ids?: string[]; };
 ```
 
-源码：[packages/host/product-api/src/types.ts:227](../../packages/host/product-api/src/types.ts#L227)
+源码：[packages/host/product-api/src/types.ts:228](../../packages/host/product-api/src/types.ts#L228)
 
 ## RegexEditorTarget
 
@@ -1274,7 +1274,7 @@ export interface RegexEditorTarget {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:783](../../packages/host/product-api/src/types.ts#L783)
+源码：[packages/host/product-api/src/types.ts:784](../../packages/host/product-api/src/types.ts#L784)
 
 ## RegexRule
 
@@ -1297,7 +1297,7 @@ export interface RegexRule {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:730](../../packages/host/product-api/src/types.ts#L730)
+源码：[packages/host/product-api/src/types.ts:731](../../packages/host/product-api/src/types.ts#L731)
 
 ## RegexRuleCollection
 
@@ -1319,7 +1319,7 @@ export interface RegexRuleCollection {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:755](../../packages/host/product-api/src/types.ts#L755)
+源码：[packages/host/product-api/src/types.ts:756](../../packages/host/product-api/src/types.ts#L756)
 
 ## RegexRuleEditorCollection
 
@@ -1339,7 +1339,7 @@ export interface RegexRuleEditorCollection {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:788](../../packages/host/product-api/src/types.ts#L788)
+源码：[packages/host/product-api/src/types.ts:789](../../packages/host/product-api/src/types.ts#L789)
 
 ## RegexRuleEditorImportResult
 
@@ -1352,7 +1352,7 @@ export interface RegexRuleEditorImportResult {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:802](../../packages/host/product-api/src/types.ts#L802)
+源码：[packages/host/product-api/src/types.ts:803](../../packages/host/product-api/src/types.ts#L803)
 
 ## RegexRuleImportDocument
 
@@ -1363,7 +1363,7 @@ export interface RegexRuleImportDocument {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:771](../../packages/host/product-api/src/types.ts#L771)
+源码：[packages/host/product-api/src/types.ts:772](../../packages/host/product-api/src/types.ts#L772)
 
 ## RegexRuleImportResult
 
@@ -1376,7 +1376,7 @@ export interface RegexRuleImportResult {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:776](../../packages/host/product-api/src/types.ts#L776)
+源码：[packages/host/product-api/src/types.ts:777](../../packages/host/product-api/src/types.ts#L777)
 
 ## RegexRuleScope
 
@@ -1384,7 +1384,7 @@ export interface RegexRuleImportResult {
 export type RegexRuleScope = 'Global' | 'AgentPreset' | 'Character';
 ```
 
-源码：[packages/host/product-api/src/types.ts:727](../../packages/host/product-api/src/types.ts#L727)
+源码：[packages/host/product-api/src/types.ts:728](../../packages/host/product-api/src/types.ts#L728)
 
 ## RegexRuleTarget
 
@@ -1392,7 +1392,7 @@ export type RegexRuleScope = 'Global' | 'AgentPreset' | 'Character';
 export type RegexRuleTarget = 'UserInput' | 'AiOutput' | 'SettingContent' | 'Reasoning';
 ```
 
-源码：[packages/host/product-api/src/types.ts:728](../../packages/host/product-api/src/types.ts#L728)
+源码：[packages/host/product-api/src/types.ts:729](../../packages/host/product-api/src/types.ts#L729)
 
 ## RegexRuleTestResult
 
@@ -1403,7 +1403,7 @@ export interface RegexRuleTestResult {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:809](../../packages/host/product-api/src/types.ts#L809)
+源码：[packages/host/product-api/src/types.ts:810](../../packages/host/product-api/src/types.ts#L810)
 
 ## RegexRuleVersion
 
@@ -1417,7 +1417,7 @@ export interface RegexRuleVersion {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:747](../../packages/host/product-api/src/types.ts#L747)
+源码：[packages/host/product-api/src/types.ts:748](../../packages/host/product-api/src/types.ts#L748)
 
 ## RequestPreviewSummary
 
@@ -1611,7 +1611,7 @@ export interface SettingLibrary {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:649](../../packages/host/product-api/src/types.ts#L649)
+源码：[packages/host/product-api/src/types.ts:650](../../packages/host/product-api/src/types.ts#L650)
 
 ## SettingLibraryContent
 
@@ -1619,7 +1619,7 @@ export interface SettingLibrary {
 export type SettingLibraryContent = Pick<SettingLibrary, 'characterId' | 'name' | 'entries' | 'groups' | 'promptPositions'>;
 ```
 
-源码：[packages/host/product-api/src/types.ts:661](../../packages/host/product-api/src/types.ts#L661)
+源码：[packages/host/product-api/src/types.ts:662](../../packages/host/product-api/src/types.ts#L662)
 
 ## SettingLibraryConversation
 
@@ -1635,7 +1635,7 @@ export interface SettingLibraryConversation {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:663](../../packages/host/product-api/src/types.ts#L663)
+源码：[packages/host/product-api/src/types.ts:664](../../packages/host/product-api/src/types.ts#L664)
 
 ## SettingLibraryEntry
 
@@ -1674,7 +1674,7 @@ export interface SettingLibraryEntry {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:580](../../packages/host/product-api/src/types.ts#L580)
+源码：[packages/host/product-api/src/types.ts:581](../../packages/host/product-api/src/types.ts#L581)
 
 ## SettingLibraryEntryChanges
 
@@ -1682,7 +1682,7 @@ export interface SettingLibraryEntry {
 export type SettingLibraryEntryChanges = Partial<Omit<SettingLibraryEntry, 'id' | 'kind' | 'openingMessages' | 'defaultOpeningMessageId' | 'createdAt' | 'updatedAt'>>;
 ```
 
-源码：[packages/host/product-api/src/types.ts:623](../../packages/host/product-api/src/types.ts#L623)
+源码：[packages/host/product-api/src/types.ts:624](../../packages/host/product-api/src/types.ts#L624)
 
 ## SettingLibraryEntryUpdate
 
@@ -1693,7 +1693,7 @@ export interface SettingLibraryEntryUpdate {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:625](../../packages/host/product-api/src/types.ts#L625)
+源码：[packages/host/product-api/src/types.ts:626](../../packages/host/product-api/src/types.ts#L626)
 
 ## SettingLibraryGroup
 
@@ -1709,7 +1709,7 @@ export interface SettingLibraryGroup {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:613](../../packages/host/product-api/src/types.ts#L613)
+源码：[packages/host/product-api/src/types.ts:614](../../packages/host/product-api/src/types.ts#L614)
 
 ## SettingLibraryOpeningMessage
 
@@ -1722,7 +1722,7 @@ export interface SettingLibraryOpeningMessage {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:573](../../packages/host/product-api/src/types.ts#L573)
+源码：[packages/host/product-api/src/types.ts:574](../../packages/host/product-api/src/types.ts#L574)
 
 ## SettingLibraryPosition
 
@@ -1730,7 +1730,7 @@ export interface SettingLibraryOpeningMessage {
 export type SettingLibraryPosition = 'instructions' | 'insert_point_1' | 'insert_point_2' | 'insert_point_3' | 'insert_point_4' | 'insert_point_5';
 ```
 
-源码：[packages/host/product-api/src/types.ts:549](../../packages/host/product-api/src/types.ts#L549)
+源码：[packages/host/product-api/src/types.ts:550](../../packages/host/product-api/src/types.ts#L550)
 
 ## SettingLibraryPromptPosition
 
@@ -1746,7 +1746,7 @@ export interface SettingLibraryPromptPosition {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:627](../../packages/host/product-api/src/types.ts#L627)
+源码：[packages/host/product-api/src/types.ts:628](../../packages/host/product-api/src/types.ts#L628)
 
 ## SettingLibraryVersion
 
@@ -1764,7 +1764,7 @@ export interface SettingLibraryVersion {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:637](../../packages/host/product-api/src/types.ts#L637)
+源码：[packages/host/product-api/src/types.ts:638](../../packages/host/product-api/src/types.ts#L638)
 
 ## SettingSelectionCandidate
 
@@ -1817,7 +1817,7 @@ export interface TavilyConnection {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:396](../../packages/host/product-api/src/types.ts#L396)
+源码：[packages/host/product-api/src/types.ts:397](../../packages/host/product-api/src/types.ts#L397)
 
 ## VariableConfig
 
@@ -1835,7 +1835,7 @@ export interface VariableConfig {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:715](../../packages/host/product-api/src/types.ts#L715)
+源码：[packages/host/product-api/src/types.ts:716](../../packages/host/product-api/src/types.ts#L716)
 
 ## VariableConfigVersion
 
@@ -1853,7 +1853,7 @@ export interface VariableConfigVersion {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:703](../../packages/host/product-api/src/types.ts#L703)
+源码：[packages/host/product-api/src/types.ts:704](../../packages/host/product-api/src/types.ts#L704)
 
 ## VariableFloorSnapshot
 
@@ -1869,7 +1869,7 @@ export interface VariableFloorSnapshot {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:360](../../packages/host/product-api/src/types.ts#L360)
+源码：[packages/host/product-api/src/types.ts:361](../../packages/host/product-api/src/types.ts#L361)
 
 ## VariableItemConfig
 
@@ -1891,7 +1891,7 @@ export interface VariableItemConfig {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:687](../../packages/host/product-api/src/types.ts#L687)
+源码：[packages/host/product-api/src/types.ts:688](../../packages/host/product-api/src/types.ts#L688)
 
 ## VariableJsonValue
 
@@ -1899,7 +1899,7 @@ export interface VariableItemConfig {
 export type VariableJsonValue = null | boolean | number | string | VariableJsonValue[] | { [key: string]: VariableJsonValue; };
 ```
 
-源码：[packages/host/product-api/src/types.ts:349](../../packages/host/product-api/src/types.ts#L349)
+源码：[packages/host/product-api/src/types.ts:350](../../packages/host/product-api/src/types.ts#L350)
 
 ## VariableObjectConfig
 
@@ -1919,7 +1919,7 @@ export interface VariableObjectConfig {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:673](../../packages/host/product-api/src/types.ts#L673)
+源码：[packages/host/product-api/src/types.ts:674](../../packages/host/product-api/src/types.ts#L674)
 
 ## VariableStateDocument
 
@@ -1933,7 +1933,7 @@ export interface VariableStateDocument {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:352](../../packages/host/product-api/src/types.ts#L352)
+源码：[packages/host/product-api/src/types.ts:353](../../packages/host/product-api/src/types.ts#L353)
 
 ## VariableViewerTimeline
 
@@ -1945,7 +1945,7 @@ export interface VariableViewerTimeline {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:372](../../packages/host/product-api/src/types.ts#L372)
+源码：[packages/host/product-api/src/types.ts:373](../../packages/host/product-api/src/types.ts#L373)
 
 ## WebFetchMode
 
@@ -1953,7 +1953,7 @@ export interface VariableViewerTimeline {
 export type WebFetchMode = 'http' | 'deepseek_fetch_api';
 ```
 
-源码：[packages/host/product-api/src/types.ts:394](../../packages/host/product-api/src/types.ts#L394)
+源码：[packages/host/product-api/src/types.ts:395](../../packages/host/product-api/src/types.ts#L395)
 
 ## WebSearchMode
 
@@ -1961,7 +1961,7 @@ export type WebFetchMode = 'http' | 'deepseek_fetch_api';
 export type WebSearchMode = 'automatic' | 'provider_native' | 'tavily' | 'deepseek_search_api';
 ```
 
-源码：[packages/host/product-api/src/types.ts:393](../../packages/host/product-api/src/types.ts#L393)
+源码：[packages/host/product-api/src/types.ts:394](../../packages/host/product-api/src/types.ts#L394)
 
 ## WorkspaceFileEdit
 
@@ -1969,7 +1969,7 @@ export type WebSearchMode = 'automatic' | 'provider_native' | 'tavily' | 'deepse
 export type WorkspaceFileEdit = { kind: 'mkdir'; name: string; } | { kind: 'rename'; entry: WorkspaceFileSelection; name: string; } | { kind: 'delete'; entries: WorkspaceFileSelection[]; } | { kind: 'copy' | 'move'; entries: WorkspaceFileSelection[]; destination: string[]; };
 ```
 
-源码：[packages/host/product-api/src/types.ts:1180](../../packages/host/product-api/src/types.ts#L1180)
+源码：[packages/host/product-api/src/types.ts:1181](../../packages/host/product-api/src/types.ts#L1181)
 
 ## WorkspaceFileEntry
 
@@ -1984,7 +1984,7 @@ export interface WorkspaceFileEntry {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:1171](../../packages/host/product-api/src/types.ts#L1171)
+源码：[packages/host/product-api/src/types.ts:1172](../../packages/host/product-api/src/types.ts#L1172)
 
 ## WorkspaceFileExport
 
@@ -1992,7 +1992,7 @@ export interface WorkspaceFileEntry {
 export type WorkspaceFileExport = { kind: 'file'; name: string; mime: string; } | { kind: 'chunk'; data: string; } | { kind: 'complete'; };
 ```
 
-源码：[packages/host/product-api/src/types.ts:1185](../../packages/host/product-api/src/types.ts#L1185)
+源码：[packages/host/product-api/src/types.ts:1186](../../packages/host/product-api/src/types.ts#L1186)
 
 ## WorkspaceFileImport
 
@@ -2000,7 +2000,7 @@ export type WorkspaceFileExport = { kind: 'file'; name: string; mime: string; } 
 export type WorkspaceFileImport = { kind: 'ready'; offset: number; } | { kind: 'complete'; };
 ```
 
-源码：[packages/host/product-api/src/types.ts:1186](../../packages/host/product-api/src/types.ts#L1186)
+源码：[packages/host/product-api/src/types.ts:1187](../../packages/host/product-api/src/types.ts#L1187)
 
 ## WorkspaceFileSelection
 
@@ -2011,12 +2011,12 @@ export interface WorkspaceFileSelection {
 }
 ```
 
-源码：[packages/host/product-api/src/types.ts:1179](../../packages/host/product-api/src/types.ts#L1179)
+源码：[packages/host/product-api/src/types.ts:1180](../../packages/host/product-api/src/types.ts#L1180)
 
 ## 官方和平台类型
 
 官方类型从其对应的 DSH 公开包入口导入；平台类型使用 TypeScript 标准库。
 
-[锁定版本的官方接口目录](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/docs/subsystems/README.zh.md)
+[锁定版本的官方接口目录](https://github.com/deepseek-ai/deepseek-harness/blob/3c8592f5417a5cb74e52832ac656260f3a3b58ee/docs/subsystems/README.zh.md)
 
 `GenerateOptions`、`RemoteStream`、`Session`、`SessionId`

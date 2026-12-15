@@ -11,6 +11,8 @@ files:
   - '!resources/native/**/*'
   - '!resources/installer/**/*'
   - '!node_modules/pnpm/**/*'
+  # Match the pinned DSH desktop shell. Keep ordinary .map data and runtime code.
+  - '!node_modules/**/*.{js,cjs,mjs,ts,cts,mts,css}.map'
   - package.json
 
 extraResources:

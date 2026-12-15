@@ -681,12 +681,6 @@ export function useChatSessions({ conversations, persona, characters, modelConfi
 
   async function regenerateReply(options = {}) {
     if (!sessionId || chatBusy) return;
-    if (!modelConfig?.id || !modelConfig.model?.trim()) {
-      const message = tUi("未配置可用的对话模型，请先前往“模型配置”添加模型和 API 密钥。");
-      setStatus(message);
-      notifyRef.current?.("error", message);
-      return;
-    }
     if (!conversations) {
       const message = tUi("DSH 聊天服务尚未就绪");
       setStatus(message);

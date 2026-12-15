@@ -11,7 +11,8 @@ const host = new DshDesktopPluginHost({
   productMediaRoot: join(root, 'media'),
   presetTemplatePath: resolve('apps/desktop/resources/dsh/agent-preset-template/agent.cordis.yml'),
   agentPatchPath: resolve('apps/desktop/resources/dsh/desktop-agent.patch.yml'),
-  executablePath: process.execPath
+  executablePath: process.execPath,
+  onDiagnostic: chunk => process.stderr.write(chunk.replace(/([?&]token=)[^\s]+/g, '$1[omitted]')),
 })
 
 try {

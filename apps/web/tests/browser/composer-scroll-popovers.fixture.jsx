@@ -2,6 +2,7 @@ import { ConversationWidthControls } from '@deepseek-ai/dsh-client-ui-conversati
 import { createNativeConversationPresentation } from '../helpers/NativeConversationPresentationBase.jsx';
 import { ConversationContent } from '@deepseek-ai/dsh-client-ui-conversation/src/client/skeleton/ConversationContent.tsx';
 import { ConversationRoot } from '@deepseek-ai/dsh-client-ui-conversation/src/client/skeleton/ConversationRoot.tsx';
+import { createDocumentPortal } from '@deepseek-ai/dsh-client-ui-renderer/src/client/document-portal.tsx';
 import React, { useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ChatView, ActivityPill, UsagePill, ContextMeter, PermissionSelect } from 'official-scroll-popovers';
@@ -18,6 +19,7 @@ const createRenderNativeContent = createNativeConversationPresentation(Conversat
 
 installBrowserIconSprite();
 const noop = () => {};
+const DocumentPortal = createDocumentPortal(document);
 const hook = value => select => select(value);
 const empty = [];
 const listeners = new Set();
@@ -55,7 +57,7 @@ const chatProps = {
   useContextMenu: () => ({ getTriggerProps: () => ({}) }), useConnectionState: hook('connected'),
   useInteractionIds: hook(empty), dispatchInteraction: async () => {},
   useChatNodeProcess: noop, useChatGroup: noop, useConversation: hook({ views: { grouped: noop } }),
-  useSessions: hook({ byId: { 'synthetic-scroll-session': {} } }),
+  useSessions: hook({ byId: { 'synthetic-scroll-session': {} }, projectionsBySession: {} }),
   useProjection: key => key === 'inbox' ? { 'next-step': empty } : useProjection(key),
   usePresentation: hook({ foldCompletedTurns: false, stepGrouping: 'none' }),
   useStore: hook({ turnProcess: {} }), actions: { setTurnProcessOpen: noop }, t,
@@ -75,7 +77,7 @@ function Composer({ leadingAccessory, tall }) {
       <PermissionSelect locked={false} select={async () => true} usePermissionCatalog={hook({ value: catalog })} useProjection={useProjection} t={t} />
     </div>
     <div data-composer-stats style={{ display: 'flex', gap: 8, paddingTop: 8 }}>
-      <ActivityPill {...stats} /><UsagePill {...stats} /><ContextMeter useProjection={useProjection} t={t} />
+      <ActivityPill {...stats} /><UsagePill {...stats} /><ContextMeter useProjection={useProjection} t={t} Portal={DocumentPortal} />
     </div>
   </div>;
 }

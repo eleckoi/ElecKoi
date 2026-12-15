@@ -20,7 +20,8 @@ import { DEFAULT_CREATOR_INSTRUCTIONS } from '../../packages/shared/src/contract
 import { bundledHiddenToolTimeline } from '../../packages/host/product-data/src/HiddenToolTimelineFile'
 import { emptyEntry } from '../../packages/host/product-data/src/domain/settingLibraries/settingLibraryNormalization'
 import { ownerPeer } from '../support/owner-peer.js'
-import { Session, SessionId, SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
+import { SessionId, SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
+import { detachedSession } from '../helpers/dshSessionData.js'
 import { CREATOR_STUDIO_EVENT } from '../../packages/client/features/dsh-client-creator-studio/src/host/projection.mjs'
 import { ROLEPLAY_REPLY_TOOL } from '../../packages/client/features/dsh-client-roleplay/src/host/roleplay-reply-tool.mjs'
 
@@ -288,7 +289,7 @@ it.each(['desktop', 'android'])('%s sends preset custom positions while regenera
   await invoke('editMessage', { eventSeq: compactedReply.addressSeq, role: 'assistant', content: compactionEdit })
   const { agent: compactingAgent } = await f.ctx.sessionController.resolveAgent(sessionId)
   const compaction = await f.ctx.commands.execute(compactingAgent, '/compact', [], new AbortController().signal)
-  expect(compaction.result.kind).toBe('success')
+  expect(compaction.result.kind, JSON.stringify(compactingAgent.session.snapshotEvents().findLast(event => event.type === 'compaction/end')?.data)).toBe('success')
   const compactedHistory = compactionRequests.at(-1)
   const compactedCall = compactedHistory.flatMap(message => message.content).find(block =>
     block.type === 'tool-call' && block.name === ROLEPLAY_REPLY_TOOL)
@@ -430,12 +431,27 @@ it.each(['desktop', 'android'])('%s keeps associated variable configuration live
   expect(ctx.eleckoiProductData.readAuthorConversationState(chat.conversation.id).initialVariableStateJson).toBe(initial)
 }, 120000)
 
-it.each(['desktop', 'android'])('%s keeps authored removals out of actual model tool results while committing runtime additions', async platform => {
+it.each(['desktop', 'android'])('%s sends clean setting and variable schemas and keeps authored removals out of model results', async platform => {
   const root = mkdtempSync(join(tmpdir(), 'eleckoi-variable-removal-profile-'))
   cleanups.push(() => rm(root, { recursive: true, force: true, maxRetries: 3 }))
   let f = await start(platform, root), ctx = f.ctx, step = 0
-  const checkToolDescription = tool => expect(tool?.description).toMatch(
-    /^接下来必须思考下一步要不要调用 eleckoi_roleplay_reply 工具，务必按 <roleplay_output_protocol> 判断本轮是否需要调用该工具，严禁绕过该工具直接输出任何有关角色的回复内容。/)
+  const toolDescriptionStarts = {
+    eleckoi_glob_setting_files: '按 Glob 查找当前对话可读取的虚拟设定文件。',
+    eleckoi_grep_setting_files: '用正则搜索当前对话虚拟设定文件',
+    eleckoi_read_setting_files: '按完整路径读取当前可用的虚拟设定文件。',
+    eleckoi_apply_setting_patch: '对当前对话的角色虚拟设定执行一个文件操作',
+    eleckoi_glob_variables: '使用 Glob 查找虚拟变量路径。',
+    eleckoi_grep_variables: '用正则搜索变量路径',
+    eleckoi_read_variables: '按 JSON Pointer 读取当前回合变量',
+    eleckoi_apply_variable_patch: '修改剧情运行时变量值。'
+  }
+  function checkToolDescriptions(tools) {
+    for (const [name, start] of Object.entries(toolDescriptionStarts)) {
+      const description = tools.find(tool => tool.name === name)?.description
+      expect(description?.startsWith(start), name).toBe(true)
+      expect(description, name).not.toMatch(/roleplay_output_protocol|eleckoi_roleplay_reply/)
+    }
+  }
   class Adapter extends LlmAdapter {
     async resolveModel(provider, id) { return { provider, id, name: id, context: { contextWindow: 1000000 }, defaultMaxTokens: 8192 } }
     async listModels(provider) { return [await this.resolveModel(provider, 'synthetic-removal-model')] }
@@ -446,6 +462,7 @@ it.each(['desktop', 'android'])('%s keeps authored removals out of actual model 
         [['eleckoi_apply_variable_patch', { operations: [{ op: 'insert', path: '/status/newRuntime', value: 12 }] }]],
       ]
       const current = step++
+      if (current === 0) checkToolDescriptions(options.tools)
       if (current > 0 && current <= calls.length) {
         const userIndex = options.messages.findLastIndex(message => message.source.kind === 'user')
         const protocol = options.messages[userIndex + 1].content[0].text
@@ -478,7 +495,6 @@ it.each(['desktop', 'android'])('%s keeps authored removals out of actual model 
       }
       if (current < calls.length) {
         for (const [index, [name, args]] of calls[current].entries()) {
-          checkToolDescription(options.tools.find(tool => tool.name === name))
           const block = { type: 'tool-call', id: `synthetic-removal-${current}-${index}`, name, arguments: JSON.stringify(args) }
           yield { type: 'block-start', index, blockType: 'tool-call' }
           yield { type: 'tool-call-delta', index, id: block.id, name, argumentsDelta: block.arguments }
@@ -508,10 +524,7 @@ it.each(['desktop', 'android'])('%s keeps authored removals out of actual model 
   agent.followup(createUserMessage({ content: [{ type: 'text', text: '合成变量修改输入' }], source: { kind: 'user' } }))
   await agent.whenIdle(); await ctx.eleckoiConversationLifecycle.drain(chat.conversation.id)
   expect(agent.session.snapshotEvents().findLast(event => event.type === 'turn/end').data.reason).toEqual({ kind: 'completed' })
-  const loggedTools = agent.session.requestHeader().tools
-  for (const name of ['eleckoi_glob_setting_files', 'eleckoi_glob_variables']) {
-    checkToolDescription(loggedTools.find(tool => tool.name === name))
-  }
+  checkToolDescriptions(agent.session.requestHeader().tools)
   expect(step).toBe(4)
   expect(JSON.parse(data.readAuthorConversationState(chat.conversation.id).currentVariableStateJson)).toEqual({ status: { ...original.status, newRuntime: 12 } })
   await f.close(); f = await start(platform, root); ctx = f.ctx; install()
@@ -534,7 +547,7 @@ it('deletes workspace Session trees, durable membership and results, and keeps u
   await ctx.eleckoiCreatorStudioSessionsApi.delete(ordinary.sessionId)
   expect((await ctx.sessionController.list({})).items.some(item => item.sessionId === ordinary.sessionId)).toBe(false)
   const childId = SessionId('synthetic-deleted-child')
-  const child = Session.create(childId, [], { ...Session.create(childId).header, cwd: workspace.path,
+  const child = detachedSession(ctx, childId, [], { ...detachedSession(ctx, childId).header, cwd: workspace.path,
     parentSession: SessionId(created.sessionId), origin: 'subagent', delegationDepth: 1 })
   const handle = await ctx.sessionPersistence.create(child.header)
   await handle.flush(); await handle.close()
@@ -605,18 +618,24 @@ it.each(['desktop', 'android'])('%s replaces the edited default Creator once and
   ctx.llm.registerAdapter(['synthetic-creator-upgrade'], new Adapter())
   await ctx.agentDefaultModel.saveSelection({ provider: 'synthetic-creator-upgrade', model: 'synthetic-creator-upgrade' })
   const studio = await ctx.eleckoiCreatorStudioRuntime.create('')
+  expect(studio.presetId).toBe(id)
   const resolved = await ctx.sessionController.resolveAgent(studio.sessionId)
   if ('error' in resolved) throw resolved.error
   resolved.agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Synthetic upgraded request' }], source: { kind: 'user' } }))
   await resolved.agent.whenIdle()
   expect(resolved.agent.session.snapshotEvents().findLast(event => event.type === 'turn/end').data.reason).toEqual({ kind: 'completed' })
   expect(requests).toHaveLength(1)
-  expect(requests[0].tools.map(tool => tool.name)).not.toContain('run_code')
-  expect(requests[0].tools.map(tool => tool.name)).not.toContain('eleckoi_roleplay_reply')
-  expect(requests[0].tools.map(tool => tool.name)).toEqual(expect.arrayContaining([
+  const tools = requests[0].tools
+  const names = tools.map(tool => tool.name)
+  expect(names).not.toContain('run_code')
+  expect(names).not.toContain('eleckoi_roleplay_reply')
+  expect(names).toEqual(expect.arrayContaining([
     'eleckoi_list_toolsets', 'eleckoi_describe_toolset', 'eleckoi_call_capability',
-    'read', 'edit', 'working_directory', 'todo_write', 'skill', 'subagent', 'plugin_manager',
+    'read', 'edit', 'todo_write', 'skill', 'subagent', 'plugin_manager',
   ]))
+  // The official shell tool now declares the per-command working directory itself.
+  const shell = tools.find(tool => tool.name === (process.platform === 'win32' ? 'pwsh' : 'bash'))
+  expect(shell?.parameters.properties.workdir).toMatchObject({ type: 'string' })
   expect(JSON.stringify(requests[0].messages)).toContain(DEFAULT_CREATOR_INSTRUCTIONS)
   const system = JSON.stringify(requests[0].messages.filter(message => message.role === 'system'))
   expect(system).not.toMatch(/roleplay_output_protocol|eleckoi_roleplay_reply|当前预设已关闭角色扮演正文/)
@@ -657,7 +676,7 @@ it.each(['desktop', 'android'])('%s keeps Studio APIs and model turns available 
   ctx.llm.registerAdapter(['synthetic-tool-switches'], new Adapter())
   await ctx.agentDefaultModel.saveSelection({ provider: 'synthetic-tool-switches', model: 'synthetic-tool-switches' })
   const blockedTools = new Map([
-    ['builtin:workspace', ['edit', 'write', 'apply_patch', 'bash', 'pwsh', 'working_directory']],
+    ['builtin:workspace', ['edit', 'write', 'apply_patch', 'bash', 'pwsh']],
     ['builtin:workflow', ['todo_write', 'job_output', 'schedule_create', 'get_goal', 'create_goal', 'workflow']],
     ['builtin:collaboration', ['subagent', 'subagent_fork', 'send_message', 'list_agents']],
     ['builtin:web', ['web_search', 'web_fetch']],
@@ -691,9 +710,9 @@ it.each(['desktop', 'android'])('%s keeps Studio APIs and model turns available 
   expect(diagnostics).not.toContain('ElecKoi 会话运行状态提交失败')
   expect(diagnostics).not.toMatch(/session projection cache: (?:turn\/end|detach) write .*failed/)
   const reopened = await start(platform, root)
-  const cache = reopened.ctx.sessionProjectionCache.cachedSnapshot(lastCompleted.header, ['eleckoiCreatorStudio'])
-  expect(cache?.values.eleckoiCreatorStudio).toEqual({ presetId: preset.id, characterId: '' })
-  expect(cache.asOfSeq).toBeGreaterThanOrEqual(lastCompleted.seq)
+  const cached = reopened.ctx.sessionProjectionCache.checkpointRowsForHeader(lastCompleted.header)?.eleckoiCreatorStudio
+  expect(cached?.val).toEqual({ presetId: preset.id, characterId: '' })
+  expect(cached.seq).toBeGreaterThanOrEqual(lastCompleted.seq)
   expect(reopened.ctx.eleckoiProductData.readAgentPreset(preset.id)).toEqual(disabledPreset)
   const catalog = await reopened.ctx.typertGateway.invoke({ peer: ownerPeer(reopened.ctx), namespace: 'eleckoiCreatorStudioSessions', method: 'list', args: {} })
   expect(catalog).toHaveLength(7)
@@ -749,7 +768,7 @@ it.each(['desktop', 'android'])('%s keeps Studio available when an interrupted o
     const header = { id, version: SESSION_FORMAT_VERSION, createdAt: 1, isSeeded: false, cwd: join(root, 'workspace'), agentPreset: legacyId }
     const handle = await f.ctx.sessionPersistence.create(header)
     try {
-      const session = Session.create(id, [], header, undefined, f.ctx.sessions.messageProjections)
+      const session = detachedSession(f.ctx, id, [], header, undefined, f.ctx.sessions.messageProjections)
       if (complete) {
         session.append(CREATOR_STUDIO_EVENT, { presetId: 'agent-preset-creator', characterId: '' }, { ignorable: true })
         session.append('turn/start', { turn: 1 })
@@ -773,7 +792,7 @@ it.each(['desktop', 'android'])('%s keeps Studio available when an interrupted o
     const log = await complete.read()
     expect(log.events.findLast(event => event.type === 'agent-preset/selected').data.agentPreset).toBe('eleckoi-creator-active')
     expect(log.events.find(event => event.type === CREATOR_STUDIO_EVENT).data).toEqual({ presetId: 'agent-preset-creator', characterId: '' })
-    const restored = Session.fromRestore(complete.id, log.events, complete.header, complete.inheritedEventCount, log.eventState, f.ctx.sessions.messageProjections)
+    const restored = detachedSession(f.ctx, complete.id, log.events, complete.header, complete.inheritedEventCount, f.ctx.sessions.messageProjections)
     expect(restored.deriveMessages()[0].content).toEqual([{ type: 'image', attachment: image, offloaded: true }])
   } finally { await complete.close() }
   const interrupted = await f.ctx.sessionPersistence.open(SessionId('synthetic-interrupted-old-studio'), 'read')
@@ -989,7 +1008,8 @@ it('desktop compacts image and text history after switching away from an unavail
   const control = await makeHistory('A history with a live previous provider. '.repeat(60), image)
   await send(control, 'One more message before compaction.')
   await ctx.eleckoiConversationModelsApi.select(control.conversation.id, selected)
-  expect((await compact(control.agent)).kind).toBe('success')
+  const controlCompaction = await compact(control.agent)
+  expect(controlCompaction.kind, JSON.stringify(control.agent.session.snapshotEvents().findLast(event => event.type === 'compaction/end')?.data)).toBe('success')
   expect(requests.at(-1)).toMatchObject({ purpose: 'compaction', provider: previous.provider, model: previous.model, reasoningEffort: 'high' })
   expect(imageBlocks(requests.at(-1))).toEqual([{ type: 'image', attachment: image }])
   const summaryMessages = requests.at(-1).messages

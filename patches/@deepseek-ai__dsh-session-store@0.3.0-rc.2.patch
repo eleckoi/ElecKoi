@@ -1,0 +1,23 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -878,6 +878,7 @@
+ 	const dataSnapshot = snapshotJsonValue(data);
+ 	if (dataSnapshot === void 0) throw new Error(`${subject} carries non-JSON-serializable data`);
+ 	const surface = snapshotJsonValue({
++		...opts?.ignorable === void 0 ? {} : { ignorable: opts.ignorable },
+ 		...sourceEventSeqs === void 0 ? {} : { sourceEventSeqs },
+ 		...surfaceOp === void 0 ? {} : { surfaceOp }
+ 	});
+diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+--- a/lib/types/index.d.ts
++++ b/lib/types/index.d.ts
+@@ -135,7 +135,7 @@
+     get seq(): SessionLogOffset;
+     get currentBatchPublication(): SessionEvent | undefined;
+     append(inputs: readonly SessionEventInput[]): readonly SessionEvent[];
+-    append<T extends SessionEventType>(type: T, data: SessionEventMap[T], ...opts: T extends SurfaceEventType ? [opts: SurfaceIntent<T>] : []): SessionEvent<T>;
++    append<T extends SessionEventType>(type: T, data: SessionEventMap[T], ...opts: T extends SurfaceEventType ? [opts: SurfaceIntent<T> & { ignorable?: true }] : [opts?: { ignorable: true }]): SessionEvent<T>;
+     /**
+      * Require announced membership for store-owned Sessions and refuse reentrant publication.
+      * @returns the current store attachment, or undefined for an independent Session.

@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "upstreamCommit": "9c2670d3bce5275e0d1610272958121af87787bb",
+  "upstreamCommit": "3c8592f5417a5cb74e52832ac656260f3a3b58ee",
   "package": "@deepseek-ai/dsh-session-persistence-jsonl",
-  "version": "0.2.2-rc.5",
+  "version": "0.3.0-rc.2",
   "file": "lib/index.js",
-  "sourceSha256": "473b85d9687a782b5720d8cef476e8af9363f816f293c860393365718abaad44",
+  "sourceSha256": "72b748eadf67f2f0ecf2aa666f2a09a37d60e7c96a983df1d854f57c92e6b834",
   "helper": "android-file-publication.mjs",
   "replacements": [
     {

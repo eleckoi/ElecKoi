@@ -53,7 +53,7 @@ app.whenReady().then(async () => {
           const sample=node=>{const r=node.getBoundingClientRect(),s=getComputedStyle(node);return {width:r.width,height:r.height,background:s.backgroundColor}};
           const range=document.createRange();range.selectNodeContents(label);
           return {track:sample(toggle),thumb:sample(toggle.firstElementChild),reference:sample(document.querySelector('.reference-switch')),referenceThumb:sample(document.querySelector('.reference-switch > span')),
-            labelLines:range.getClientRects().length,accents:[...document.querySelectorAll('.model-input-capabilities input,.model-directory-toggle input')].map(node=>getComputedStyle(node).accentColor),referenceAccent:getComputedStyle(document.querySelector('.reference-checkbox input')).accentColor};
+            labelLines:range.getClientRects().length,accents:[...document.querySelectorAll('.model-input-capabilities input')].map(node=>getComputedStyle(node).accentColor),referenceAccent:getComputedStyle(document.querySelector('.reference-checkbox input')).accentColor};
         })()`);
         await evaluate(`document.querySelector('.model-capability-toggle [role=switch]').click()`);
         await wait(`!document.querySelector('.model-input-capabilities').disabled`);

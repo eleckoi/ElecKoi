@@ -1,0 +1,7 @@
+{
+  "excludedPackageFamilies": [
+    "@deepseek-ai/libreoffice-kit",
+    "@deepseek-ai/dsh-cua-macos",
+    "@deepseek-ai/dsh-cua-windows"
+  ]
+}

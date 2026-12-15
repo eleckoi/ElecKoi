@@ -1,0 +1,130 @@
+diff --git a/dist/api/anthropic-messages.js b/dist/api/anthropic-messages.js
+--- a/dist/api/anthropic-messages.js
++++ b/dist/api/anthropic-messages.js
+@@ -1049,6 +1049,7 @@
+         ];
+     }
+     // Temperature is incompatible with extended thinking and unsupported on Claude Opus 4.7+.
++    if (options?.topP !== undefined) params.top_p = options.topP;
+     if (options?.temperature !== undefined &&
+         !options?.thinkingEnabled &&
+         model.compat?.supportsMidConvoEffort !== true &&
+diff --git a/dist/api/azure-openai-responses.js b/dist/api/azure-openai-responses.js
+--- a/dist/api/azure-openai-responses.js
++++ b/dist/api/azure-openai-responses.js
+@@ -148,6 +148,7 @@
+     if (options?.maxTokens) {
+         params.max_output_tokens = Math.max(options.maxTokens, OPENAI_RESPONSES_MIN_OUTPUT_TOKENS);
+     }
++    if (options?.topP !== undefined) params.top_p = options.topP;
+     if (options?.temperature !== undefined) {
+         params.temperature = options?.temperature;
+     }
+diff --git a/dist/api/google-generative-ai.js b/dist/api/google-generative-ai.js
+--- a/dist/api/google-generative-ai.js
++++ b/dist/api/google-generative-ai.js
+@@ -286,6 +286,7 @@
+     const initialSystemMessage = getInitialSystemMessage(context.messages);
+     const currentTools = getCurrentTools(context.messages);
+     const generationConfig = {};
++    if (options.topP !== undefined) generationConfig.topP = options.topP;
+     if (options.temperature !== undefined) {
+         generationConfig.temperature = options.temperature;
+     }
+diff --git a/dist/api/google-vertex.js b/dist/api/google-vertex.js
+--- a/dist/api/google-vertex.js
++++ b/dist/api/google-vertex.js
+@@ -359,6 +359,7 @@
+     const initialSystemMessage = getInitialSystemMessage(context.messages);
+     const currentTools = getCurrentTools(context.messages);
+     const generationConfig = {};
++    if (options.topP !== undefined) generationConfig.topP = options.topP;
+     if (options.temperature !== undefined) {
+         generationConfig.temperature = options.temperature;
+     }
+diff --git a/dist/api/mistral-conversations.js b/dist/api/mistral-conversations.js
+--- a/dist/api/mistral-conversations.js
++++ b/dist/api/mistral-conversations.js
+@@ -359,6 +359,7 @@
+     // Strict tools are opt-in: Mistral Large 4 can go silent for minutes before a strict tool call (#12148).
+     if (currentTools.length > 0)
+         payload.tools = toFunctionTools(currentTools, model.compat?.supportsStrictMode ?? false);
++    if (options?.topP !== undefined) payload.top_p = options.topP;
+     if (options?.temperature !== undefined)
+         payload.temperature = options.temperature;
+     if (options?.maxTokens !== undefined)
+diff --git a/dist/api/openai-completions.js b/dist/api/openai-completions.js
+--- a/dist/api/openai-completions.js
++++ b/dist/api/openai-completions.js
+@@ -388,6 +388,11 @@
+                             if (!block.name && name) {
+                                 block.name = name;
+                             }
++                            // Gemini OpenAI-compatible endpoints require this signature on replay.
++                            const geminiThoughtSignature = toolCall.extra_content?.google?.thought_signature;
++                            if (typeof geminiThoughtSignature === "string" && geminiThoughtSignature.length > 0) {
++                                block.thoughtSignature = geminiThoughtSignature;
++                            }
+                             let delta = "";
+                             const input = state.input;
+                             if (toolCall.function?.arguments && input.kind === "json") {
+@@ -540,6 +545,7 @@
+             params.max_completion_tokens = options.maxTokens;
+         }
+     }
++    if (options?.topP !== undefined) params.top_p = options.topP;
+     if (options?.temperature !== undefined) {
+         params.temperature = options.temperature;
+     }
+@@ -967,6 +973,9 @@
+                             },
+                         };
+                     }
++                    const geminiThoughtSignature = tc.thoughtSignature && !decodeLegacyToolCallReasoningDetail(tc.thoughtSignature)
++                        ? tc.thoughtSignature
++                        : undefined;
+                     return {
+                         id: tc.id,
+                         type: "function",
+@@ -974,6 +983,7 @@
+                             name: tc.name,
+                             arguments: JSON.stringify(tc.arguments),
+                         },
++                        ...(geminiThoughtSignature && { extra_content: { google: { thought_signature: geminiThoughtSignature } } }),
+                     };
+                 });
+             }
+diff --git a/dist/api/openai-responses.js b/dist/api/openai-responses.js
+--- a/dist/api/openai-responses.js
++++ b/dist/api/openai-responses.js
+@@ -268,6 +268,7 @@
+     if (options?.maxTokens && compat.supportsMaxOutputTokens && !omitUnsupportedFields) {
+         params.max_output_tokens = Math.max(options.maxTokens, OPENAI_RESPONSES_MIN_OUTPUT_TOKENS);
+     }
++    if (options?.topP !== undefined && !omitUnsupportedFields) params.top_p = options.topP;
+     if (options?.temperature !== undefined && !omitUnsupportedFields) {
+         params.temperature = options?.temperature;
+     }
+diff --git a/dist/api/simple-options.js b/dist/api/simple-options.js
+--- a/dist/api/simple-options.js
++++ b/dist/api/simple-options.js
+@@ -31,6 +31,7 @@
+ export function buildBaseOptions(model, context, options, apiKey) {
+     const samplingParams = resolveSamplingParams(model, options?.reasoning ?? "off", options?.samplingParams);
+     return {
++        topP: options?.topP,
+         temperature: options?.temperature,
+         samplingParams,
+         maxTokens: clampMaxTokensToContext(model, context, options?.maxTokens ?? model.maxTokens),
+diff --git a/dist/types.d.ts b/dist/types.d.ts
+--- a/dist/types.d.ts
++++ b/dist/types.d.ts
+@@ -108,6 +108,8 @@
+     maxRetryDelayMs?: number;
+ }
+ export interface StreamOptions extends ProviderRequestOptions<Model<Api>> {
++    /** Nucleus sampling cutoff for adapters that support it. */
++    topP?: number;
+     /**
+      * Optional callback invoked after each HTTP response is received, including error responses and
+      * responses to retried attempts. Successful responses are reported before their body stream is consumed.

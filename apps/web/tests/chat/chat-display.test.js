@@ -57,13 +57,15 @@ describe("chat display preferences", () => {
     expect(css['--rp-user-tint']).toBe('light-dark(var(--dsw-static-neutral-50), var(--dsw-alias-bg-layer-1))');
     expect(css['--rp-backdrop-tint']).toBe('var(--dsw-alias-bg-module-platform)');
     expect(css['--rp-user-opacity']).toBe(css['--rp-assistant-opacity']);
+    expect(css['--rp-bubble-filter']).toBe('none');
     for (const patch of [{ backdrop_blur: 41 }, { bubble_blur: -1 }, { user_bubble_opacity: 101 }, { assistant_bubble_tint: 'red' }]) {
       expect(chatDisplayPreferencesSchema.safeParse({ ...DEFAULT_CHAT_DISPLAY_PREFERENCES, roleplay_style: patch }).success).toBe(false);
     }
-    const custom = roleplayStyleCssVariables({ user_bubble_tint: '#987654', backdrop_blur: 0 });
+    const custom = roleplayStyleCssVariables({ user_bubble_tint: '#987654', backdrop_blur: 0, bubble_blur: 8 });
     expect(custom['--rp-user-tint']).toBe('#987654');
     expect(custom['--rp-assistant-tint']).toBe(css['--rp-assistant-tint']);
     expect(custom['--rp-backdrop-blur']).toBe('0px');
+    expect(custom['--rp-bubble-filter']).toBe('blur(8px)');
   });
   it('retains roleplay style across layout switching, toggles, and Agent profile resets', () => {
     let saved = structuredClone(DEFAULT_CHAT_DISPLAY_PREFERENCES);

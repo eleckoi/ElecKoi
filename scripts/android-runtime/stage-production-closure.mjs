@@ -3,6 +3,12 @@ import { cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFi
 import { createRequire } from 'node:module'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 
+const { excludedPackageFamilies } = JSON.parse(readFileSync(new URL('./runtime-package-policy.json', import.meta.url), 'utf8'))
+
+export function isExcludedAndroidPackage(name) {
+  return excludedPackageFamilies.some(family => name === family || name.startsWith(family + '-'))
+}
+
 /** Stage the current dependency graph; equal versions do not imply equal patched bytes. */
 export function prepareProductionClosure(repo, output, { reuse = false } = {}) {
   const buildRoot = resolve(repo, 'build/android-runtime')
@@ -41,6 +47,7 @@ export function stageProductionClosure(repo, output, { links = true, reuseFrom =
     const edges = new Set([...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.peerDependencies ?? {}),
       ...Object.keys(manifest.optionalDependencies ?? {})])
     for (const name of edges) {
+      if (isExcludedAndroidPackage(name)) continue
       const optional = name in (manifest.optionalDependencies ?? {}) || manifest.peerDependenciesMeta?.[name]?.optional === true
       // Some npm dependencies (buffer, util) share names with Node builtins;
       // querying their name yields null although the installed package exists.

@@ -10,7 +10,7 @@
 
 PC 空会话显示居中的新会话首页，共用原来的官方输入框与工作区选择器。是否为空以官方 Session 的 `blank` 状态为准；选择工作区后可以提前创建空会话及日志，首次对话轮次开始才进入正文和视图标签。首页的预设菜单只列出 `purpose=creator` 的产品预设，选择仍修改全局创作预设。同工作区重复新建会复用当前空会话，创建新会话通过正式 `workspaceId` 挂入工作区，不以工作目录相同推断成员归属。切换工作区沿各会话保存各自的输入草稿。
 
-工具可以新建空角色并设为编辑目标；已有角色的资料与原稿工具绑定工作室选定的角色。开发插件不要求选择角色。共享全局配置不要求先选择角色；创作工具不开放预设修改，presetPrompts 只读当前创作预设。角色不是工作室要扮演的身份。角色扮演的分支设定和聊天变量不通过这些原稿工具修改。
+工具可以新建空角色并设为编辑目标；已有角色的资料与原稿工具绑定工作室选定的角色，工作室继续以普通对话协助编辑。开发插件、共享全局配置和角色扮演预设编辑均可直接操作。当前创作预设的 AI 选读提示词由 `presetPrompts` 提供只读查询。角色扮演的分支设定和聊天变量有各自的入口。
 
 工作室的请求配置和工具执行只作用于所属 DSH 预设作用域中的 Agent。共享模型事件先按正式作用域链核对请求归属，其他角色会话和工作室预设直接继续原请求。会话属于当前作用域时，再校验其正式创作预设绑定；绑定异常明确报错，不套用其他会话的预设或目标。
 
@@ -33,6 +33,7 @@ PC 空会话显示居中的新会话首页，共用原来的官方输入框与�
 | 领域 | 操作 |
 | --- | --- |
 | `character` | `list`、`create`、`read`、`update`；登场角色 `create_cast_member`、`update_cast_member`、`remove_cast_member`；开场白 `read_openings`、`save_openings`；工作室转卡 `inspect_tavern_card`、`import_tavern_card`、`export_card` |
+| `roleplayPresets` | `list`、`read`、`read_entries`、`update`、`update_entries`、`edit_entry`、`create_entry`、`remove_entry` |
 | `settings` | `list`、`read`、`read_many`、`create`、`update`、`update_many`、`edit`、`remove`、`create_group`、`update_group`、`remove_group`；角色完整配置另有 `read_library`、`save_library`；全局库另有 `create_library`、`update_library`、`remove_library` |
 | `variables` | `list`、`read`、`read_many`、`create_version`、`switch_version`、`create`、`update`、`remove`、`create_object`、`update_object`、`remove_object`、`update_schema`、`validate_schema` |
 | `scripts` | `list`、`read`、`read_many`、`create`、`update`、`remove`、`create_folder`、`update_folder`、`remove_folder`、`move`、`configure` |
@@ -52,6 +53,10 @@ PC 空会话显示居中的新会话首页，共用原来的官方输入框与�
 用 `skill` 加载 `eleckoi-convert-tavern-card`。在 `character` 组发现实际调用参数，先读原卡，再通过正式导入器新建角色。通过现有创作能力适配脚本、正则、变量与玩法，完成后可以导出 ElecKoi PNG 或 ZIP，并用正式 `present` 工具交付文件。转卡知识直接维护在技能 Markdown 中。
 
 ### 读写范围
+
+用 `roleplayPresets.list` 查角色扮演预设及当前全局选择，以准确的 `presetId` 调用 `read` 查看资料和提示词目录。需要正文时，用 `read_entries` 按目录中的准确编号读取原稿。写入把最近一次同预设读取或成功写入得到的 `revision` 作为 `expectedRevision`，省略外层 `character_id`。发现冲突时重新读取。
+
+`update` 可修改名称、作者名称和使用说明。`update_entries` 按编号批量更新提示词字段，`edit_entry` 按准确原文替换正文片段，`create_entry` 新增普通提示词，`remove_entry` 移除指定普通提示词。新条目默认停用触发规则。共享的「隐藏工具调用过程」条目只读。变更保存到目标预设的当前版本，使用该预设的后续角色对话读取新内容。
 
 全局配置有直接读写入口，无需先选择角色，也无需绕到命名版本。三组均沿用 `eleckoi_call_capability`，不增加独立 AI 工具或工具组。
 

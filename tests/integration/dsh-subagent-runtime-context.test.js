@@ -1,4 +1,4 @@
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { runtimeContextsFor } from '../helpers/runtime-contexts.js'
 import { streamRoleplayReply } from '../helpers/tool-call.js'
 import { createVariableIdentities } from '../../packages/shared/src/foundation/variables/identity'

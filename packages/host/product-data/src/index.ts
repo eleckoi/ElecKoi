@@ -35,6 +35,7 @@ import type { ConversationRuntimeState, ConversationStateSnapshot } from '@produ
 import { resolveConversationSeed } from '@product-data/domain/conversations/conversationSeed'
 import { CreatorProjectRepository } from '@product-data/domain/creatorStudio/CreatorProjectRepository'
 export { creatorCapabilities, creatorToolsets, creatorAuthoringInstructions } from '@product-data/domain/creatorStudio/capabilities'
+export { roleplayPresetCapabilities, roleplayPresetToolset } from '@product-data/domain/creatorStudio/roleplayPresetCapabilities'
 export { readSillyTavernCard } from '@product-data/domain/characterTransfer/characterCardFormats'
 import { CharacterAssetRepository } from '@product-data/domain/characterAssets'
 import { FrontendIndex, FrontendProjectRepository } from '@product-data/domain/frontends'
@@ -1345,12 +1346,12 @@ class ProductDataStore {
     return { preset, settingLibrary: projectAgentPresetRuntimeContext(preset), historyCompactionInstructions: presetHistoryCompactionInstructions(preset.entries) }
   }
 
-  updateAgentPresetEntries(presetId: string, updates: SettingLibraryEntryUpdate[]) {
+  updateAgentPresetEntries(presetId: string, updates: SettingLibraryEntryUpdate[] | ((current: AgentPreset) => SettingLibraryEntryUpdate[])) {
     this.databaseRepositories()
     return this.requirePresets().updateEntries(presetId, updates)
   }
 
-  saveAgentPreset(preset: AgentPreset, expectedRegexRules: RegexRule[], scriptLibrary?: ScriptLibrary, expectedPrompt?: string): AgentPreset {
+  saveAgentPreset(preset: AgentPreset, expectedRegexRules: RegexRule[] | undefined, scriptLibrary?: ScriptLibrary, expectedPrompt?: string): AgentPreset {
     this.databaseRepositories()
     if (!scriptLibrary) return this.requirePresets().save(preset, expectedRegexRules, expectedPrompt)
     if (scriptLibrary.scope !== 'preset' || scriptLibrary.ownerId !== preset.id) throw new DesktopError(ELECKOI_FAILURE_CODES.stateMismatch, '预设脚本库归属不匹配。', { what: '脚本库与预设的归属' })

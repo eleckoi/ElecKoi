@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { DisclosureRow, IconAppsAddOutlineRegular, IconArchiveCheckOutlineRegular, IconCodeOutlineRegular,
   IconEditOutlineRegular, IconFlatListOutlineRegular, IconFolderOpenOutlineRegular, IconInfoOutlineRegular,
-  IconPlayOutlineRegular, IconProjectAddOutlineRegular, IconSearchOutlineRegular, IconShieldOutlineRegular,
+  IconPlayOutlineRegular, IconProjectAddOutlineRegular, IconSearchOutlineMedium, IconShieldOutlineRegular,
   IconTrashOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives';
 import { useProductTranslation } from '../../../app/i18n/ProductLocaleContext.jsx';
 import { ReadSettingIcon } from '../../../ui/icons/elecKoiMessageIcons.jsx';
@@ -10,7 +10,7 @@ import { creatorToolPresentation } from '../model/creatorToolPresentation.js';
 import '../styles/creator-tool-results.css';
 
 const icons = { list: IconFlatListOutlineRegular, info: IconInfoOutlineRegular, read: ReadSettingIcon,
-  search: IconSearchOutlineRegular, edit: IconEditOutlineRegular, add: IconAppsAddOutlineRegular,
+  search: IconSearchOutlineMedium, edit: IconEditOutlineRegular, add: IconAppsAddOutlineRegular,
   folder: IconProjectAddOutlineRegular, move: IconFolderOpenOutlineRegular, remove: IconTrashOutlineRegular,
   check: IconShieldOutlineRegular, test: IconPlayOutlineRegular, version: IconArchiveCheckOutlineRegular };
 

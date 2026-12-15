@@ -50,7 +50,7 @@ export function installConversationContext(agent, snapshotRoot, previews, runtim
     const instructions = roleplaySessionInstructions({ ...snapshot, conversationContext }, illustration)
     return {
       ...assembly,
-      sections: [{ name: 'eleckoi:session-instructions', text: instructions, interpolate: false }]
+      sections: [{ name: 'eleckoi:session-instructions', order: 0, text: instructions, interpolate: false }]
     }
   })
   // RETIRE WHEN: DSH can price the final projected request and rebuild it after

@@ -2,7 +2,7 @@ import { useProductTranslation } from "../../../app/i18n/ProductLocaleContext.js
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { DisclosureRow, IconChevronLeftOutlineRegular,
-  IconCodeOutlineRegular, IconSearchOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives';
+  IconCodeOutlineRegular, IconSearchOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives';
 import { ReadSettingIcon, SearchSettingIcon } from '../../../ui/icons/elecKoiMessageIcons.jsx';
 import { parseToolJson, resultMatchesQuery, roleplayToolDefinition, roleplayToolResult } from '../model/roleplayToolResults.js';
 import { ResultReadingBadge, ToolResultDetail } from './RoleplayToolDetail.jsx';
@@ -66,7 +66,7 @@ export function ToolResultBrowser({ result, callId }) {
     requestAnimationFrame(() => scrollRef.current?.querySelector(`[data-result-index="${next}"]`)?.focus());
   };
   return <div className="roleplay-result-browser" data-reading={reading || undefined} data-result-count={result.entries.length}>
-    <div className="roleplay-result-toolbar"><label htmlFor={id}><IconSearchOutlineRegular size={14} /><input id={id} type="search"
+    <div className="roleplay-result-toolbar"><label htmlFor={id}><IconSearchOutlineMedium size={14} /><input id={id} type="search"
       value={query} placeholder={tUi("在本次结果中查找")} aria-label={tUi("在本次结果中查找")} onChange={event => { setQuery(event.target.value); setActiveIndex(0); if (scrollRef.current) scrollRef.current.scrollTop = 0; }} /></label>
       <span aria-live="polite">{deferredQuery.trim() ? `${entries.length} / ` : ''}{result.entries.length}{tUi(" 项")}</span></div>
     {result.operation !== 'read' ? <div className="roleplay-result-summary" aria-label={tUi("本次结果分类统计")}>

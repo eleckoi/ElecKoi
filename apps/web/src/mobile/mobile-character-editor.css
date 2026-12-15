@@ -84,6 +84,20 @@
 :is(.mobile-character-editor, .mobile-preset-editor) .setting-library-tree-row-content { min-height: 48px; }
 :is(.mobile-character-editor, .mobile-preset-editor) :is(.setting-library-tree-label, .variable-tree-label, .regex-rule-main > span) { min-width: 0; font-size: 13px; }
 :is(.mobile-character-editor, .mobile-preset-editor) .tree-disclosure-button { min-height: 44px; }
+
+.mobile-character-editor :is(.setting-library-tree, .variable-tree) { overscroll-behavior-x: contain; }
+/* Let indented branches overflow into the existing list scroller instead of squeezing the rows. */
+.mobile-character-editor :is(.setting-library-tree, .variable-tree) .headless-tree-branch { min-inline-size: 300px; }
+.mobile-character-editor .setting-library-tree .global-setting-library:has(.headless-tree-branch) { overflow: visible; }
+.mobile-character-editor .setting-library-tree .setting-library-tree-row { height: auto; }
+.mobile-character-editor :is(.setting-library-tree .setting-library-tree-row-content, .variable-tree .variable-tree-row) { height: auto; padding-block: 4px; }
+.mobile-character-editor :is(.setting-library-tree .setting-library-tree-row-content > .setting-library-tree-label, .variable-tree .variable-tree-row > .variable-tree-label) {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 18px;
+  -webkit-line-clamp: unset;
+}
 .mobile-character-editor .variable-inspector-form { grid-template-columns: minmax(0, 1fr); }
 .mobile-character-editor .variable-field { min-width: 0; }
 .mobile-character-editor .variable-field.is-wide { grid-column: 1; }

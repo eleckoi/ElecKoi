@@ -1,5 +1,5 @@
 import { executeToolCall } from '../helpers/tool-call.js'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
 import * as spillPolicy from '@deepseek-ai/dsh-spill-policy'
@@ -141,6 +141,9 @@ describe('AI creator studio official Agent integration', { timeout: 30_000 }, ()
     expect(preset.operations.find(item => item.id === 'presetPrompts.read').inputSchema.required).toContain('paths')
     expect(preset.operations.find(item => item.id === 'presetPrompts.glob').call_example).toEqual({ capability_id: 'presetPrompts.glob', arguments: {} })
     expect(preset.call_contract.result_read.exclusive_fields).toEqual(['result'])
+    const roleplay = await describe({ toolset_id: 'roleplayPresets' })
+    expect(roleplay.operations.find(item => item.id === 'roleplayPresets.edit_entry').inputSchema.required)
+      .toEqual(expect.arrayContaining(['presetId', 'expectedRevision', 'id', 'old_string', 'new_string']))
     const creation = await describe({ toolset_id: 'character', operation_ids: ['character.create'] })
     expect(creation.operations).toHaveLength(1)
     expect(creation.operations[0].inputSchema.required).toContain('name')
@@ -156,6 +159,111 @@ describe('AI creator studio official Agent integration', { timeout: 30_000 }, ()
     expect(scene.properties.segments.description).toContain('speakerId')
     expect((await describe({ toolset_id: 'character', include_schema: false })).operations.every(item => !('inputSchema' in item))).toBe(true)
     expect((await describe({ toolset_id: 'presetPrompts', include_schema: true })).operations.every(item => item.inputSchema)).toBe(true)
+  })
+
+  it('edits only the selected roleplay preset through Studio tools and reopens the saved version', async () => {
+    const f = await fixture(async function* () { yield* text('Synthetic completion') })
+    const data = f.ctx.eleckoiProductData
+    const studioPreset = data.readAgentPreset('agent-preset-creator')
+    const roleplay = data.createAgentPreset('Synthetic roleplay', '', 'roleplay')
+    const sibling = data.createAgentPreset('Synthetic sibling', '', 'roleplay')
+    const groups = [{ id: 'synthetic-folder', name: 'Synthetic folder', parentId: '', order: 1, treeViewOrder: 1, createdAt: '', updatedAt: '' }]
+    const oldEntries = Array.from({ length: 1001 }, (_, index) => ({
+      ...emptyEntry(`synthetic-prompt-${index}`), title: `Prompt ${index}`, content: `Original ${index}`, groupId: groups[0].id,
+      order: index + 1, treeViewOrder: index + 2, enabled: false,
+    }))
+    const selected = [oldEntries[0], oldEntries[500], oldEntries.at(-1)]
+    for (const entry of selected) entry.content += `\n${'合成长提示词𠮷'.repeat(2048)}\n保留末行`
+    const previousVersion = data.saveAgentPreset({ ...roleplay, groups, entries: [...roleplay.entries, ...oldEntries] }, [])
+    const savedVersionId = `${roleplay.id}:v2`
+    const current = data.saveAgentPreset({ ...previousVersion, activeVersionId: savedVersionId, activeVersionNumber: 2 }, [])
+    data.setActiveAgentPreset(sibling.id)
+    const publish = vi.spyOn(f.ctx.eleckoiCharacterConfigurationChanges, 'publish')
+    const records = vi.spyOn(f.ctx.eleckoiProductRecordChanges, 'publish')
+    f.handle.agent.session.append(CREATOR_STUDIO_EVENT, { presetId: studioPreset.id, characterId: '' }, { ignorable: true })
+    let sequence = 0
+    const execute = (capability_id, args, envelope = {}) => executeToolCall(f.handle.agent.ctx.tools, {
+      callId: `synthetic-roleplay-presets-${++sequence}`, name: 'eleckoi_call_capability', agent: f.handle.agent,
+      arguments: { capability_id, ...(args === undefined ? {} : { arguments: args }), ...envelope },
+      signal: new AbortController().signal,
+    })
+    const call = async (name, args) => {
+      const result = await execute(`roleplayPresets.${name}`, args)
+      expect(result.isError, JSON.stringify(result)).toBe(false)
+      return JSON.parse(result.content[0].text).value
+    }
+    const denied = async (name, args, envelope) => {
+      const result = await execute(`roleplayPresets.${name}`, args, envelope)
+      expect(result.isError).toBe(true)
+      expect(JSON.parse(result.content.at(-1).text).operation.id).toBe(`roleplayPresets.${name}`)
+      return result.content[0].text
+    }
+
+    const catalog = await call('list')
+    expect(catalog.activePresetId).toBe(sibling.id)
+    expect(catalog.presets.map(item => item.id)).toEqual(expect.arrayContaining([roleplay.id, sibling.id]))
+    expect(catalog.presets.map(item => item.id)).not.toContain(studioPreset.id)
+    const presetId = roleplay.id
+    const details = await call('read', { presetId })
+    expect(details.entries).toHaveLength(current.entries.length)
+    expect(details.entries.at(-1)).not.toHaveProperty('content')
+    const ids = selected.map(entry => entry.id).reverse()
+    const originals = await call('read_entries', { presetId, ids })
+    expect(originals.entries.map(entry => entry.content)).toEqual(selected.map(entry => entry.content).reverse())
+    expect(originals.revision).toBe(details.revision)
+    const baseline = { presetId, expectedRevision: originals.revision }
+
+    await denied('update', { ...baseline, presetId: studioPreset.id, changes: { name: 'Blocked' } })
+    await denied('read', { presetId }, { character_id: f.character.id })
+    const hidden = details.entries.find(entry => entry.kind === 'hidden_tool_timeline')
+    expect(hidden.editable).toBe(false)
+    await denied('update_entries', { ...baseline, updates: [{ id: hidden.id, changes: { content: 'Blocked' } }] })
+    await denied('update_entries', { ...baseline, updates: [
+      { id: ids[0], changes: { content: 'Blocked batch' } }, { id: 'wrong-prompt', changes: { enabled: true } },
+    ] })
+    expect(data.readAgentPreset(presetId)).toEqual(current)
+    expect(publish).not.toHaveBeenCalled()
+
+    const edited = await call('edit_entry', { ...baseline, id: ids[0], old_string: '保留末行', new_string: '已编辑末行' })
+    expect(edited.updatedIds).toEqual([ids[0]])
+    expect(publish).toHaveBeenCalledExactlyOnceWith({ kind: 'agentPresetDetails', presetId, catalogChanged: false })
+    const content = originals.entries[0].content.replace('保留末行', '已编辑末行')
+    expect(await denied('update', { ...baseline, changes: { name: 'Stale' } })).toContain('重新读取')
+    const noChange = await call('update_entries', { presetId, expectedRevision: edited.revision, updates: [{ id: ids[0], changes: { content } }] })
+    expect(noChange).toMatchObject({ revision: edited.revision, updatedIds: [] })
+    expect(publish).toHaveBeenCalledTimes(1)
+
+    const updated = await call('update_entries', { presetId, expectedRevision: edited.revision, updates: [
+      { id: ids[0], changes: { enabled: true, triggerMode: 'always', position: 'instructions' } },
+      { id: ids[1], changes: { title: 'Updated title' } },
+    ] })
+    const renamed = await call('update', { presetId, expectedRevision: updated.revision, changes: { name: 'Updated roleplay', usageInstructions: 'Updated notes' } })
+    const created = await call('create_entry', { presetId, expectedRevision: renamed.revision,
+      entry: { title: 'Added prompt', content: '<%= 42 %>', contentMode: 'ejs', groupId: groups[0].id } })
+    const draft = await call('read_entries', { presetId, ids: [created.createdId] })
+    expect(draft.entries[0]).toMatchObject({ content: '<%= 42 %>', contentMode: 'ejs', enabled: false, groupId: groups[0].id })
+    const removed = await call('remove_entry', { presetId, expectedRevision: created.revision, id: created.createdId })
+    expect(removed.removedId).toBe(created.createdId)
+    expect(publish.mock.calls.map(([change]) => change.catalogChanged)).toEqual([false, false, true, true, true])
+    expect(records).not.toHaveBeenCalled()
+    expect(data.readAgentPresetCatalog().activePresetIds.roleplay).toBe(sibling.id)
+
+    data.setActiveAgentPreset(presetId)
+    const chat = data.createConversation({ metadata: { characterId: f.character.id } })
+    data.close()
+    await f.reopen()
+    const reopened = await call('read_entries', { presetId, ids })
+    expect(reopened.revision).toBe(removed.revision)
+    expect(reopened.entries[0]).toMatchObject({ content, enabled: true, position: 'instructions' })
+    expect(reopened.entries[1]).toMatchObject({ title: 'Updated title', content: selected[1].content })
+    expect(reopened.entries[2]).toEqual(originals.entries[2])
+    const payload = JSON.parse(Buffer.from(data.exportAgentPreset(presetId, 'json').base64, 'base64')).preset
+    expect(payload.versions[0].entries.find(entry => entry.id === ids[0]).content).toBe(originals.entries[0].content)
+    expect(payload.versions[1].entries.find(entry => entry.id === ids[0]).content).toBe(content)
+    expect(data.prepareConversationRuntime(chat.conversation.id, 'Synthetic input').conversationContext.settingLibrary.entries)
+      .toContainEqual(expect.objectContaining({ title: selected[2].title, content, enabled: true }))
+    expect(data.readAgentPreset(studioPreset.id)).toEqual(studioPreset)
+    expect(data.readAgentPreset(sibling.id)).toEqual(sibling)
   })
 
   it('creates, edits and removes card cast through the Studio tools and saves ordered openings', async () => {

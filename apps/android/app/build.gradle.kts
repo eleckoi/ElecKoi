@@ -18,6 +18,7 @@ val gecko = JsonSlurper().parse(rootProject.file("geckoview.lock.json")) as Map<
 check(gecko["schemaVersion"] == 1 && gecko["channel"] == "stable") { "Unsupported GeckoView lock" }
 val runtimeAssets = providers.gradleProperty("unifiedRuntimeAssetsDir")
     .map { rootProject.file(it) }.getOrElse(rootProject.file("runtime-assets"))
+val runtimeLibraries = runtimeAssets.resolveSibling("jniLibs")
 val releaseSigningValues = listOf("ELECKOI_RELEASE_STORE_FILE", "ELECKOI_RELEASE_STORE_PASSWORD",
     "ELECKOI_RELEASE_KEY_ALIAS", "ELECKOI_RELEASE_KEY_PASSWORD").associateWith { name ->
     providers.environmentVariable(name).orElse(providers.gradleProperty(name)).orNull?.trim()?.takeIf { it.isNotEmpty() }
@@ -30,8 +31,8 @@ android {
         applicationId = "com.eleckoi.app"
         minSdk = 27
         targetSdk = 35
-        versionCode = 34
-        versionName = "0.3.16"
+        versionCode = 35
+        versionName = "0.3.17"
         ndk { abiFilters += "arm64-v8a" }
     }
     flavorDimensions += "browser"
@@ -45,12 +46,13 @@ android {
     }
     buildFeatures { buildConfig = true; resValues = true }
     sourceSets.getByName("main").assets.directories += runtimeAssets.absolutePath
+    sourceSets.getByName("main").jniLibs.directories += runtimeLibraries.absolutePath
     androidResources { noCompress += "archive" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     packaging { jniLibs {
         useLegacyPackaging = true
         // APK verification compares the packaged runtime helpers with their prepared bytes.
-        keepDebugSymbols += listOf("**/libeleckoi_node.so", "**/libeleckoi_glibc_*.so")
+        keepDebugSymbols += listOf("**/libeleckoi_node.so", "**/libeleckoi_glibc_*.so", "**/libeleckoi_rg.so")
         keepDebugSymbols += (gecko["native"] as List<Map<String,Any>>).map { "**/" + (it["path"] as String).substringAfterLast('/') }
     } }
     signingConfigs {
@@ -140,6 +142,7 @@ val verifyRuntimeAssets = tasks.register("verifyRuntimeAssets") {
     group = "verification"
     inputs.dir(runtimeAssets)
     doLast {
+        check(runtimeLibraries.resolve("arm64-v8a/libeleckoi_rg.so").isFile) { "Missing APK ripgrep. Prepare the Android runtime assets." }
         val manifestFile = runtimeAssets.resolve("runtime/manifest.json")
         check(manifestFile.isFile) { "Missing unified Host assets: $manifestFile. Stage ARM64 rootfs, Node and real Host before acceptance." }
         val manifest = JsonSlurper().parse(manifestFile) as Map<*, *>

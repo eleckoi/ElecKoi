@@ -1057,6 +1057,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: '按正式归属读取、保存和订阅全局、角色与预设脚本库。',
     methods: [
       {
+        signature: 'canOpenDirectory(): Promise<boolean>',
+        description: '查询当前 Host 的系统文件管理器能力。',
+        parameters: [],
+        returns: '是否支持打开本机源码目录。',
+      },
+      {
         signature: 'openDirectory(scope: ScriptLibraryScope, ownerId: string): Promise<void>',
         description: '在 Host 桌面打开指定脚本库的源码目录，不保存当前界面草稿。',
         parameters: [{ name: 'scope', description: '全局、角色或预设作用域。' }, { name: 'ownerId', description: '所属编号；全局使用空字符串。' }],

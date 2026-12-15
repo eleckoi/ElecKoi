@@ -3,7 +3,23 @@ import { configDefaults, defineConfig } from 'vitest/config'
 // @ts-expect-error The Node test runner shares this JavaScript suite declaration.
 import { testSuites } from './scripts/test-suites.mjs'
 
+import { clientLibraries, dshTestClientSource } from './tests/helpers/dshTestClientModules.mjs'
+const clientPrefix = '\0dsh-test-client:'
+
 export default defineConfig({
+  plugins: [{
+    name: 'dsh-test-client-libraries',
+    enforce: 'pre',
+    resolveId(id) {
+      // These package roots now expose Host stubs. UI tests use the same
+      // registered Client implementations as the browser.
+      return clientLibraries.has(id) ? clientPrefix + id : null
+    },
+    load(id) {
+      if (!id.startsWith(clientPrefix)) return null
+      return dshTestClientSource(id.slice(clientPrefix.length), { node: true })
+    }
+  }],
   resolve: {
     alias: {
       '@main': resolve('apps/desktop/src/main'),
@@ -39,7 +55,7 @@ export default defineConfig({
         // installed Electron image; these browser probes are smoke tests, so
         // re-run the whole test instead of failing on the launch lock.
         ...(name === 'browser' ? { retry: 2 } : {}),
-        server: { deps: { inline: ['@deepseek-ai/dsh-client-ui-primitives'] } }
+        server: { deps: { inline: [...clientLibraries] } }
       }
     }))
   }

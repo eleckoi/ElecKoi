@@ -23,5 +23,6 @@ export function editorVersionsFixture(kind, read, write, subscribe = () => () =>
 }
 export function withLibraryVersions(service, kind) {
   service.versions = editorVersionsFixture(kind, (scope, ownerId) => service.read(scope, ownerId), values => service.saveAll(values), service.subscribe);
+  if (kind === 'scripts') service.canOpenDirectory ??= async () => false;
   return service;
 }

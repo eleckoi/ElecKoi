@@ -6,8 +6,9 @@ import { delegatedRoleplayReplyBlocks, ELECKOI_FAILURE_CODES, productFailure, is
 import type { ConversationMessageEdit } from '@eleckoi/dsh-product-api/types'
 import { readDshSessionLog } from './trajectory'
 import { retainSessionModelPreferences } from './sessionModelPreferences'
-import { interruptedTurnClosers, Session, SessionId, SessionLogOffset, SessionSeq, type SessionEvent, type SessionHeader, type SessionMessageProjection } from '@deepseek-ai/dsh-session'
-import { buildForkSeed } from '@deepseek-ai/dsh-session/fork'
+import { buildForkSeed, checkSessionLog, interruptedTurnClosers, SessionId, SessionLogOffset, SessionSeq, type SessionEvent, type SessionHeader, type SessionMessageProjection } from '@deepseek-ai/dsh-session'
+import { appendInheritedSeedMarker } from '@deepseek-ai/dsh-session-data'
+import { validateSessionLog } from '@deepseek-ai/dsh-session-store'
 import { rewriteRoleplayReplyBody, invalidateEditedCompactions, rewriteAssistantTextStream } from './sessionRoleplayReplyEdit'
 
 type MessageRole = 'user' | 'assistant'
@@ -201,9 +202,11 @@ export function encodeEditedSessionRows(
       ...events.map(event => sessionFormatCatalog.encodeCurrentEvent(event as unknown as Parameters<typeof sessionFormatCatalog.encodeCurrentEvent>[0]))], eventCount: events.length }
   }
   const seed = events.length ? buildForkSeed(events, SessionSeq(events.length - 1)) : []
-  const session = Session.create(SessionId(log.header.id), seed,
-    { ...log.header, isSeeded: true } as unknown as SessionHeader, SessionLogOffset(events.length), projections)
-  const retained = session.snapshotEvents()
+  const session = checkSessionLog(SessionId(log.header.id),
+    { ...log.header, isSeeded: true } as unknown as SessionHeader, seed, SessionLogOffset(events.length), 'snapshot')
+  appendInheritedSeedMarker(session)
+  const retained = session.events
+  validateSessionLog(session.header, retained, session.inheritedEventCount, undefined, projections)
   return { rows: [sessionFormatCatalog.encodeCurrentHeader(
     { ...session.header, delegationDepth: session.header.delegationDepth ?? 0 } as unknown as Parameters<typeof sessionFormatCatalog.encodeCurrentHeader>[0], session.inheritedEventCount),
     ...retained.map(event => sessionFormatCatalog.encodeCurrentEvent(event as unknown as Parameters<typeof sessionFormatCatalog.encodeCurrentEvent>[0]))], eventCount: retained.length }

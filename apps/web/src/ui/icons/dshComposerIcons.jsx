@@ -7,7 +7,7 @@ export {
   IconNewChatOutlineRegular as DshNewChatIcon,
   IconPanelLeftOutlineRegular as DshPanelLeftIcon,
   IconEllipsisOutlineRegular as DshEllipsisIcon,
-  IconSearchOutlineRegular as DshSearchIcon,
+  IconSearchOutlineMedium as DshSearchIcon,
   IconCloseOutlineRegular as DshCloseIcon,
   IconCloseFillRegular as DshCloseFillIcon,
   IconChevronRightOutlineRegular as DshChevronRightIcon,

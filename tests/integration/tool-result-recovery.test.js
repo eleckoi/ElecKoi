@@ -1,6 +1,6 @@
 import { executeToolCall } from '../helpers/tool-call.js'
 import { officialTrajectoryFixture } from '../helpers/officialTrajectory.js'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { runtimeContextsFor } from '../helpers/runtime-contexts.js'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
@@ -1336,7 +1336,7 @@ describe('Complete tool-result access', { timeout: 30_000 }, () => {
       }
     }
     await f.ctx.plugin(SyntheticRuntime)
-    const PtcExecutor = await import('@deepseek-ai/dsh-tool-executor-ptc')
+    const PtcExecutor = await import('@deepseek-ai/dsh-tool-registry-ptc')
     const executor = await f.handle.agent.ctx.plugin(PtcExecutor)
     cleanups.push(() => executor.dispose())
     f.handle.agent.ctx.tools.register(defineTool({ name: 'eleckoi_glob_setting_files', description: '合成程序数据源', parameters: {},

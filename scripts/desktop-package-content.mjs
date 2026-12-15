@@ -30,6 +30,7 @@ function inspectArchive(archive, arch, platform) {
     if (/node_modules\/better-sqlite3\/(?:src|deps|build\/Release\/obj)\//.test(path)
       || /node_modules\/better-sqlite3\/build\/.*\.(?:iobj|ipdb|lib|vcxproj|filters|sln|gypi|tlog|lastbuildstate)$/.test(path)
       || (!windows && /node_modules\/better-sqlite3\/build\/.*(?:\.(?:a|o|d|mk)|\/Makefile)$/.test(path))
+      || /(?:^|\/)node_modules\/.*\.(?:js|cjs|mjs|ts|cts|mts|css)\.map$/u.test(path)
       || /(?:^|\/)tsconfig[^/]*\.tsbuildinfo$/.test(path)) {
       errors.push(`Build-only file: ${path}`)
     }

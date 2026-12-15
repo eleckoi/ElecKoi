@@ -16,7 +16,9 @@ const modules = { zod, '@tanstack/react-virtual': reactVirtual,
   react: React, 'react/jsx-runtime': jsxRuntime, 'react-dom': ReactDOM,
   '@deepseek-ai/dsh-client-store': store,
   '@deepseek-ai/dsh-client-ui-primitives': primitives,
+  '@deepseek-ai/dsh-client-ui-primitives/client': primitives,
   '@deepseek-ai/dsh-client-ui-slots': slots,
+  '@deepseek-ai/dsh-client-ui-slots/client': slots,
   '@deepseek-ai/cordis': cordis,
 }
 
@@ -122,7 +124,12 @@ export function officialChatFixture() {
   engine.activateTarget('chat')
   return {
     events,
-    bind(feed) { return new conversation.BoundConversation(feed, engine) },
+    bind(feed) {
+      const retained = { getSnapshot: () => true, subscribe: () => () => {} }
+      const binding = new conversation.BoundConversation(feed, engine, retained)
+      binding.start()
+      return binding
+    },
     replace(events) {
       engine.replaceWindow(events.map(event => ({ type: 'durable', event })), false)
       engine.flush()

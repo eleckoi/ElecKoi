@@ -428,9 +428,8 @@ window.__ModuleLoader__.load({
         if (this.disposed) throw productFailure(ELECKOI_FAILURE_CODES.lifecycleDisposed, 'ElecKoi 模型目录已关闭。', { what: 'ElecKoi 模型目录' })
         const generation = ++this.generation
         try {
-          const result = await this.remote.session.modelCatalog()
-          unwrapOrFail(result, '读取 DSH 模型目录失败。')
-          const configs = this.remote.settings ? await this.configuredCatalog(result.value) : this.configsFromCatalog(result.value)
+          const catalog = unwrapOrFail(await this.remote.models.catalog(), '读取 DSH 模型目录失败。')
+          const configs = this.remote.settings ? await this.configuredCatalog(catalog) : this.configsFromCatalog(catalog)
           if (!this.disposed && generation === this.generation) {
             this.publish({ status: 'ready', configs, providers: this.providers, error: '' })
           }
@@ -464,6 +463,7 @@ window.__ModuleLoader__.load({
       const ModelLabel = React.lazy(() => loadModelPage().then(module => ({ default: module.ModelLabel })))
       const ModelProviderLabel = React.lazy(() => loadModelPage().then(module => ({ default: module.ModelProviderLabel })))
       const ModelMenuParameters = React.lazy(() => loadModelPage().then(module => ({ default: module.ModelMenuParameters })))
+      const ModelMenuParametersTrigger = React.lazy(() => loadModelPage().then(module => ({ default: module.ModelMenuParametersTrigger })))
       ctx.slots.inject('conversation.input.model.label', () => ctx.slots.register({
         name: 'conversation.input.model.label', priority: -10, registrant: '@eleckoi/dsh-client-models'
       }, owner => React.createElement(React.Suspense, { fallback: owner.model.name }, React.createElement(ModelLabel, {
@@ -472,8 +472,13 @@ window.__ModuleLoader__.load({
       ctx.slots.inject('conversation.input.model.provider.label', () => ctx.slots.register({
         name: 'conversation.input.model.provider.label', priority: -10, registrant: '@eleckoi/dsh-client-models'
       }, owner => React.createElement(React.Suspense, { fallback: owner.provider.name }, React.createElement(ModelProviderLabel, { ...owner, catalog }))))
+      // RETIRE WHEN: the official model menu exposes the selected model and a guarded return for its detail pane.
+      // Move this entry to model.options and drop the matching product patch and slot-specific test setup.
       ctx.slots.inject('conversation.input.model.parameters', () => ctx.slots.register({
-        name: 'conversation.input.model.parameters', registrant: '@eleckoi/dsh-client-models',
+        name: 'conversation.input.model.parameters', registrant: '@eleckoi/dsh-client-models'
+      }, owner => React.createElement(React.Suspense, { fallback: null }, React.createElement(ModelMenuParametersTrigger, { ...owner, catalog }))))
+      ctx.slots.inject('conversation.input.model.pane', () => ctx.slots.register({
+        name: 'conversation.input.model.pane', key: 'eleckoi-parameters', registrant: '@eleckoi/dsh-client-models',
         inject: sessionId => ({ sessionId })
       }, owner => React.createElement(React.Suspense, { fallback: null }, React.createElement(ModelMenuParameters, { ...owner, catalog }))))
       ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'model', registrant: '@eleckoi/dsh-client-models' },
@@ -493,6 +498,6 @@ window.__ModuleLoader__.load({
       }, 'eleckoi: model catalog')
     }
 
-    return { inject: ['locale', 'slots', 'sessions', 'remote', 'remote.session', 'remote.settings', 'remote.llm', 'remote.credentials', 'remote.eleckoiModels', 'remote.eleckoiConversationModels'], apply }
+    return { inject: ['locale', 'slots', 'sessions', 'remote', 'remote.models', 'remote.settings', 'remote.llm', 'remote.credentials', 'remote.eleckoiModels', 'remote.eleckoiConversationModels'], apply }
   }
 })

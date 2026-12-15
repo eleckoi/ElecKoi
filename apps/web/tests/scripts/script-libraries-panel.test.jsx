@@ -36,7 +36,7 @@ describe('native script library status display', () => {
     const services = {
       activePreset: async () => ({ id: 'synthetic-preset', name: 'Synthetic preset' }),
       read: async (scope, ownerId) => { expect(ownerId).toBe(owners[scope]); return structuredClone(libraries[scope]); },
-      subscribe: () => () => {}, subscribeChanges: () => () => {}, saveAll: vi.fn(), openDirectory: vi.fn(async () => {}),
+      subscribe: () => () => {}, subscribeChanges: () => () => {}, saveAll: vi.fn(), canOpenDirectory: vi.fn(async () => true), openDirectory: vi.fn(async () => {}),
     };
     withLibraryVersions(services, 'scripts');
     const node = document.createElement('div'); document.body.append(node); const root = createRoot(node);
@@ -56,6 +56,10 @@ describe('native script library status display', () => {
       await act(() => document.querySelector('.editor-management-modal [aria-label="关闭"]').click());
       expect(node.querySelector('[role=alert]').title).toContain('Synthetic directory open failure');
       expect(services.saveAll).not.toHaveBeenCalled();
+      services.canOpenDirectory.mockResolvedValueOnce(false);
+      await act(() => node.querySelector('[aria-label=版本管理]').click());
+      expect([...document.querySelectorAll('.editor-management-modal button')].some(button => button.textContent === '打开源码目录')).toBe(false);
+      await act(() => document.querySelector('.editor-management-modal [aria-label="关闭"]').click());
       await switchScope(node, 'global');
       await act(() => group('global').querySelector('.script-list-name').click());
       expect(node.querySelector('.rs-writing-footer > span').textContent).toBe('运行错误');

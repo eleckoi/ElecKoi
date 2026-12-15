@@ -77,7 +77,7 @@ it.each(['creator-studio', 'roleplay', 'creator-stats'])('preserves native memoi
   }
 });
 
-it('retains the opening and visible rows when regeneration takes the chat between grouped and windowed display', async () => {
+it('windows grouped history and retains the opening and visible rows through regeneration', async () => {
   let registration, services;
   runInNewContext(readFileSync('packages/client/features/dsh-client-roleplay-window/src/client.js', 'utf8'), {
     ResizeObserver: class {},
@@ -98,11 +98,17 @@ it('retains the opening and visible rows when regeneration takes the chat betwee
   const prefix = { kind: 'node', key: 'retained-user' };
   const prior = { kind: 'group', key: 'prior-reply' };
   const replacement = { kind: 'group', key: 'replacement-reply' };
+  const history = Array.from({ length: 70 }, (_, index) => ({ kind: 'group', key: `old-reply-${index + 1}` }));
+  const groups = new Map(history.map(({ key }, index) => [key, {
+    data: { turn: index + 1 },
+    members: [{ key: `${key}-assistant`, groupPart: 'reasoning' }, { key: `${key}-assistant`, groupPart: 'response' }],
+  }]));
+  const useChatGroup = (key, select) => select(groups.get(key));
   const node = document.createElement('div');
   document.body.append(node);
   const root = createRoot(node);
   const update = entries => act(() => root.render(<Flow NativeFlow={NativeFlow} entries={entries} useChat={useChat}
-    renderSlot={renderSlot} pendingInputs={[]} runningStatusTarget={null} />));
+    useChatGroup={useChatGroup} renderSlot={renderSlot} pendingInputs={[]} />));
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   try {
     await update([prefix, prior]);
@@ -116,6 +122,20 @@ it('retains the opening and visible rows when regeneration takes the chat betwee
       expect(node.querySelector('iframe')).toBe(opening);
       expect(node.querySelector('[data-chat-flow-key="retained-user"]')).toBe(user);
       expect([...node.querySelectorAll('[data-chat-flow-key]')].map(row => row.dataset.chatFlowKey)).toEqual(entries.map(entry => entry.key));
+    }
+    for (const tail of [[prefix, prior], [prefix], [prefix, replacement]]) {
+      const entries = [...history, ...tail];
+      await update(entries);
+      const rows = [...node.querySelectorAll('[data-chat-flow-key]')];
+      expect(rows.map(row => row.dataset.chatFlowKey)).toEqual(entries.map(entry => entry.key));
+      expect(rows.filter(row => !row.hasAttribute('data-roleplay-window-placeholder')).length).toBeLessThan(12);
+      const first = rows[0];
+      expect(first.dataset).toMatchObject({ chatGroupKey: 'old-reply-1', chatAnchorKey: 'group:old-reply-1', chatTurn: '1' });
+      expect([...first.children].map(child => child.dataset.chatAnchorKey)).toEqual([
+        '["old-reply-1-assistant","reasoning"]', 'old-reply-1-assistant',
+      ]);
+      expect(node.querySelector('iframe')).toBe(opening);
+      expect(node.querySelector('[data-chat-flow-key="retained-user"]')).toBe(user);
     }
   } finally {
     await act(() => root.unmount());

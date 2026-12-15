@@ -71,6 +71,7 @@ window.__ModuleLoader__.load({
       'conversation.chat.before': 'eleckoi.roleplay.chat.before',
       'conversation.chat.pending-input': 'eleckoi.roleplay.chat.pending-input'
     })
+    const chatSeatName = name => bridgedChatChildren[name] ?? `eleckoi.roleplay.${name}`
     const bridgedComposerChildren = Object.freeze({
       'conversation.approval.detail': 'eleckoi.roleplay.conversation.approval.detail',
       'conversation.plan-review.actions': 'eleckoi.roleplay.conversation.plan-review.actions',
@@ -296,7 +297,9 @@ window.__ModuleLoader__.load({
                     ? renderBridgeSlot(bridged, owner, renderOptions)
                     : null
                 }, [renderBridgeSlot])
-                return React.createElement(entry.component, { ...props, useProjection: display.useProjection, renderSlot })
+                const renderSlotChain = React.useCallback((name, owner, renderOptions) =>
+                  props.renderSlotChain(`eleckoi.roleplay.${name}`, owner, renderOptions), [props.renderSlotChain])
+                return React.createElement(entry.component, { ...props, useProjection: display.useProjection, renderSlot, renderSlotChain })
               }
               if (source !== 'conversation.view' && source !== 'conversation.chat.flow') return React.createElement(entry.component, ownerProps)
               if (options.entryId === 'chat' || source === 'conversation.chat.flow') {
@@ -319,7 +322,7 @@ window.__ModuleLoader__.load({
                     const rendered = renderChatNode(owner, renderOfficial, renderIndices.get(owner.node.key))
                     if (rendered !== undefined) return rendered
                   }
-                  return props.renderSlot(bridgedChatChildren[name] || name, owner, renderOptions)
+                  return props.renderSlot(chatSeatName(name), owner, renderOptions)
                 }, [props.renderSlot, before, renderChatNode, renderPendingInput, renderIndices])
                 // Roleplay owns process disclosure in its trajectory dialog.
                 // Keep the actual Turn seat visible throughout its lifecycle.
@@ -388,8 +391,19 @@ window.__ModuleLoader__.load({
                   }
                 }
                 if (!options.bridgeChildren && (options.entryId === 'chat' || source === 'conversation.chat.flow') && entry.children) {
-                  registrationOptions.children = Object.fromEntries(Object.entries(entry.children)
-                    .map(([name, spec]) => [bridgedChatChildren[name] || name, spec]))
+                  registrationOptions.children = Object.fromEntries(Object.entries(entry.children).map(([name, spec]) => {
+                    const seat = chatSeatName(name)
+                    if (!Object.hasOwn(bridgedChatChildren, name) && !projectedViewChildren.has(seat)) {
+                      projectedViewChildren.add(seat)
+                      projectConversationSeat(name, seat, { bridgeChildren: true, childNamespace: seat })
+                    }
+                    return [seat, spec]
+                  }))
+                }
+                if (source === 'conversation.composer.bar' && entry.children?.['conversation.input.placeholder']) {
+                  registrationOptions.children = {
+                    'eleckoi.roleplay.conversation.input.placeholder': entry.children['conversation.input.placeholder']
+                  }
                 }
                 projected.set(entry, ctx.slots.register(registrationOptions, adapt(entry)))
               }
@@ -461,6 +475,7 @@ window.__ModuleLoader__.load({
         projectConversationSeat('conversation.composer.bar', 'eleckoi.roleplay.conversation.composer.bar', {
           winnerOnly: true
         })
+        projectConversationSeat('conversation.input.placeholder', 'eleckoi.roleplay.conversation.input.placeholder', { bridgeChildren: true })
         const inputSeat = { bridgeChildren: true, inputSeat: true }
         projectConversationSeat('conversation.input.left', 'eleckoi.roleplay.conversation.input.left', inputSeat)
         projectConversationSeat('conversation.input.right', 'eleckoi.roleplay.conversation.input.right', inputSeat)

@@ -1,4 +1,4 @@
-import { Button, Checkbox } from '@deepseek-ai/dsh-client-ui-primitives';
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives';
 import { useProductTranslation } from "../../../app/i18n/ProductLocaleContext.jsx";
 import { useEffect, useId, useRef, useState } from "react";
 import { Eye, EyeSlash } from "@phosphor-icons/react";
@@ -90,9 +90,6 @@ export function ModelBasicConfigSection({ editor, compact = false, renderModelPi
     {providerIdError && <small role="alert" className="model-parameter-error">{tUi("Provider ID 必须唯一，使用小写字母、数字和连字符，并以小写字母开头。")}</small>}
     {!form.builtin && <small>{tUi("以小写字母开头的标识，在请求中唯一标识该提供商，并用于派生凭据名。")}</small>}
   </label>;
-  const directoryToggle = !isImageProvider && form.builtin && !isDedicatedDeepSeek
-    ? <Checkbox className="model-directory-toggle" checked={form.useBuiltinModels !== false} onChange={checked => updateField("useBuiltinModels", checked)} label={tUi("使用内置模型目录")} />
-    : null;
   const connectionFields = <>{!isImageProvider ? <div className="model-form-single-row">
         <label>
           <span>{tUi("接口格式")}</span>
@@ -228,7 +225,7 @@ export function ModelBasicConfigSection({ editor, compact = false, renderModelPi
     </section>
     <section className="mobile-model-section">
       <div className="mobile-model-section-heading"><h3>{tUi("模型")}</h3></div>
-      <div className="mobile-model-field-group mobile-model-selection">{directoryToggle}{renderModelField()}</div>
+      <div className="mobile-model-field-group mobile-model-selection">{renderModelField()}</div>
       {!isImageProvider && <div className="mobile-model-connection-actions">{modelActions}</div>}
     </section>
   </>;
@@ -240,7 +237,6 @@ export function ModelBasicConfigSection({ editor, compact = false, renderModelPi
         {providerIdField}
       </div>
       {connectionFields}
-      {directoryToggle}
       {renderModelField()}
     </section>
   );

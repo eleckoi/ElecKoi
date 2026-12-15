@@ -3,7 +3,9 @@ import { dirname, join } from 'node:path'
 import { app, session } from 'electron'
 import type { Context, Plugin } from '@deepseek-ai/cordis'
 import { DshDesktopPluginHost, resolveDshWebFrontendDirectory } from '@eleckoi/desktop-host'
-import { formatHostDiagnostic } from '@eleckoi/dsh-runtime'
+// Main only formats diagnostics. The runtime root also loads Host session and
+// trajectory code, even when the app is idle or has no chat open.
+import { formatHostDiagnostic } from '@eleckoi/dsh-runtime/host-diagnostics'
 import type { Logger } from 'pino'
 import { resolveDshSystemProxyEnvironment } from '@main/platform/electron/systemProxy'
 import { installProcessFailureLogging } from '@main/platform/logging/processFailureLogging'

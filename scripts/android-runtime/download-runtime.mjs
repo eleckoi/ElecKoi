@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { parse } from 'yaml'
+import { isExcludedAndroidPackage } from './stage-production-closure.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
 const output = resolve(root, 'build/android-runtime/downloads')
@@ -39,14 +40,13 @@ for (const owner of inventory.packages) {
     || key.startsWith(`${owner.name}@${owner.version}(`))
   for (const key of keys) {
     for (const [name, resolvedVersion] of Object.entries(lock.snapshots[key].optionalDependencies ?? {})) {
+      if (isExcludedAndroidPackage(name)) continue
       const version = resolvedVersion.split('(')[0]
       const metadata = lock.packages[`${name}@${version}`]
       if (!metadata) throw new Error(`Locked optional dependency metadata is missing: ${name}@${version}`)
       const arm64 = metadata.cpu?.includes('arm64') && (!metadata.os || metadata.os.includes('linux'))
         && !metadata.libc?.includes('musl')
-      // LibreOfficeKit's published Linux resolver explicitly selects this engine.
-      const linuxWasm = owner.name === '@deepseek-ai/libreoffice-kit' && name === '@deepseek-ai/libreoffice-kit-wasm'
-      if (!arm64 && !linuxWasm) continue
+      if (!arm64) continue
       const identity = `${name}@${version}`
       const integrity = metadata.resolution?.integrity
       if (typeof integrity !== 'string' || !integrity.startsWith('sha512-')) throw new Error(`Native integrity missing: ${identity}`)

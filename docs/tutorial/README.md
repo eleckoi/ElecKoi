@@ -228,9 +228,7 @@ DeepSeek 已自带模型目录，展开「模型列表」直接选用即可，�
 
 在「从 DSH 目录选择」里选你的提供商，比如 `opencode-go`。把从该提供商复制的 [API Key](#api-key) 粘贴到「API Key」输入框。
 
-![内置提供商的配置区。蓝框标出 API Key 输入框，下面是已勾选的「使用内置模型目录」和模型列表。](assets/screenshots/windows/model-catalog-key.png)
-
-接口格式和 API 地址用默认值。保留「使用内置模型目录」的勾选，直接从模型列表里选。
+接口格式和 API 地址用默认值，直接从模型列表里选。
 
 #### 导入角色卡
 

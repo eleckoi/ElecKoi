@@ -66,5 +66,5 @@ app.whenReady().then(async()=>{
   const desktop=await measure();await run(`document.querySelector('[data-plugin-body]').scrollTop=200`);await settle();
   const desktopScrolled=await measure();
   writeFileSync(report,JSON.stringify({rows,scrolling,desktop,desktopScrolled,errors},null,2));window.destroy();app.quit();
- }catch(error){console.error(error);writeFileSync(report,JSON.stringify({rows,scrolling,errors,failure:String(error)},null,2));app.exit(1)}
+ }catch(error){console.error(error,...errors);writeFileSync(report,JSON.stringify({rows,scrolling,errors,failure:String(error)},null,2));app.exit(1)}
 });

@@ -1,6 +1,7 @@
-import { Session, SessionId, SessionLogOffset, SessionSeq, type SessionEvent, type SessionHeader, type SessionMessageProjection } from '@deepseek-ai/dsh-session'
-import { buildForkSeed } from '@deepseek-ai/dsh-session/fork'
+import { buildForkSeed, checkSessionLog, SessionId, SessionLogOffset, SessionSeq, type SessionEvent, type SessionHeader, type SessionMessageProjection } from '@deepseek-ai/dsh-session'
+import { appendInheritedSeedMarker } from '@deepseek-ai/dsh-session-data'
 import { sessionFormatCatalog } from '@deepseek-ai/dsh-session-format-catalog'
+import { validateSessionLog } from '@deepseek-ai/dsh-session-store'
 
 export interface DshSessionArchive {
   readonly header: SessionHeader
@@ -10,7 +11,7 @@ export interface DshSessionArchive {
 
 /** Validate the archived cut before inheriting it into a distinct Session. */
 export function importedSession(archive: DshSessionArchive, id: string, ids: ReadonlyMap<string, string>,
-  projections: readonly SessionMessageProjection[], cwd?: string): Session {
+  projections: readonly SessionMessageProjection[], cwd?: string) {
   // The workspace belongs to the receiving Host. The exported path may use another OS's syntax.
   const headerForRestore = { ...archive.header, cwd, delegationDepth: archive.header.delegationDepth ?? 0 }
   const restore = sessionFormatCatalog.createRestore(
@@ -34,5 +35,8 @@ export function importedSession(archive: DshSessionArchive, id: string, ids: Rea
   // Delivery receipts keep the exact Session that was accepted by the endpoint.
   // The official inherited cut prevents their use as this new Session's watermark.
   const seed = events.length ? buildForkSeed(events, SessionSeq(events.length - 1)) : []
-  return Session.create(SessionId(id), seed, header, SessionLogOffset(events.length), projections)
+  const session = checkSessionLog(header.id, header, seed, SessionLogOffset(events.length), 'snapshot')
+  appendInheritedSeedMarker(session)
+  validateSessionLog(session.header, session.events, session.inheritedEventCount, undefined, projections)
+  return session
 }

@@ -1,4 +1,4 @@
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { runtimeContextsFor } from '../../../../../../tests/helpers/runtime-contexts.js';
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,7 +6,9 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { Context } from "@deepseek-ai/cordis";
 import LlmRuntime, { LlmAdapter, ToolCallId, createUserMessage } from "@deepseek-ai/dsh-llm";
-import SessionStore, { SessionId } from "@deepseek-ai/dsh-session";
+import { SessionId } from "@deepseek-ai/dsh-session";
+import SessionStore from "@deepseek-ai/dsh-session-store";
+import PersistedSessionData from "@deepseek-ai/dsh-session-data-persisted";
 import SessionProjectionRegistry from "@deepseek-ai/dsh-session-projection";
 import SystemPrompt from "@deepseek-ai/dsh-system-prompt";
 import ToolRuntime from "@deepseek-ai/dsh-tools";
@@ -276,8 +278,8 @@ describe("DSH character variable tools", () => {
       }
     }
     try {
-      for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry]) await ctx.plugin(plugin);
-      await ctx.plugin(AgentLoop, { agents: [] });
+      for (const plugin of [LlmRuntime, SessionStore, PersistedSessionData, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry]) await ctx.plugin(plugin);
+      await ctx.plugin(AgentLoop);
       ctx.llm.registerAdapter(["synthetic"], new Adapter());
       ctx.provide("eleckoiVariableProcessing", runtime.processing);
       ctx.provide("eleckoiRuntimeContexts", runtime.contexts);

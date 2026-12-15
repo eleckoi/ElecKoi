@@ -37,7 +37,7 @@ runInNewContext(source.replace('return module.exports', 'return { ...module.expo
 const modules = { '@tanstack/react-virtual': reactVirtual,
   react: React, 'react/jsx-runtime': jsxRuntime, 'react-dom': ReactDOM,
   '@deepseek-ai/dsh-client-store': store,
-  '@deepseek-ai/dsh-client-ui-primitives': primitives,
+  '@deepseek-ai/dsh-client-ui-primitives/client': primitives,
 }
 const { RawChatView, ChatFlow, ChatReading, ChatViewport, ScrollFollow, TurnNavigator, mergeTurnRailItems, ActivityPill, ManualCompactionNodeView } = registration.factory(withDshAssets(name => {
   if (!(name in modules)) throw new Error(`Unexpected Chat Client dependency: ${name}`)
@@ -81,7 +81,7 @@ export function chatFixture(sessionId = 'session-test') {
     useChatNodeProcess: () => undefined,
     useChatGroup: (_key, select = value => value) => select(undefined),
     useConversation: select => select({ views: { grouped: () => state.grouped } }),
-    useSessions: select => select({ byId: { [sessionId]: {} } }),
+    useSessions: select => select({ byId: { [sessionId]: {} }, projectionsBySession: {} }),
     useProjection: key => key === 'inbox' ? useStateSnapshot().inbox : undefined,
     usePresentation: select => select({ foldCompletedTurns: false, stepGrouping: 'none' }),
     useStore: select => select({ turnProcess: {} }),

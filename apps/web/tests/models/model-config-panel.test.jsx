@@ -357,15 +357,34 @@ describe('model configuration form', () => {
     expect(eye.disabled).toBe(false);
   });
 
-  it('keeps the DeepSeek official card on the dedicated Messages adapter', async () => {
+  it('reads models from the dedicated DeepSeek Messages card without a catalog toggle', async () => {
+    const onFetchModels = vi.fn(async () => [{ id: 'deepseek-flash', name: 'Example Flash' }]);
     await mount({ config: { ...draft(), id: 'deepseek-official', provider: 'deepseek', api_format: 'deepseek_messages',
-      base_url: 'https://api.deepseek.com/anthropic' } });
+      base_url: 'https://api.deepseek.com/anthropic', builtin: true }, onFetchModels });
     const select = field('接口格式');
     expect([...select.options].map(option => option.textContent)).toEqual(['Messages API']);
     expect(select.value).toBe('anthropic_messages');
     expect(select.disabled).toBe(true);
     expect(field('API 地址').value).toBe('https://api.deepseek.com/anthropic');
     expect(container.querySelector('.model-reasoning-profile')).toBeNull();
+    await act(async () => button('读取模型').click());
+    expect(onFetchModels).toHaveBeenCalledWith(expect.objectContaining({ id: 'deepseek-official', api_format: 'deepseek_messages' }));
+    expect(container.querySelector('.model-picker-value').textContent.trim()).toBe('deepseek-flash');
+    await act(async () => container.querySelector('.model-picker-value').click());
+    expect(field('使用内置模型目录')).toBeUndefined();
+  });
+
+  it.each([true, false])('reads a built-in provider without a toggle and preserves its directory mode (%s)', async useBuiltinModels => {
+    const providers = [{ provider: 'example-builtin', displayName: 'Example builtin' }];
+    const onFetchModels = vi.fn(async () => [{ id: 'example-model', name: 'Example model' }]);
+    const onSave = vi.fn(async value => value);
+    await mount({ config: { ...initialConfigForProvider('example-builtin', providers), useBuiltinModels }, providers, onFetchModels, onSave });
+
+    expect(field('使用内置模型目录')).toBeUndefined();
+    await act(async () => button('读取模型').click());
+    expect(container.querySelector('.model-picker-value').textContent.trim()).toBe('example-model');
+    await act(async () => button('保存配置').click());
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ id: 'example-builtin', model: 'example-model', useBuiltinModels }));
   });
   it('selects discovered models, enables parameters, and preserves values after saving and reopening', async () => {
     const onSave = vi.fn(async value => ({ ...value }));

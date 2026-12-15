@@ -1,0 +1,55 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -134,7 +134,7 @@
+ 	* @throws when the session rejects a replacement; replacements committed
+ 	* earlier in the pass remain durable.
+ 	*/
+-	pruneSession(session) {
++	pruneSession(session, replacements) {
+ 		const candidates = [];
+ 		for (const seq of [...session.surface.nodes]) {
+ 			const event = session.eventAt(seq);
+@@ -148,7 +148,7 @@
+ 		let charsRemoved = 0;
+ 		for (const { seq, event } of candidates) {
+ 			const original = session.deriveEventMessage(event);
+-			const content = this.pruneContent(original.content);
++			const content = replacements === void 0 ? this.pruneContent(original.content) : replacements.get(seq) ?? null;
+ 			if (content === null) continue;
+ 			const charsBefore = this.measureContent(original.content);
+ 			const charsAfter = this.measureContent(content);
+diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+--- a/lib/types/index.d.ts
++++ b/lib/types/index.d.ts
+@@ -48,7 +48,7 @@
+      * @throws when the session rejects a replacement; replacements committed
+      * earlier in the pass remain durable.
+      */
+-    pruneSession(session: Session): PruneResult;
++    pruneSession(session: Session, replacements?: ReadonlyMap<SessionSeq, ContentBlock[]>): PruneResult;
+ }
+ export default ToolResultPruner;
+ //# sourceMappingURL=index.d.ts.map
+\ No newline at end of file
+diff --git a/src/index.ts b/src/index.ts
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -133,7 +133,7 @@
+    * @throws when the session rejects a replacement; replacements committed
+    * earlier in the pass remain durable.
+    */
+-  pruneSession(session: Session): PruneResult {
++  pruneSession(session: Session, replacements?: ReadonlyMap<SessionSeq, ContentBlock[]>): PruneResult {
+     const candidates: SnapshotCandidate[] = []
+     for (const seq of [...session.surface.nodes]) {
+       // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
+@@ -146,7 +146,7 @@
+     let charsRemoved = 0
+     for (const { seq, event } of candidates) {
+       const original = session.deriveEventMessage(event) as ToolResultMessage
+-      const content = this.pruneContent(original.content)
++      const content = replacements === undefined ? this.pruneContent(original.content) : replacements.get(seq) ?? null
+       if (content === null) continue
+       const charsBefore = this.measureContent(original.content)
+       const charsAfter = this.measureContent(content)

@@ -4,8 +4,10 @@ import { installConversationContext } from './conversation-context.mjs'
 import { createRoleplayHistoryReader } from './roleplay-history.mjs'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { checkSessionLog, SessionId } from '@deepseek-ai/dsh-session'
+import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
 import { SessionPersistenceNotFoundError } from '@deepseek-ai/dsh-session-persistence'
+import { Session } from '@deepseek-ai/dsh-session-store'
 import { join } from 'node:path'
 import { installRequestConfig } from './request-config.mjs'
 import { readRuntimePresetDefinition } from './preset-definition.mjs'
@@ -19,7 +21,7 @@ import { installRoleplayReply, roleplayReplyEnabled } from './roleplay-reply-too
 
 export const name = 'eleckoi-agent-preset-bridge'
 const legacyPresetId = id => /^agent-preset-[a-z0-9-]+-[0-9a-f]{16}$/.test(id ?? '')
-export const inject = ['systemPrompt', 'agents', 'agentPresets', 'agentDefaultModel', 'llm', 'settings', 'sessionController', 'sessionQuery', 'sessionPersistence', 'sessions', 'eleckoiConversationLifecycle', 'eleckoiProductData']
+export const inject = ['systemPrompt', 'agents', 'agentPresets', 'agentDefaultModel', 'llm', 'settings', 'sessionController', 'sessionQuery', 'sessionData', 'sessionPersistence', 'sessions', 'eleckoiConversationLifecycle', 'eleckoiProductData']
 
 export async function apply(ctx) {
   const runtimeContexts = new RuntimeContexts(id => ctx.eleckoiProductData.readConversationVariableContext(id))
@@ -113,6 +115,9 @@ export async function apply(ctx) {
   // startup scan, prepare/closed-edit calls and projection replay regression
   // together. Keep active registration and normal restoration. Conversion
   // preserves projected message history and only updates preset selection.
+  // RETIRE WHEN: all supported old entity-specific preset selections have been converted
+  // and opening, editing and regenerating their first turn no longer exposes an old selection.
+  // Remove startup and pre-activation conversion calls and their dedicated regressions together.
   const migrateStoredPreset = async (sessionId, allowMissing = false) => {
     if (!ctx.sessionPersistence) return
     let reader, legacySelection, snapshot
@@ -135,7 +140,10 @@ export async function apply(ctx) {
       try {
         const { events } = await writer.read()
         if (legacyPresetId(storedPresetForInspection({ meta: writer.header, events }))) {
-          const session = Session.create(writer.id, events, writer.header, writer.inheritedEventCount, ctx.sessions.messageProjections)
+          const log = checkSessionLog(writer.id, writer.header, events, writer.inheritedEventCount, 'snapshot')
+          const session = Session.fromData(new ArraySessionData(log, ctx.sessionData), {
+            mode: 'restore', projections: ctx.sessions.messageProjections,
+          })
           session.append('agent-preset/selected', { agentPreset: ACTIVE_RUNTIME_PRESET_ID })
           await writer.append(session.snapshotEvents(events.length))
           await writer.flush()

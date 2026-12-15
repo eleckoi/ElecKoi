@@ -466,11 +466,8 @@ window.__ModuleLoader__.load({
         getSnapshot: (scope, ownerId) => model.getSnapshot(key(scope, ownerId)),
         read: (scope, ownerId) => model.read(key(scope, ownerId)),
         save: library => model.save(key(library.scope, library.ownerId), library),
-        async openDirectory(scope, ownerId) {
-          const workspace = await bridge.request('readScriptWorkspace', [scope, ownerId])
-          const result = await bridge.remote.session.openWorkspacePath({ path: workspace.path })
-          unwrapOrFail(result, '打开脚本目录失败。')
-        },
+        canOpenDirectory: () => bridge.request('canOpenScriptDirectory', []),
+        openDirectory: (scope, ownerId) => bridge.request('openScriptDirectory', [scope, ownerId]),
         async saveAll(libraries) {
           const requests = libraries.map(library => {
             const address = key(library.scope, library.ownerId)

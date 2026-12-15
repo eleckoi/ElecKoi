@@ -1,0 +1,24 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -352,7 +352,7 @@
+ 			const fiber = this.promptFibers.get(agent);
+ 			if (fiber === void 0) return;
+ 			this.promptFibers.delete(agent);
+-			const task = fiber.dispose().catch((error) => {
++			const task = Promise.resolve(fiber.dispose()).catch((error) => {
+ 				ctx.logger.warn(`file-reference-local: prompt cleanup failed: ${error instanceof Error ? error.message : String(error)}`);
+ 			});
+ 			this.promptDisposals.add(task);
+diff --git a/src/index.ts b/src/index.ts
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -73,7 +73,7 @@
+       const fiber = this.promptFibers.get(agent)
+       if (fiber === undefined) return
+       this.promptFibers.delete(agent)
+-      const task = fiber.dispose().catch((error: unknown) => {
++      const task = Promise.resolve(fiber.dispose()).catch((error: unknown) => {
+         ctx.logger.warn(`file-reference-local: prompt cleanup failed: ${error instanceof Error ? error.message : String(error)}`)
+       })
+       this.promptDisposals.add(task)

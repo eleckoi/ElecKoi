@@ -1320,7 +1320,6 @@
   "配置名称": "Nom de la configuration",
   "Provider ID 必须唯一，使用小写字母、数字和连字符，并以小写字母开头。": "les ID de fournisseur doivent être uniques, utiliser des lettres minuscules, des chiffres et des traits d'union, et commencer par une lettre minuscule.",
   "以小写字母开头的标识，在请求中唯一标识该提供商，并用于派生凭据名。": "Identifiant minuscule, commençant par une lettre, qui nomme de manière unique ce fournisseur dans les demandes et comme nom d'identification.",
-  "使用内置模型目录": "Utilisation du répertoire de modèles intégré",
   "接口格式": "Format d'interface",
   "提供商默认": "par défaut du fournisseur",
   "API 地址": "URL de base",

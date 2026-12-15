@@ -30,6 +30,93 @@ function python(body) {
 }
 
 describe('Android shared resource distribution', () => {
+  it('selects APK ripgrep and admits Bash by current session permission only for the Android Host', () => python(String.raw`
+import subprocess
+build = packager.REPO / 'build'
+build.mkdir(exist_ok=True)
+with tempfile.TemporaryDirectory(dir=build) as temporary:
+    root = Path(temporary)
+    inventory = {'packages': [{'name': name, 'directory': f'node_modules/{name}'}
+                              for name in packager.ANDROID_TOOL_SOURCES]}
+    with tarfile.open(root / 'tools.tar', 'w') as archive:
+        for entry in inventory['packages']:
+            packager.add_directory(archive, packager.REPO / entry['directory'], entry['directory'], entry['name'])
+    with tarfile.open(root / 'tools.tar') as archive:
+        packager.verify_android_tool_entries(archive, inventory)
+        for entry in inventory['packages']:
+            for filename in ('package.json', 'lib/index.js', 'lib/index.android.js'):
+                path = root / entry['directory'] / filename
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(archive.extractfile(f"{entry['directory']}/{filename}").read())
+    program = r'''
+import assert from 'node:assert/strict'
+import { spawnRipgrep } from '@deepseek-ai/dsh-util-ripgrep'
+import { apply } from '@deepseek-ai/dsh-tool-bash'
+const android = process.execArgv.includes('--conditions=eleckoi-android')
+assert.equal(import.meta.resolve('@deepseek-ai/dsh-tool-bash').endsWith('/lib/index.android.js'), android)
+if (android) {
+  const spawn = spec => spec.argv
+  process.env.ELECKOI_ANDROID_RG = '/apk/native/libeleckoi_rg.so'
+  assert.deepEqual(await spawnRipgrep({ spawn }, { argv: ['--files'] }),
+    ['/apk/native/libeleckoi_rg.so', '--no-config', '--files'])
+}
+for (const enableRunInBackground of [false, true]) {
+  const registrations = []
+  const masked = new Set()
+  const agent = (mode) => {
+    const owner = { session: { mode }, ctx: { tools: { restrict({ deny }) {
+      assert.deepEqual(deny, ['bash'])
+      masked.add(owner)
+      return () => masked.delete(owner)
+    } } } }
+    return owner
+  }
+  const restricted = agent('workspace-write')
+  const fullAccess = agent('danger-full-access')
+  const inherited = agent()
+  let preStep, guard
+  const policy = { defaultMode: 'workspace-write', overrideOf: session => session.mode }
+  const ctx = {
+    shell: { sandboxMode: 'confining' },
+    get: name => name === 'sandboxPolicy' ? policy : undefined,
+    systemPrompt: { section() {}, getSectionOrder() {} },
+    on(name, callback) { assert.equal(name, 'agent/pre-step'); preStep = callback },
+    tools: {
+      register(tool, options) { assert.equal(tool.name, 'bash'); registrations.push(options); return () => {} },
+      guard(callback) { guard = callback },
+    },
+    inject(names, setup) {
+      if (!names.includes('jobs')) return
+      let dispose
+      setup({ jobs: {}, effect(effect) { dispose = effect() } })
+      dispose()
+    },
+    fiber: { state: 2 },
+  }
+  apply(ctx, { enableRunInBackground })
+  assert.equal(registrations.length, enableRunInBackground ? 3 : 1)
+  assert.ok(registrations.every(options => options === undefined))
+  if (!android) { assert.equal(preStep, undefined); assert.equal(guard, undefined); continue }
+  const step = owner => preStep({ agent: owner }, () => true)
+  assert.equal(step(restricted), true)
+  step(fullAccess)
+  step(inherited)
+  assert.deepEqual(masked, new Set([restricted, inherited]))
+  assert.ok(guard({ name: 'bash', agent: restricted }))
+  assert.equal(guard({ name: 'bash', agent: fullAccess }), undefined)
+  assert.equal(guard({ name: 'read', agent: restricted }), undefined)
+  policy.defaultMode = 'danger-full-access'
+  step(inherited)
+  assert.deepEqual(masked, new Set([restricted]))
+  assert.equal(guard({ name: 'bash', agent: inherited }), undefined)
+}
+'''
+    (root / 'probe.mjs').write_text(program)
+    for flags in [[], ['--conditions=eleckoi-android']]:
+        result = subprocess.run(['node', *flags, 'probe.mjs'], cwd=root, capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+`))
+
   it('reuses identical archives but rebuilds changed inputs, damaged outputs and missing side outputs', () => python(String.raw`
 import os
 with tempfile.TemporaryDirectory() as temporary:
@@ -88,40 +175,27 @@ with tempfile.TemporaryDirectory() as temporary:
     assert results[0] == results[1] == (payload, 0o755, len(payload))
 `))
 
-  it('keeps Office runtime exports while excluding foreign frame prebuilds and checking ARM64 binaries', () => python(String.raw`
-with tempfile.TemporaryDirectory() as temporary:
-    source = Path(temporary)
-    (source / 'package.json').write_text(json.dumps({'name': '@deepseek-ai/libreoffice-kit'}))
-    (source / 'frame-forwarding').mkdir()
-    (source / 'frame-forwarding/index.mjs').write_bytes(b'export const synthetic = true')
-    for platform in ['darwin-arm64', 'darwin-x64', 'win32-arm64', 'win32-x64', 'linux-arm64']:
-        folder = source / 'frame-forwarding/prebuilds' / platform
-        folder.mkdir(parents=True)
-        header = bytearray(64)
-        if platform == 'linux-arm64':
-            header[:6] = b'\x7fELF\x02\x01'
-            header[18:20] = (183).to_bytes(2, 'little')
+  it('rejects Office engine packages in both the runtime inventory and the archived bytes', () => python(String.raw`
+def check(members, packages, error=None):
+    output = io.BytesIO()
+    with tarfile.open(fileobj=output, mode='w') as archive:
+        for member in members:
+            packager.add_bytes(archive, member, b'synthetic package')
+    output.seek(0)
+    with tarfile.open(fileobj=output) as archive:
+        try:
+            packager.verify_runtime_package_policy(archive, {'packages': packages})
+        except ValueError as failure:
+            assert error and error in str(failure), str(failure)
         else:
-            header[:4] = b'MACH'
-        (folder / 'frame-forwarding.node').write_bytes(header)
-    def packed():
-        output = io.BytesIO()
-        with tarfile.open(fileobj=output, mode='w') as archive:
-            packager.add_directory(archive, source, 'synthetic-office', '@deepseek-ai/libreoffice-kit')
-        output.seek(0)
-        return tarfile.open(fileobj=output)
-    with packed() as archive:
-        assert archive.extractfile('synthetic-office/frame-forwarding/index.mjs').read() == b'export const synthetic = true'
-        binaries = [item for item in archive if item.name.endswith('.node')]
-        assert [item.name for item in binaries] == ['synthetic-office/frame-forwarding/prebuilds/linux-arm64/frame-forwarding.node']
-        assert binaries[0].mode == 0o755
-    (source / 'frame-forwarding/prebuilds/linux-arm64/frame-forwarding.node').write_bytes(b'MACH')
-    try:
-        packed()
-    except ValueError as error:
-        assert 'Foreign native binary' in str(error)
-    else:
-        raise AssertionError('Invalid ARM64 binary was accepted')
+            assert error is None, 'Excluded Office package was accepted'
+
+check(['node_modules/@deepseek-ai/dsh-client-ui-sidebar-documentpreview/lib/index.js'], [])
+for engine in ('libreoffice-kit', 'libreoffice-kit-linux-arm64-glibc', 'libreoffice-kit-wasm'):
+    check([], [{'name': '@deepseek-ai/' + engine}], 'Excluded Android package in inventory')
+    check(['node_modules/@deepseek-ai/' + engine + '/package.json'], [], 'Excluded Android package in archive')
+    check(['node_modules/.eleckoi-packages/_deepseek-ai_' + engine + '@1.0.0-test/package.json'], [],
+          'Excluded Android package in archive')
 `))
 
   it('stores resource bytes once and retains the built resource path as a portable directory link', () => python(String.raw`

@@ -52,7 +52,7 @@ export async function startPluginHostApplication(options: PluginHostApplicationO
     const { ctx } = running
     if (options.clientDirectory) await installWebClientAssets(ctx, options.clientDirectory)
     installProductMediaAssets(ctx)
-    const startupPeer = new Peer(ctx.root, { principal: { kind: 'owner' } })
+    const startupPeer = new Peer(ctx, { principal: { kind: 'owner' } })
     const remoteStatus = await ctx.typertGateway.invoke({
       peer: startupPeer,
       namespace: 'eleckoiSystem',
@@ -74,10 +74,18 @@ export async function startPluginHostApplication(options: PluginHostApplicationO
     ctx.eleckoiCreatorStudioSessionsApi.mountWorkspaceFiles(options.workspaceRoot, androidWorkspacePublisher())
     const updateTasks = installUpdateTaskControl(ctx)
     const baseUrl = `http://127.0.0.1:${String(ctx.webServer.port)}`
-    const url = ctx.connection.authenticatedUrl(baseUrl)
-    const healthUrl = ctx.connection.authenticatedUrl(`${baseUrl}/_eleckoi/health`)
-    const healthToken = new URL(healthUrl).searchParams.get('token')!
-    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/_eleckoi/health', handler: (request, response) => {
+    const entries: import('@deepseek-ai/dsh-host-webserver').WebEntryUrl[] = []
+    ctx.emit(ctx.webServer, 'webserver/entry-url', baseUrl, entries)
+    const url = entries.find(entry => entry.label === 'dsh web' && entry.open)?.url
+    const startupUrl = url && new URL(url)
+    const healthToken = startupUrl && startupUrl.searchParams.get('token')
+    if (!url || !startupUrl || !healthToken) throw new DesktopError(ELECKOI_FAILURE_CODES.pluginLoadFailed, 'DSH Host 没有提供本机登录地址。', { what: 'DSH Host 本机登录地址' })
+    const health = new URL('/_eleckoi/health', baseUrl)
+    health.searchParams.set('token', healthToken)
+    const healthUrl = health.href
+    // The Android shell checks this route before exchanging its login URL for a cookie.
+    // Let the request reach this handler, where the startup token or an admitted peer is still required.
+    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/_eleckoi/health', auth: 'anonymous', handler: (request, response) => {
       if (request.method !== 'GET') {
         response.writeHead(405, { Allow: 'GET' })
         response.end()

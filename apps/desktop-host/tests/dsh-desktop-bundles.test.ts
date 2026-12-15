@@ -2,13 +2,38 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { initProfile, loadProfileDirectory, readProfileManifest, writeProfileBundles } from '@deepseek-ai/dsh-app-boot'
+import { initProfile, loadProfileDirectory, readProfileManifest, writeProfileBundles, writeProfileManifest } from '@deepseek-ai/dsh-app-boot'
 import { OPTIONAL_BUNDLES, PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
 import { describe, expect, it } from 'vitest'
+import { parse as parseYaml } from 'yaml'
 import { ELECKOI_DESKTOP_BUNDLES, ELECKOI_DESKTOP_RECOVERY_BUNDLES, ELECKOI_INSTALL_ANCHOR, registerDesktopBundles } from '@eleckoi/desktop-host'
 const require = createRequire(import.meta.url)
 
 describe('desktop bundle registration', () => {
+  it('loads the upgraded Web profile and transfers the previous Computer Use selection to its built-in setting', () => {
+    const root = mkdtempSync(join(tmpdir(), 'eleckoi-cua-profile-'))
+    const retiredBundle = '@deepseek-ai/dsh-cua-bundle'
+    try {
+      initProfile(root, [...PROFILE_TEMPLATES.web!.bundles, retiredBundle])
+      const previous = readProfileManifest('dsh', root)
+      writeProfileManifest(root, { ...previous, dependencies: { [retiredBundle]: '0.3.0-rc.1' } })
+      const patchPath = join(root, 'cordis.patch.yml')
+      writeFileSync(patchPath, '- id: product-analytics\n  disabled: true\n')
+      registerDesktopBundles(root)
+      const profile = loadProfileDirectory('dsh', root, ELECKOI_INSTALL_ANCHOR)
+      expect(profile.skippedBundles).toEqual([])
+      const current = readProfileManifest('dsh', root)
+      expect(current.dsh?.profile?.bundles).not.toContain(retiredBundle)
+      expect(current.dependencies ?? {}).not.toHaveProperty(retiredBundle)
+      const patch = readFileSync(patchPath, 'utf8')
+      expect(parseYaml(patch)).toEqual([
+        { id: 'product-analytics', disabled: true },
+        { id: 'ui-cua', name: '@deepseek-ai/dsh-cua', config: { enabled: true } }
+      ])
+      loadProfileDirectory('dsh', root, ELECKOI_INSTALL_ANCHOR)
+      expect(readFileSync(patchPath, 'utf8')).toBe(patch)
+    } finally { rmSync(root, { recursive: true, force: true }) }
+  })
   it.each([0, 7, 8])('leaves automatic illustration disabled until explicitly selected: profile v%s', version => {
     const root = mkdtempSync(join(tmpdir(), 'eleckoi-illustration-default-'))
     const bundle = '@eleckoi/dsh-auto-illustration'
@@ -52,8 +77,9 @@ describe('desktop bundle registration', () => {
   it('ships every official optional bundle with the locked version and leaves activation to the user', () => {
     const runtime = JSON.parse(readFileSync('packages/host/runtime/package.json', 'utf8'))
     const desktop = JSON.parse(readFileSync('package.json', 'utf8'))
+    const { upstream } = JSON.parse(readFileSync('apps/desktop/resources/dsh/runtime-manifest.json', 'utf8'))
     for (const name of OPTIONAL_BUNDLES) {
-      expect(runtime.dependencies[name]).toBe('0.2.2-rc.5')
+      expect(runtime.dependencies[name]).toBe(upstream.version)
       expect(desktop.dependencies[name]).toBe(runtime.dependencies[name])
     }
     const root = mkdtempSync(join(tmpdir(), 'eleckoi-optional-bundles-'))

@@ -516,6 +516,17 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: '本机目录、文件版本与按明确脚本编号登记的入口。',
       },
       {
+        signature: '@Remote canOpenScriptDirectory(): boolean',
+        description: '查询当前 Host 的系统文件管理器能力。',
+        parameters: [],
+        returns: '是否支持打开脚本源码目录。',
+      },
+      {
+        signature: '@Remote async openScriptDirectory(scope: ScriptLibraryScope, ownerId: string, signal: AbortSignal): Promise<void>',
+        description: '打开正式脚本库的源码目录，由 Host 按归属解析本机路径。',
+        parameters: [{ name: 'scope', description: '全局、角色或预设作用域。' }, { name: 'ownerId', description: '所属编号；全局使用空字符串。' }, { name: 'signal', description: '调用的取消信号。' }],
+      },
+      {
         signature: '@Remote saveScriptLibrary(library: ScriptLibrary): ScriptLibrary',
         description: '保存脚本库，检查修改版本以防止覆盖其他窗口或 SDK 的更新。',
         parameters: [{ name: 'library', description: '完整脚本库，revision 为读取时的版本。' }],
@@ -1395,7 +1406,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CharacterConfigurationChange',
-    declaration: 'export type CharacterConfigurationChange = {\n    kind: \'snapshot\';\n} | {\n    kind: \'configuration\';\n    domain: \'openings\' | \'settingLibraries\' | \'globalSettingLibraries\' | \'variables\' | \'regexRules\' | \'agentPresets\' | \'scripts\';\n    characterId?: string;\n};',
+    declaration: 'export type CharacterConfigurationChange = {\n    kind: \'snapshot\';\n} | {\n    kind: \'agentPresetDetails\';\n    presetId: string;\n    catalogChanged: boolean;\n} | {\n    kind: \'configuration\';\n    domain: \'openings\' | \'settingLibraries\' | \'globalSettingLibraries\' | \'variables\' | \'regexRules\' | \'agentPresets\' | \'scripts\';\n    characterId?: string;\n};',
   },
   {
     name: 'CharacterExportFormat',

@@ -19,7 +19,7 @@ describe('DSH ElecKoi model catalog', () => {
       { id: 'custom-provider', name: 'Custom', models: [{ id: 'custom-model', name: 'Configured model' }] },
     ]
     const remote = {
-      session: { modelCatalog: async () => ({ ok: true, value: { groups } }) },
+      models: { catalog: async () => ({ ok: true, value: { groups } }) },
       settings: { describe: async () => ({ ok: true, value: { namespaces: [] } }) },
       llm: { listConfigurableProviders: async () => ({ ok: true, value: groups.map(group => ({ provider: group.id,
         settingsNs: 'llm-pi-ai', settingsPath: ['providers', group.id], declared: group.id === 'custom-provider' })) }) },
@@ -86,7 +86,7 @@ describe('DSH ElecKoi model catalog', () => {
         set: vi.fn(async (ref, value) => { keys.set(ref, value); return { ok: true } }),
         unset: vi.fn(async ref => { keys.delete(ref); return { ok: true } }),
       },
-      session: { modelCatalog: async () => ({ ok: true, value: {
+      models: { catalog: async () => ({ ok: true, value: {
         groups: [{ id: 'deepseek-account', name: 'Account', models: [] }, ...Object.keys(rows[0].value.providers).map(id => ({ id, name: id, models: [] }))],
       } }) },
     }
@@ -175,7 +175,7 @@ describe('DSH ElecKoi model catalog', () => {
     let cleanup = () => {}
     let catalog: any
     const remote = {
-      session: { modelCatalog: () => {
+      models: { catalog: () => {
         reads += 1
         return reads === 1 ? first : Promise.resolve({ ok: true, value: catalogValue(reads) })
       } }

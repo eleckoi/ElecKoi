@@ -155,8 +155,8 @@
 }
 
 .rail-settings-trigger svg {
-  width: 24px;
-  height: 24px;
+  width: 25px;
+  height: 25px;
 }
 
 .rail-nav-button {
@@ -234,15 +234,6 @@
 .rail-nav-button.is-plugin-icon svg {
   width: 25px;
   height: 25px;
-}
-
-.rail-nav-button .plugin-nav-icon {
-  width: 25px;
-  height: 25px;
-  stroke-width: calc(var(--rail-icon-stroke) * 2 / 3);
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  vector-effect: none;
 }
 
 .rail-nav-button.is-product-icon .message-nav-icon {

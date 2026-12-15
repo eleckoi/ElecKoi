@@ -49,6 +49,7 @@ export const ScriptLibrariesPanel = forwardRef(function ScriptLibrariesPanel({ c
   const [dragged, setDragged] = useState(null), [dropTarget, setDropTarget] = useState(null);
   const [saving, setSaving] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState(''), [deleteTarget, setDeleteTarget] = useState(null);
   const [openingDirectory, setOpeningDirectory] = useState('');
+  const [directoryCapability, setDirectoryCapability] = useState(null);
   const [query, setQuery] = useState(''), [managerOpen, setManagerOpen] = useState(false);
   const context = useEditorContextMenu();
   const [inspectorWidth, setInspectorWidth] = useState(560);
@@ -248,6 +249,17 @@ export const ScriptLibrariesPanel = forwardRef(function ScriptLibrariesPanel({ c
     ? { scope: 'preset', ownerId: presetId, label: tUi("预设脚本"), name: presetName }
     : { scope: 'character', ownerId: characterId, label: tUi("角色脚本") }], [characterId, presetId, presetName, presetEditor, tUi]);
   const visibleGroups = groups.filter(group => group.scope === activeScope);
+  useEffect(() => {
+    if (!managerOpen) return;
+    let active = true;
+    void scriptLibraries.canOpenDirectory().then(available => {
+      if (active) setDirectoryCapability({ service: scriptLibraries, available });
+    }).catch(cause => {
+      if (active) setError(resolveFailure(cause).text);
+    });
+    return () => { active = false; };
+  }, [managerOpen, scriptLibraries]);
+  const canOpenDirectory = directoryCapability?.service === scriptLibraries && directoryCapability.available;
   async function openDirectory(group) {
     if (openingDirectory) return;
     setOpeningDirectory(group.scope);
@@ -441,8 +453,8 @@ export const ScriptLibrariesPanel = forwardRef(function ScriptLibrariesPanel({ c
         ] : []} />}
     </div>
   </EditorSidebarLayout>}
-    {managerOpen && versions.ready && <EditorLibraryVersionManager title={tUi("脚本版本管理")} versions={versions} ownerScope={ownerScope} initialScope={activeScope} ownerLabel={presetEditor ? tUi("预设") : tUi("角色卡")} onClose={() => setManagerOpen(false)} busy={saving}
-      extraActions={[{ label: tUi("打开源码目录"), Icon: FolderSimple, disabled: Boolean(openingDirectory), onClick: scope => void openDirectory({ scope, ownerId: scope === 'global' ? '' : ownerId }) }]} />}
+    {managerOpen && versions.ready && <EditorLibraryVersionManager title={tUi("脚本版本管理")} versions={versions} ownerScope={ownerScope} initialScope={activeScope} ownerLabel={presetEditor ? tUi("预设") : tUi("角色卡")} onClose={() => { setManagerOpen(false); setDirectoryCapability(null); }} busy={saving}
+      extraActions={canOpenDirectory ? [{ label: tUi("打开源码目录"), Icon: FolderSimple, disabled: Boolean(openingDirectory), onClick: scope => void openDirectory({ scope, ownerId: scope === 'global' ? '' : ownerId }) }] : []} />}
     {context.menu && menuActions.length > 0 && <EditorContextMenu menu={context.menu}
       actions={menuActions.map(action => ({ ...action, disabled: action.disabled || saving || !versions.ready }))} label={tUi("脚本操作")} onClose={context.close} />}
     <ConfirmationDialog open={Boolean(deleteTarget)} title={tUi("删除“{value0}”？", {value0: deleteTarget?.name || tUi("脚本")})}

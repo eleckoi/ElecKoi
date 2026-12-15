@@ -15,7 +15,9 @@ interface Catalog {
 const catalog = (id: string): Catalog => ({ activePresetIds: { roleplay: id, creator: 'synthetic-creator' }, groups: [], presets: [{ id, purpose: 'roleplay' }] })
 
 function presetChanges() {
-  const queue: Array<{ kind: 'snapshot' } | { kind: 'configuration'; domain: 'agentPresets' }> = [{ kind: 'snapshot' }]
+  type Change = { kind: 'snapshot' } | { kind: 'configuration'; domain: 'agentPresets' }
+    | { kind: 'agentPresetDetails'; presetId: string; catalogChanged: boolean }
+  const queue: Change[] = [{ kind: 'snapshot' }]
   let wake: (() => void) | undefined
   let stopped = false
   return {
@@ -35,7 +37,7 @@ function presetChanges() {
         }
       })()
     },
-    emit() { queue.push({ kind: 'configuration', domain: 'agentPresets' }); wake?.(); wake = undefined },
+    emit(change: Change = { kind: 'configuration', domain: 'agentPresets' }) { queue.push(change); wake?.(); wake = undefined },
     isStopped: () => stopped
   }
 }
@@ -115,6 +117,24 @@ describe('DSH ElecKoi preset client model', () => {
       expect(model.getSnapshot().catalog.presets.at(-1).name).toBe('Synthetic external update')
       pending[1]!({ ok: true, value: catalog('stale') }); await settle()
       expect(model.getSnapshot().catalog.presets.at(-1).name).toBe('Synthetic external update')
+      const promptListener = vi.fn(), otherListener = vi.fn()
+      model.subscribeDetail(created.id, promptListener)
+      model.subscribeDetail('synthetic-other', otherListener)
+      remote.read.mockClear()
+      const catalogReads = remote.catalog.mock.calls.length
+      for (let i = 0; i < 3; i++) {
+        feed.emit({ kind: 'agentPresetDetails', presetId: created.id, catalogChanged: false })
+        await settle()
+      }
+      expect(remote.read.mock.calls).toEqual([[created.id], [created.id], [created.id]])
+      expect(remote.catalog).toHaveBeenCalledTimes(catalogReads)
+      expect(promptListener).toHaveBeenCalledTimes(3)
+      expect(otherListener).not.toHaveBeenCalled()
+      feed.emit({ kind: 'agentPresetDetails', presetId: 'synthetic-unobserved', catalogChanged: true })
+      await settle()
+      expect(remote.read).toHaveBeenCalledTimes(3)
+      expect(remote.catalog).toHaveBeenCalledTimes(catalogReads + 1)
+      pending.at(-1)!({ ok: true, value: authoritative }); await settle()
     } finally { cleanup() }
     expect(feed.isStopped()).toBe(true)
   })

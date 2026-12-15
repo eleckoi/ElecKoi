@@ -1322,9 +1322,7 @@ span.model-provider-initials {
 
 .model-detail-form input[readonly] { color: var(--muted); background: var(--control-bg); }
 
-.model-detail-form .model-directory-toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
-
-.model-detail-form .model-directory-toggle input, :where(.model-config-detail) .model-input-capabilities input { width: 16px; height: 16px; margin: 0; accent-color: var(--dsw-alias-brand-primary); }
+:where(.model-config-detail) .model-input-capabilities input { width: 16px; height: 16px; margin: 0; accent-color: var(--dsw-alias-brand-primary); }
 :where(.model-config-detail) .model-detail-form .model-input-capabilities label { display: inline-flex; }
 
 :where(.model-config-detail) .model-input-capabilities { min-inline-size: 0; min-width: 0; margin: 0; padding: 12px 14px; border: 0; border-right: 1px solid var(--line); }

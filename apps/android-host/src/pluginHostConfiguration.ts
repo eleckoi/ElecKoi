@@ -81,7 +81,7 @@ export function loadNodeHostConfiguration(configPath: string): NodeHostConfigura
   const runtime = JSON.parse(readFileSync(join(resourceRoot, 'runtime-manifest.json'), 'utf8'))
   const installed = require('@deepseek-ai/dsh/package.json') as { version: string }
   if (runtime.schemaVersion !== 1 || runtime.upstream?.version !== installed.version
-    || runtime.upstream?.commit !== '9c2670d3bce5275e0d1610272958121af87787bb') {
+    || runtime.upstream?.commit !== '3c8592f5417a5cb74e52832ac656260f3a3b58ee') {
     throw new DesktopError(ELECKOI_FAILURE_CODES.dataLegacyMismatch, 'Android Host resources do not match the locked DSH installation', { what: 'Android Host 资源清单', expected: '与锁定的 DSH 安装一致' })
   }
   return result
@@ -107,6 +107,9 @@ export function preparePluginHost(paths: NodeHostConfiguration): PreparedPluginH
     // General owns settings.general.item, including the mobile locale and font controls.
     ...['desktop-product-telemetry', 'product-analytics', 'ui-layout', 'ui-sidebar',
       'ui-settings-models', 'directory-picker'].flatMap(id => [`- id: ${id}`, '  disabled: true']),
+    // Android ships without Office conversion or the packaged Office skill.
+    '- id: office-kit', '  disabled: true',
+    '- id: skill-office', '  disabled: true',
     '- insert:',
     '    - id: eleckoi-android-directory-picker', '      name: "@deepseek-ai/dsh-host-directory-picker-browse"',
     '    - id: eleckoi-android-directory-picker-ui', '      name: "@deepseek-ai/dsh-client-ui-directory-picker-browse"', ''

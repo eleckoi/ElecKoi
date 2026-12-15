@@ -1,6 +1,6 @@
 import { readSessionInspection } from '@eleckoi/dsh-product-api'
 import TypertGateway from '@deepseek-ai/dsh-api-gateway'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
 import RemoteAccessService from '@deepseek-ai/dsh-api-remote-access'
 import { Context } from '@deepseek-ai/cordis'

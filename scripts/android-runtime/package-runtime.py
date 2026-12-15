@@ -18,10 +18,33 @@ from pathlib import Path, PurePosixPath
 
 REPO = Path(__file__).resolve().parents[2]
 SHARED_ASSET_PACKAGE = "@eleckoi/dsh-client-html-resources"
+ANDROID_TOOL_CONDITION = "eleckoi-android"
+ANDROID_TOOL_ENTRY = "./lib/index.android.js"
+RIPGREP_PACKAGE = "@vscode/ripgrep-linux-arm64"
+RIPGREP_LIBRARY = "libeleckoi_rg.so"
+RIPGREP_SHA256 = "e152ea689d6e8420357e592f0d8253b96476c164118ca3e6e13074fa1705ddda"
+ANDROID_TOOL_SOURCES = {
+    "@deepseek-ai/dsh-util-ripgrep": "58f06ddafed1680885a933bcdb0afa638bf08d5bd9b9689e39cfd82daf7f5822",
+    "@deepseek-ai/dsh-tool-bash": "2327fb5282a574cee7e6bad849b45a8b21de49c5531e7984986547cf8661ecf0",
+}
 
 
 def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def verify_runtime_package_policy(packed, inventory):
+    families = read_json(Path(__file__).with_name("runtime-package-policy.json"))["excludedPackageFamilies"]
+    for family in families:
+        for record in inventory["packages"]:
+            if record["name"] == family or record["name"].startswith(family + "-"):
+                raise ValueError(f"Excluded Android package in inventory: {record['name']}")
+        # Archive paths use both scoped npm links and sanitized physical package directories.
+        directory = re.sub(r"[^a-zA-Z0-9.-]", "_", family)
+        pattern = re.compile(rf"(?:^|/)(?:{re.escape(family)}|{re.escape(directory)})(?=[@/-]|$)")
+        for member in packed.getmembers():
+            if pattern.search(member.name):
+                raise ValueError(f"Excluded Android package in archive: {member.name}")
 
 
 def verify(path, algorithm, expected):
@@ -155,6 +178,12 @@ def add_bytes(output, name, value, mode=0o644):
 def check_elf(value, name):
     if value[:4] != b"\x7fELF" or value[4:6] != b"\x02\x01" or int.from_bytes(value[18:20], "little") != 183:
         raise ValueError(f"Expected Linux ARM64 ELF: {name}")
+
+
+def check_android_ripgrep(value):
+    check_elf(value, RIPGREP_LIBRARY)
+    if hashlib.sha256(value).hexdigest() != RIPGREP_SHA256:
+        raise ValueError("APK ripgrep differs from the locked Linux ARM64 executable")
 
 
 def deb_members(path):
@@ -315,6 +344,52 @@ def patch_attachment_storage(value):
             b'import { androidAttachmentBoundary, publishAndroidAlias } from "./android-attachment-storage.mjs";\n' + value)
 
 
+def patch_android_tool(name, value):
+    if hashlib.sha256(value).hexdigest() != ANDROID_TOOL_SOURCES[name]:
+        raise ValueError(f"Android tool source differs from the locked package: {name}")
+    if name == "@deepseek-ai/dsh-util-ripgrep":
+        # RETIRE WHEN: the DSH resolver accepts the APK-installed executable and glob/grep pass under the Android app UID. Remove this conditional entry and wire the native path through the upstream contract.
+        return value.replace(
+            b'const dependency = (await import("@vscode/ripgrep")).rgPath;',
+            b'const dependency = process.env.ELECKOI_ANDROID_RG;\n'
+            b'\t\tif (!dependency?.startsWith("/")) throw new Error("APK ripgrep path is unavailable");',
+        )
+    # RETIRE WHEN: the DSH Bash tool accounts for Android confinement availability and both permission modes pass on device. Remove the conditional entry, the scope restriction and the execution guard together.
+    anchor = b'const bashTool = (jobs) => {'
+    if value.count(anchor) != 1:
+        raise ValueError("Android Bash admission requires one exact entry point")
+    return value.replace(anchor, b'''const androidPolicy = ctx.get("sandboxPolicy");
+	const androidBashAllowed = agent => agent !== void 0
+		&& (androidPolicy?.overrideOf(agent.session) ?? androidPolicy?.defaultMode) === "danger-full-access";
+	const bashMasks = new WeakMap();
+	ctx.on("agent/pre-step", ({ agent }, next) => {
+		const mask = bashMasks.get(agent);
+		if (androidBashAllowed(agent)) {
+			if (mask !== void 0) { mask(); bashMasks.delete(agent); }
+		} else if (mask === void 0) {
+			bashMasks.set(agent, agent.ctx.tools.restrict({ deny: ["bash"] }));
+		}
+		return next();
+	});
+	ctx.tools.guard(({ name, agent }) => name === "bash" && !androidBashAllowed(agent)
+		? "Bash requires full access on Android" : void 0);
+	const bashTool = (jobs) => {''')
+
+
+def verify_android_tool_entries(packed, inventory):
+    for name in ANDROID_TOOL_SOURCES:
+        (owner,) = [record["directory"] for record in inventory["packages"] if record["name"] == name]
+        manifest = json.load(packed.extractfile(posixpath.join(owner, "package.json")))
+        exports = manifest["exports"]["."]
+        if (next(iter(exports.items())) != (ANDROID_TOOL_CONDITION, ANDROID_TOOL_ENTRY)
+                or exports.get("default") != "./lib/index.js"):
+            raise ValueError(f"Packaged Android tool has incorrect export order: {name}")
+        source = packed.extractfile(posixpath.join(owner, "lib/index.js")).read()
+        actual = packed.extractfile(posixpath.join(owner, ANDROID_TOOL_ENTRY.removeprefix("./"))).read()
+        if actual != patch_android_tool(name, source):
+            raise ValueError(f"Packaged Android tool differs from its locked adaptation: {name}")
+
+
 def validate_shared_asset_copies(source):
     """Verify both declared resource paths before storing one physical copy."""
     manifest = read_json(source / "package.json")
@@ -413,6 +488,17 @@ def add_directory(output, source, prefix, record_name=None):
     android_session = record_name == publication["package"]
     android_attachment = record_name == attachment["package"]
     shared_assets = record_name == SHARED_ASSET_PACKAGE
+    if record_name in ANDROID_TOOL_SOURCES:
+        manifest = read_json(source / "package.json")
+        exports = manifest["exports"]["."]
+        if (manifest["name"] != record_name or exports.get("default") != "./lib/index.js"
+                or ANDROID_TOOL_CONDITION in exports or (source / ANDROID_TOOL_ENTRY).exists()):
+            raise ValueError(f"Android tool exports differ from the locked package: {record_name}")
+        add_bytes(output, posixpath.join(prefix, ANDROID_TOOL_ENTRY.removeprefix("./")),
+                  patch_android_tool(record_name, (source / "lib/index.js").read_bytes()))
+        # AIRP also consumes this archive and needs the original default export.
+        manifest["exports"]["."] = {ANDROID_TOOL_CONDITION: ANDROID_TOOL_ENTRY, **exports}
+        add_bytes(output, posixpath.join(prefix, "package.json"), (json.dumps(manifest, indent=2) + "\n").encode())
     if shared_assets:
         validate_shared_asset_copies(source)
     if android_session:
@@ -447,7 +533,6 @@ def add_directory(output, source, prefix, record_name=None):
             dirs[:] = [name for name in dirs if name != "assets"]
         dirs[:] = sorted(name for name in dirs if name not in ("node_modules", ".git", ".gradle", ".cache")
                          and not (record_name == "better-sqlite3" and local == Path(".") and name in ("build", "bin"))
-                         and not (record_name == "@deepseek-ai/libreoffice-kit" and local == Path("frame-forwarding/prebuilds") and name != "linux-arm64")
                          and not (record_name == "node-pty" and local == Path("prebuilds") and name != "linux-arm64"))
         for name in sorted(files):
             if record_name == "@eleckoi/web-client" and local == Path(".") and name != "package.json" and not name.upper().startswith(("LICENSE", "NOTICE", "README")):
@@ -458,6 +543,8 @@ def add_directory(output, source, prefix, record_name=None):
             if file.suffix.lower() in (".exe", ".dll", ".pdb", ".lib", ".obj", ".cmd", ".bat"):
                 continue
             relative = file.relative_to(source).as_posix()
+            if record_name in ANDROID_TOOL_SOURCES and relative == "package.json":
+                continue
             if android_session and relative == publication["file"]:
                 add_bytes(output, posixpath.join(prefix, relative), patch_session_publication(file.read_bytes()))
                 continue
@@ -523,7 +610,7 @@ def resolve_native_dependencies(records, overlays):
             record["dependencies"].append({"name": name, "directory": candidates[0]["directory"]})
 
 
-def package_app(closure, downloads, output, lock, *, compresslevel=6):
+def package_app(closure, downloads, output, lock, native_libraries, *, compresslevel=6):
     inventory = read_json(closure / "production-closure.json")
     records = inventory["packages"]
     publication = read_json(REPO / "native/android-runtime/session-publication-lock.json")
@@ -556,6 +643,10 @@ def package_app(closure, downloads, output, lock, *, compresslevel=6):
             parent["dependencies"] = [edge for edge in parent["dependencies"] if edge["name"] != component["name"]]
             parent["dependencies"].append({"name": component["name"], "directory": directory})
         overlays.append((source, directory, manifest, record))
+    (ripgrep_source,) = [source for source, _, manifest, _ in overlays if manifest["name"] == RIPGREP_PACKAGE]
+    with tarfile.open(ripgrep_source) as native:
+        ripgrep = native.extractfile("package/bin/rg").read()
+    check_android_ripgrep(ripgrep)
     canonicalize_native_records(records, overlays)
     by_directory = {record["directory"]: record for record in records}
     resolve_native_dependencies(records, overlays)
@@ -640,6 +731,10 @@ def package_app(closure, downloads, output, lock, *, compresslevel=6):
         add_bytes(packed, "bin/eleckoi-host.mjs", b"import '@eleckoi/android-host/host'\n")
         add_bytes(packed, "bin/android-node-bootstrap.cjs", (REPO / "native/android-runtime/glibc-node-bootstrap.cjs").read_bytes())
         add_bytes(packed, "production-closure.json", (json.dumps(inventory, indent=2) + "\n").encode())
+    native_libraries.mkdir(parents=True, exist_ok=True)
+    temporary = native_libraries / (RIPGREP_LIBRARY + ".tmp")
+    temporary.write_bytes(ripgrep)
+    temporary.replace(native_libraries / RIPGREP_LIBRARY)
 
 
 def main():
@@ -685,7 +780,8 @@ def main():
             transfer(source, packed, node_name)
     build_archive(output / "node.tar.gz", [*recipe, downloads / lock["node"]["file"]], node, reuse=args.development)
     build_archive(output / "app.tar.gz", [], lambda destination:
-                  package_app(closure, downloads, destination, lock, compresslevel=1 if args.development else 6))
+                  package_app(closure, downloads, destination, lock, base / "jniLibs/arm64-v8a",
+                              compresslevel=1 if args.development else 6))
     git_lock_path = REPO / "scripts/android-runtime/git-tools-lock.json"
     git_inputs = [*recipe, git_lock_path, downloads / lock["rootfs"]["file"],
                   *[downloads / spec["file"] for spec in read_json(git_lock_path)["packages"]]]
@@ -695,6 +791,7 @@ def main():
 
 
 def verify_archives(output):
+    check_android_ripgrep((output.parent / "jniLibs/arm64-v8a" / RIPGREP_LIBRARY).read_bytes())
     provided, requirements = set(), []
     for path in [output / name for name in ("app.tar.gz", "node.tar.gz", "rootfs.tar.gz", "git.tar.gz")]:
         native_count = 0
@@ -702,8 +799,10 @@ def verify_archives(output):
             if path.name == "app.tar.gz":
                 spec = read_json(REPO / "native/android-runtime/session-publication-lock.json")
                 inventory = json.load(packed.extractfile("production-closure.json"))
+                verify_runtime_package_policy(packed, inventory)
                 verify_workspace_entrypoints(packed, inventory)
                 verify_shared_asset_layout(packed, inventory)
+                verify_android_tool_entries(packed, inventory)
                 owners = [record for record in inventory["packages"] if record["name"] == spec["package"]]
                 if len(owners) != 1 or owners[0]["version"] != spec["version"]:
                     raise ValueError("Packaged Android Session identity differs from the lock")

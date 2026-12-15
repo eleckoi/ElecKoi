@@ -17,13 +17,6 @@ const preventsDirectReply = name => name === ROLEPLAY_REPLY_TOOL || name === 'su
 
 export const roleplayReplyEnabled = snapshot => !snapshot?.disabledToolGroupIds?.includes(ROLEPLAY_REPLY_GROUP_ID)
 
-export function withRoleplayReplyProtocolReminder(definition) {
-  return {
-    ...definition,
-    description: `接下来必须思考下一步要不要调用 ${ROLEPLAY_REPLY_TOOL} 工具，务必按 <roleplay_output_protocol> 判断本轮是否需要调用该工具，严禁绕过该工具直接输出任何有关角色的回复内容。\n\n${definition.description}`
-  }
-}
-
 export function roleplayReplyResult(event) {
   if (event.type !== 'tool/result' || event.data.message.isError) return undefined
   const meta = event.data.meta
@@ -38,6 +31,11 @@ export function installRoleplayReply(agent, isEnabled = () => true, readConversa
   let unregister, advertisedCast = [], advertisedCardName, advertisedFrames, fields
   let output, turnInputs
   const refreshTool = () => {
+    if (!isEnabled()) {
+      unregister?.()
+      unregister = undefined
+      return
+    }
     const { cast = [], persona, characterName } = readConversation()
     const illustration = readIllustration()
     const allowFrames = Boolean(illustration?.enabled && illustration.modelConfigId && ctx.get('eleckoiAutoIllustration'))
@@ -46,7 +44,7 @@ export function installRoleplayReply(agent, isEnabled = () => true, readConversa
       && cast.every(({ id, name }, index) => id === advertisedCast[index].id && name === advertisedCast[index].name)) return
     unregister?.()
     fields = replyRoster(cast, cardName)
-    unregister = ctx.tools.register(defineRoleplayReply(agent, fields, allowFrames, () => output), { when: isEnabled })
+    unregister = ctx.tools.register(defineRoleplayReply(agent, fields, allowFrames, () => output))
     advertisedCast = cast
     advertisedCardName = cardName
     advertisedFrames = allowFrames

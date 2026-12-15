@@ -305,6 +305,11 @@ export interface ElecKoiRegexEditor {
 export interface ElecKoiScriptLibraries {
   versions: EditorLibraryVersionModel<ScriptLibrary>
   /**
+   * 查询当前 Host 的系统文件管理器能力。
+   * @returns 是否支持打开本机源码目录。
+   */
+  canOpenDirectory(): Promise<boolean>
+  /**
    * 在 Host 桌面打开指定脚本库的源码目录，不保存当前界面草稿。
    * @param scope - 全局、角色或预设作用域。
    * @param ownerId - 所属编号；全局使用空字符串。

@@ -57,7 +57,7 @@ function mountChat(sessionId = 'session-render', fixture = chatFixture(sessionId
       const seat = selectRoleplayChatSeat(messages, sessionId, owner.node)
       const Renderer = nodeRenderers.get(owner.node.kind)
       const fallback = Renderer ? <Renderer {...owner} /> : owner.node.kind === 'manual-compaction'
-        ? <ManualCompactionNodeView node={owner.node} t={fixture.props.t} /> : options?.fallback ?? null
+        ? <ManualCompactionNodeView node={owner.node} t={fixture.props.t} useCompactionPreview={select => select(false)} /> : options?.fallback ?? null
       return seat ? <MessageList {...rowProps} messages={messages} seat={seat} officialNode />
         : seat === undefined ? fallback : null
     }
@@ -243,7 +243,7 @@ describe('official ChatView with roleplay presentation', () => {
     } finally { await view.close() }
   })
   it('retains the official compression progress and failure node in roleplay', async () => {
-    const node = { key: 'compact-command', kind: 'manual-compaction', anchorSeq: 12,
+    const node = { key: 'compact-command', kind: 'manual-compaction', anchorSeq: 12, location: { kind: 'session' },
       data: { command: { kind: 'command', seq: 12, time: 12, commandId: 'synthetic-command', name: 'compact', outcome: null }, compaction: null } }
     const view = mountChat()
     try {

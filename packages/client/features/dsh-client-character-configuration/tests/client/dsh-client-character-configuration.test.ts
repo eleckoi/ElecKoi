@@ -72,10 +72,6 @@ describe('DSH ElecKoi character configuration models', () => {
     expect(registration?.id).toBe('@eleckoi/dsh-client-character-configuration')
     registration!.factory(dshClientRequire).apply({
       remote: {
-        session: { openWorkspacePath: async (input: unknown) => {
-          inputs.push({ name: 'scripts.openDirectory', input })
-          return openFailure ? { ok: false, error: new RemoteError('gateway/internal', 'Synthetic directory open failure', {}) } : { ok: true, value: undefined }
-        } },
         eleckoiAgentPresets: { catalog: async () => ({ ok: true, value: { activePresetIds: { roleplay: 'preset-1', creator: 'synthetic-creator' }, presets: [{ id: 'preset-1', name: 'Synthetic preset' }] } }) },
         eleckoiConversations: {
           list: async () => {
@@ -106,9 +102,10 @@ describe('DSH ElecKoi character configuration models', () => {
             inputs.push({ name: 'command.setting_library.import', input: { characterId, library, openingImports } })
             return { ok: true, value: library }
           },
-          readScriptWorkspace: async (scope: string, ownerId: string) => {
-            inputs.push({ name: 'scripts.workspace', input: { scope, ownerId } })
-            return { ok: true, value: { path: `synthetic-workspace/${scope}/${ownerId}`, entries: [], version: 'synthetic-version' } }
+          canOpenScriptDirectory: async () => ({ ok: true, value: true }),
+          openScriptDirectory: async (scope: string, ownerId: string) => {
+            inputs.push({ name: 'scripts.openDirectory', input: { scope, ownerId } })
+            return openFailure ? { ok: false, error: new RemoteError('gateway/internal', 'Synthetic directory open failure', {}) } : { ok: true, value: undefined }
           },
           changes: (signal?: AbortSignal) => changes.open(signal),
           readScriptLibrary: async (scope: string, ownerId: string) => {
@@ -225,12 +222,10 @@ describe('DSH ElecKoi character configuration models', () => {
     await settle()
     expect(calls.filter(name => name === 'query.openings.read')).toHaveLength(2)
     const scripts = services.get('eleckoiScriptLibraries')
+    expect(await scripts.canOpenDirectory()).toBe(true)
     for (const [scope, ownerId] of [['global', ''], ['character', 'character-1'], ['preset', 'preset-1']]) await scripts.openDirectory(scope, ownerId)
-    expect(inputs.filter(item => item.name === 'scripts.workspace').map(item => item.input)).toEqual([
-      { scope: 'global', ownerId: '' }, { scope: 'character', ownerId: 'character-1' }, { scope: 'preset', ownerId: 'preset-1' }
-    ])
     expect(inputs.filter(item => item.name === 'scripts.openDirectory').map(item => item.input)).toEqual([
-      { path: 'synthetic-workspace/global/' }, { path: 'synthetic-workspace/character/character-1' }, { path: 'synthetic-workspace/preset/preset-1' }
+      { scope: 'global', ownerId: '' }, { scope: 'character', ownerId: 'character-1' }, { scope: 'preset', ownerId: 'preset-1' }
     ])
     openFailure = true
     await expect(scripts.openDirectory('character', 'character-1')).rejects.toThrow('Synthetic directory open failure')

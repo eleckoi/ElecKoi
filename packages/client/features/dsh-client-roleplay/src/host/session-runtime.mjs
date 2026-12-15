@@ -147,8 +147,8 @@ export async function installRoleplaySessionRuntime(ctx, presetRegistrar, readHi
       const state = ctx.eleckoiProductData.runtimeStateAt(sourceConversationId,
         ctx.eleckoiProductData.runtimeSessionId(sourceConversationId), sourceTurn, afterTurn ? 'after' : 'before')
       ctx.eleckoiProductData.restoreConversationRuntime(conversationId, state)
-      const nextTurn = await ctx.sessionQuery.inspectSession(ctx.eleckoiProductData.runtimeSessionId(conversationId),
-        session => ctx.agents.turnBoundaryOf(session).lastTurn + 1)
+      const { session } = await requireIdleAgent(ctx, ctx.eleckoiProductData.runtimeSessionId(conversationId))
+      const nextTurn = ctx.agents.turnBoundaryOf(session).lastTurn + 1
       const prepared = await prepare(conversationId, '', true, undefined, nextTurn)
       await presetRegistrar.registerForSession(prepared.runtimeSessionId)
       return prepared.runtimeSessionId

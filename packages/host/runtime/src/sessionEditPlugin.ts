@@ -19,7 +19,7 @@ import { ELECKOI_FAILURE_CODES, productFailure } from '@eleckoi/dsh-product-api'
 import type { ConversationMessageEdit } from '@eleckoi/dsh-product-api/types'
 
 export const name = 'eleckoi-session-edit'
-export const inject = ['eleckoiSessionHandles', 'sessionPersistence', 'sessionProjections', 'sessionProjectionCache', 'storageDomain', 'attachments', 'sessions', 'eleckoiProductData', 'workspaceRegistry']
+export const inject = ['eleckoiSessionHandles', 'sessionData', 'sessionPersistence', 'sessionProjections', 'sessionProjectionCache', 'storageDomain', 'attachments', 'sessions', 'eleckoiProductData', 'workspaceRegistry']
 
 export function apply(ctx: SessionProjectionRefreshContext & GeneratedImageCleanupContext & {
   eleckoiSessionHandles: { withClosed<T>(sessionId: string, action: () => T | Promise<T>): Promise<T> }
@@ -64,7 +64,7 @@ export function apply(ctx: SessionProjectionRefreshContext & GeneratedImageClean
         if (!log) throw productFailure(ELECKOI_FAILURE_CODES.lookupNotFound, '当前聊天对应的 DSH 会话日志无法读取。', { what: '当前聊天的 DSH 会话日志' })
         const lease = await SessionWriteLease.acquire(dirname(log.path), SessionId(sessionId))
         try {
-          const result = importDshTranscript(sessionRoot, sessionId, messages)
+          const result = importDshTranscript(sessionRoot, sessionId, messages, ctx.sessionData)
           await refreshSessionProjections(ctx, sessionId)
           return result
         } finally { await lease.release() }

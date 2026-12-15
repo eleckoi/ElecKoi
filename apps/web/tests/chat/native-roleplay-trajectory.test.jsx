@@ -43,3 +43,39 @@ it('renders roleplay through the registered native trajectory with native result
   expect([...container.querySelectorAll('button')].some(button => button.getAttribute('aria-label') === officialTrajectoryZh['toolbar.collapseSubCalls'])).toBe(true);
   expect(container.textContent).toContain('synthetic_tool');
 });
+
+it('projects nested tool dispatch as it streams and after history is reopened', () => {
+  const events = [];
+  const fixture = officialTrajectoryFixture();
+  fixture.replace([]);
+  const append = (type, data) => {
+    const seq = events.length;
+    const event = { seq, time: seq, type, data };
+    events.push(event);
+    return fixture.append(event);
+  };
+  append('turn/start', { turn: 1 });
+  append('step/start', { turn: 1, step: 1 });
+  append('tool/call', { turn: 1, step: 1, callId: 'root', name: 'synthetic_root', arguments: '{}' });
+  const dispatch = { rootCallId: 'root', parentCallId: 'root', subCallId: 'child', name: 'synthetic_child', arguments: {} };
+  const grandchild = { ...dispatch, parentCallId: 'child', subCallId: 'grandchild', name: 'synthetic_grandchild' };
+  append('tool/ptc-dispatch-start', dispatch);
+  append('tool/ptc-dispatch-start', grandchild);
+  const text = [{ type: 'text', text: 'Nested tool result' }];
+  append('tool/ptc-dispatch', { ...grandchild, content: text });
+  append('tool/ptc-dispatch', { ...dispatch, content: text });
+  const liveResult = append('tool/result', {
+    message: { id: 'root-result', role: 'tool', content: text, source: { callId: 'root' } },
+  });
+  append('step/end', { turn: 1, step: 1 });
+  append('turn/end', { turn: 1, reason: { kind: 'completed' } });
+  for (const snapshot of [liveResult, officialTrajectoryFixture().replace(events)]) {
+    expect(snapshot.eventNodes.filter(node => node.kind === 'tool-result')).toMatchObject([{
+      callId: 'root', content: text, subCalls: [{
+        callId: 'child', parentCallId: 'root', content: text, subCalls: [{
+          callId: 'grandchild', parentCallId: 'child', content: text, subCalls: [],
+        }],
+      }],
+    }]);
+  }
+});

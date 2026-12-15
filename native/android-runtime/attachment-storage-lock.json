@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "upstreamCommit": "9c2670d3bce5275e0d1610272958121af87787bb",
+  "upstreamCommit": "3c8592f5417a5cb74e52832ac656260f3a3b58ee",
   "package": "@deepseek-ai/dsh-attachment-local",
-  "version": "0.2.2-rc.5",
+  "version": "0.3.0-rc.2",
   "file": "lib/index.js",
-  "sourceSha256": "ff717f87226b59d6224aff67796b43d5fd72b98d0e74fa91a952affaf3285f9d",
+  "sourceSha256": "8eae0130e2c3f36352f3ce1aaeaed49c04886d9f77528d399612eafb06108fa9",
   "helpers": [
     "android-file-publication.mjs",
     "android-attachment-storage.mjs"

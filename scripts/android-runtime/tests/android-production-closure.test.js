@@ -5,6 +5,64 @@ import { describe, expect, it } from 'vitest'
 import { prepareProductionClosure } from '../stage-production-closure.mjs'
 
 describe('Android production dependency staging', () => {
+  it('omits OfficeKit and both engines regardless of how the dependencies are declared', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'eleckoi-no-office-'))
+    try {
+      const dependencies = {
+        '@deepseek-ai/libreoffice-kit': '1.0.0',
+        '@deepseek-ai/libreoffice-kit-linux-arm64-glibc': '1.0.0',
+        '@deepseek-ai/libreoffice-kit-wasm': '1.0.0',
+        'synthetic-preview': '1.0.0'
+      }
+      const host = join(repo, 'apps/android-host')
+      mkdirSync(host, { recursive: true })
+      writeFileSync(join(host, 'package.json'), JSON.stringify({
+        name: 'synthetic-host', version: '1.0.0', dependencies,
+        optionalDependencies: { '@deepseek-ai/libreoffice-kit-linux-arm64-glibc': '1.0.0' }
+      }))
+      for (const [name, version] of Object.entries(dependencies)) {
+        const source = join(repo, 'node_modules', name)
+        mkdirSync(source, { recursive: true })
+        writeFileSync(join(source, 'package.json'), JSON.stringify({ name, version }))
+      }
+      const inventory = prepareProductionClosure(repo, join(repo, 'build/android-runtime/closure'))
+      expect(inventory.packages.map(pkg => pkg.name)).toEqual(['synthetic-host', 'synthetic-preview'])
+      expect(inventory.packages[0].dependencies.map(edge => edge.name)).toEqual(['synthetic-preview'])
+    } finally {
+      expect(resolve(repo).startsWith(resolve(tmpdir()) + sep)).toBe(true)
+      rmSync(repo, { recursive: true, force: true })
+    }
+  })
+
+  it('omits the desktop Computer Use providers even when their npm metadata allows Linux', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'eleckoi-no-desktop-cua-'))
+    try {
+      const host = join(repo, 'apps/android-host')
+      const web = '@deepseek-ai/dsh-web-app'
+      const windows = '@deepseek-ai/dsh-cua-windows'
+      const mac = '@deepseek-ai/dsh-cua-macos'
+      mkdirSync(host, { recursive: true })
+      writeFileSync(join(host, 'package.json'), JSON.stringify({
+        name: 'synthetic-host', version: '1.0.0', dependencies: { [web]: '1.0.0' }
+      }))
+      for (const manifest of [
+        { name: web, optionalDependencies: { [windows]: '1.0.0', [mac]: '1.0.0' } },
+        { name: windows, os: ['win32', 'linux'] },
+        { name: mac, os: ['darwin'] }
+      ]) {
+        const directory = join(repo, 'node_modules', manifest.name)
+        mkdirSync(directory, { recursive: true })
+        writeFileSync(join(directory, 'package.json'), JSON.stringify({ ...manifest, version: '1.0.0' }))
+      }
+      const { packages } = prepareProductionClosure(repo, join(repo, 'build/android-runtime/closure'))
+      expect(packages.map(pkg => pkg.name)).toEqual(['synthetic-host', web])
+      expect(packages.find(pkg => pkg.name === web).dependencies).toEqual([])
+    } finally {
+      expect(resolve(repo).startsWith(resolve(tmpdir()) + sep)).toBe(true)
+      rmSync(repo, { recursive: true, force: true })
+    }
+  })
+
   it('requires both Linux ARM64 sharp packages instead of silently shipping a decoder without its native runtime', () => {
     const repo = mkdtempSync(join(tmpdir(), 'eleckoi-image-runtime-'))
     try {

@@ -2,7 +2,7 @@
 
 # Client 完整服务参考
 
-DSH 基准：`0.2.2-rc.5`，提交 `9c2670d3bce5275e0d1610272958121af87787bb`。
+DSH 基准：`0.3.0-rc.2`，提交 `3c8592f5417a5cb74e52832ac656260f3a3b58ee`。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -1246,6 +1246,12 @@ Source: [`packages/client/features/dsh-client-character-configuration/src/client
 
 ```ts cordis-catalog
 /**
+ * 查询当前 Host 的系统文件管理器能力。
+ * @returns 是否支持打开本机源码目录。
+ */
+canOpenDirectory(): Promise<boolean>
+
+/**
  * 在 Host 桌面打开指定脚本库的源码目录，不保存当前界面草稿。
  * @param scope - 全局、角色或预设作用域。
  * @param ownerId - 所属编号；全局使用空字符串。
@@ -1527,4 +1533,4 @@ Source: [`packages/client/features/dsh-client-web-search/src/client/types.ts`](.
 
 ## 官方布局服务
 
-`ctx.layout` 直接复用 [官方 ILayout 合同](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/packages/client/ui-layout/src/client/service.ts)，类型从 `@eleckoi/dsh-client-shell/client` 或 `@deepseek-ai/dsh-client-ui-layout/client` 导入。官方 Client 的 `Service` Inspect provider 已提供 `api({ key: "layout" })`，无需重复注册。桌面当前的 `toggleSidebar` 为空操作。
+`ctx.layout` 直接复用 [官方 ILayout 合同](https://github.com/deepseek-ai/deepseek-harness/blob/3c8592f5417a5cb74e52832ac656260f3a3b58ee/packages/client/ui-layout/src/client/service.ts)，类型从 `@eleckoi/dsh-client-shell/client` 或 `@deepseek-ai/dsh-client-ui-layout/client` 导入。官方 Client 的 `Service` Inspect provider 已提供 `api({ key: "layout" })`，无需重复注册。桌面当前的 `toggleSidebar` 为空操作。

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Temporarily reduces scrolling lag in long ElecKoi roleplay chats.",
-  "engines": { "dsh": "0.2.2-rc.5" },
+  "engines": { "dsh": "0.3.0-rc.2" },
   "exports": {
     ".": "./src/index.js",
     "./client": "./src/client.js",

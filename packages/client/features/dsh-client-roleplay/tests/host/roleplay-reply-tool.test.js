@@ -2,10 +2,12 @@ import { Context } from '@deepseek-ai/cordis'
 import { AgentRegistry } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import LlmRuntime, { LlmAdapter, createUserMessage } from '@deepseek-ai/dsh-llm'
-import { SessionId, SessionStore } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
 import { SessionProjectionRegistry } from '@deepseek-ai/dsh-session-projection'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { defineTool, ToolRuntime } from '@deepseek-ai/dsh-tools'
 import { roleplayReplyMessages } from '@eleckoi/dsh-product-api'
 import { captureSerializedRequest } from '../../../../../../tests/helpers/captureModelRequest.js'
@@ -54,11 +56,11 @@ async function runTurn(responses, enabled = true, readCast = () => cast, collabo
     ctx.provide('eleckoiRuntimeContexts', { get: () => ({ conversationId: 'synthetic-reply-conversation' }) })
     registerTransforms(transforms)
   }
-  for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry]) await ctx.plugin(plugin)
+  for (const plugin of [LlmRuntime, SessionStore, PersistedSessionData, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry]) await ctx.plugin(plugin)
   await ctx.sessionProjections.register(conversationPreviewProjection)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   ctx.llm.registerAdapter(['synthetic'], new Adapter())
-  const { agent } = await ctx.agentLoop.createAgent(ctx, { sessionId: SessionId('synthetic-roleplay-reply'), agentOptions: { provider: 'synthetic', model: 'synthetic' } })
+  const { agent } = await ctx.agents.create({ sessionId: SessionId('synthetic-roleplay-reply'), agentOptions: { provider: 'synthetic', model: 'synthetic' } })
   ctx.on('agent/assistant-stream', ({ frame }) => frames.push(frame))
   const disabledToolGroupIds = [
     ...(enabled ? [] : [ROLEPLAY_REPLY_GROUP_ID]),

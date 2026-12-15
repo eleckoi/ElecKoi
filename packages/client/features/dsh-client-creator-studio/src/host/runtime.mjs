@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, rmdirSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { checkSessionLog, SessionId } from '@deepseek-ai/dsh-session'
+import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
+import { Session } from '@deepseek-ai/dsh-session-store'
 import { materializeAgentPreset, readRuntimePresetDefinition, currentRequestSnapshot, applyDisabledPolicy } from '@eleckoi/dsh-client-roleplay'
 import { readSessionInspection, requireSessionMessage, sessionMessageText, sessionMessageTurn, productFailure, ELECKOI_FAILURE_CODES } from '@eleckoi/dsh-product-api'
 import { CREATOR_STUDIO_EVENT, creatorStudioProjection, creatorStudioStateSchema, resolveCreatorStudioSelection } from './projection.mjs'
@@ -72,7 +74,10 @@ export async function installCreatorStudioRuntime(ctx) {
       const previous = events.findLast(event => event.type === CREATOR_STUDIO_EVENT)
       if (!previous && !restoredState) throw productFailure(ELECKOI_FAILURE_CODES.stateMismatch, '旧创作配置缺少工作室会话标记。', { what: '旧创作工作室会话标记' })
       const state = creatorStudioStateSchema.parse(restoredState ?? previous.data)
-      const session = Session.create(handle.id, events, handle.header, handle.inheritedEventCount, ctx.sessions.messageProjections)
+      const log = checkSessionLog(handle.id, handle.header, events, handle.inheritedEventCount, 'snapshot')
+      const session = Session.fromData(new ArraySessionData(log, ctx.sessionData), {
+        mode: 'restore', projections: ctx.sessions.messageProjections,
+      })
       session.append('agent-preset/selected', { agentPreset: CREATOR_RUNTIME_PRESET_ID })
       const presetId = currentPreset().preset.id
       if (!previous || previous.data.presetId !== presetId || previous.data.characterId !== state.characterId) {

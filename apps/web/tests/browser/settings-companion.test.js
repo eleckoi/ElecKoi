@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
 import { browserThemeCss } from '../helpers/browserTheme.js';
+import { dshBrowserClientModules } from '../../../../tests/helpers/dshTestClientModules.mjs';
 
 const require = createRequire(import.meta.url);
 const { build } = createRequire(require.resolve('vite/package.json'))('esbuild');
@@ -13,7 +14,7 @@ it('automatically saves profile edits and avatar changes, retries failures, and 
   const directory = await mkdtemp(resolve(tmpdir(), 'eleckoi-settings-companion-'));
   try {
     await build({ entryPoints: ['apps/web/tests/browser/chat-display-settings.fixture.jsx'], outfile: resolve(directory, 'fixture.js'), bundle: true,
-      format: 'iife', jsx: 'automatic', alias: { '@shared': resolve('packages/shared/src') },
+      format: 'iife', jsx: 'automatic', plugins: [dshBrowserClientModules], alias: { '@shared': resolve('packages/shared/src') },
       loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file', '.png': 'file', '.svg': 'file' }, logLevel: 'silent' });
     await writeFile(resolve(directory, 'theme.css'), browserThemeCss());
     const html = resolve(directory, 'fixture.html'), report = resolve(directory, 'report.json');

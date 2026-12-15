@@ -9,7 +9,7 @@
 - `ctx.remote.eleckoiAuthorScripts`：`connect`、`getSettings`、`read`、`setSettings`
 - `ctx.remote.eleckoiAuthorVariables`：`applyPatch`、`getConfig`、`getState`、`merge`、`reset`、`setState`
 - `ctx.remote.eleckoiCharacterAssets`：`appendUpload`、`beginUpload`、`cancelUpload`、`canReveal`、`changes`、`createFolder`、`delete`、`duplicate`、`finishUpload`、`list`、`move`、`rename`、`renameFolder`、`reveal`
-- `ctx.remote.eleckoiCharacterConfiguration`：`changes`、`exportRegexEditor`、`exportRegexRules`、`importRegexEditor`、`importRegexRules`、`importSettingLibrary`、`readCharacterOpenings`、`readConversationSettingLibraries`、`readEditorLibraryVersions`、`readGlobalSettingLibraries`、`readRegexEditor`、`readRegexRules`、`readScriptLibrary`、`readScriptWorkspace`、`readSettingLibrary`、`readVariableConfig`、`replaceSettingLibraryContent`、`resetConversationSettingLibrary`、`saveCharacterOpenings`、`saveConversationSettingLibrary`、`saveConversationSettingLibraryVersion`、`saveEditorLibraries`、`saveGlobalSettingLibraries`、`saveRegexEditor`、`saveRegexRules`、`saveScriptLibraries`、`saveScriptLibrary`、`saveSettingLibrary`、`saveSettingLibraryViewState`、`saveVariableConfig`、`saveVariableConfigViewState`、`testRegexRule`、`updateSettingLibraryEntries`
+- `ctx.remote.eleckoiCharacterConfiguration`：`canOpenScriptDirectory`、`changes`、`exportRegexEditor`、`exportRegexRules`、`importRegexEditor`、`importRegexRules`、`importSettingLibrary`、`openScriptDirectory`、`readCharacterOpenings`、`readConversationSettingLibraries`、`readEditorLibraryVersions`、`readGlobalSettingLibraries`、`readRegexEditor`、`readRegexRules`、`readScriptLibrary`、`readScriptWorkspace`、`readSettingLibrary`、`readVariableConfig`、`replaceSettingLibraryContent`、`resetConversationSettingLibrary`、`saveCharacterOpenings`、`saveConversationSettingLibrary`、`saveConversationSettingLibraryVersion`、`saveEditorLibraries`、`saveGlobalSettingLibraries`、`saveRegexEditor`、`saveRegexRules`、`saveScriptLibraries`、`saveScriptLibrary`、`saveSettingLibrary`、`saveSettingLibraryViewState`、`saveVariableConfig`、`saveVariableConfigViewState`、`testRegexRule`、`updateSettingLibraryEntries`
 - `ctx.remote.eleckoiCharacters`：`changes`、`commitImport`、`create`、`delete`、`discardImport`、`duplicate`、`export`、`list`、`prepareImport`、`saveGroups`、`select`、`update`
 - `ctx.remote.eleckoiConversationModels`：`current`、`parameters`、`saveParameters`、`select`
 - `ctx.remote.eleckoiConversations`：`authorState`、`changes`、`create`、`delete`、`deleteMessagesFrom`、`details`、`editMessage`、`exportArchive`、`fork`、`importArchive`、`list`、`preparePrompt`、`projectDisplay`、`readGeneratedImage`、`regenerateImage`、`regenerateMessage`、`rename`、`replaceVariableState`、`requestPreview`、`requestPreviews`、`revealFile`、`selectOpening`、`selectVariableVersion`、`startRegeneration`、`updateOpening`、`variableConfiguration`、`variableTimeline`、`waitForGeneration`
@@ -96,12 +96,14 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     reveal: (characterId: string, assetId: string, signal?: AbortSignal) => Promise<RemoteResult<void>>
   }
   interface TypertRemoteNamespace$656c65636b6f69436861726163746572436f6e66696775726174696f6e {
+    canOpenScriptDirectory: () => Promise<RemoteResult<boolean>>
     changes: (signal?: AbortSignal) => RemoteStreamHandle<CharacterConfigurationChange, never>
     exportRegexEditor: (target: RegexEditorTarget, ruleIds: string[]) => Promise<RemoteResult<{ fileName: string; json: string; }>>
     exportRegexRules: (characterId: string, ruleIds: string[]) => Promise<RemoteResult<{ fileName: string; json: string; }>>
     importRegexEditor: (collection: RegexRuleEditorCollection, fallbackScope: RegexRuleScope, documents: RegexRuleImportDocument[]) => Promise<RemoteResult<RegexRuleEditorImportResult>>
     importRegexRules: (characterId: string, fallbackScope: RegexRuleScope, documents: RegexRuleImportDocument[], expectedRevision: number) => Promise<RemoteResult<RegexRuleImportResult>>
     importSettingLibrary: (characterId: string, library: SettingLibrary, openingImports: CharacterOpeningMessage[]) => Promise<RemoteResult<SettingLibrary>>
+    openScriptDirectory: (scope: ScriptLibraryScope, ownerId: string, signal?: AbortSignal) => Promise<RemoteResult<void>>
     readCharacterOpenings: (characterId: string) => Promise<RemoteResult<CharacterOpenings>>
     readConversationSettingLibraries: (characterId: string) => Promise<RemoteResult<SettingLibraryConversation[]>>
     readEditorLibraryVersions: (address: EditorLibraryAddress) => Promise<RemoteResult<EditorLibraryVersions>>
@@ -280,12 +282,14 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'eleckoiCharacterAssets/rename': (characterId: string, assetId: string, name: string) => Promise<RemoteResult<CharacterAssetCatalog>>
     'eleckoiCharacterAssets/renameFolder': (characterId: string, folderId: string, name: string) => Promise<RemoteResult<CharacterAssetCatalog>>
     'eleckoiCharacterAssets/reveal': (characterId: string, assetId: string, signal?: AbortSignal) => Promise<RemoteResult<void>>
+    'eleckoiCharacterConfiguration/canOpenScriptDirectory': () => Promise<RemoteResult<boolean>>
     'eleckoiCharacterConfiguration/changes': (signal?: AbortSignal) => RemoteStreamHandle<CharacterConfigurationChange, never>
     'eleckoiCharacterConfiguration/exportRegexEditor': (target: RegexEditorTarget, ruleIds: string[]) => Promise<RemoteResult<{ fileName: string; json: string; }>>
     'eleckoiCharacterConfiguration/exportRegexRules': (characterId: string, ruleIds: string[]) => Promise<RemoteResult<{ fileName: string; json: string; }>>
     'eleckoiCharacterConfiguration/importRegexEditor': (collection: RegexRuleEditorCollection, fallbackScope: RegexRuleScope, documents: RegexRuleImportDocument[]) => Promise<RemoteResult<RegexRuleEditorImportResult>>
     'eleckoiCharacterConfiguration/importRegexRules': (characterId: string, fallbackScope: RegexRuleScope, documents: RegexRuleImportDocument[], expectedRevision: number) => Promise<RemoteResult<RegexRuleImportResult>>
     'eleckoiCharacterConfiguration/importSettingLibrary': (characterId: string, library: SettingLibrary, openingImports: CharacterOpeningMessage[]) => Promise<RemoteResult<SettingLibrary>>
+    'eleckoiCharacterConfiguration/openScriptDirectory': (scope: ScriptLibraryScope, ownerId: string, signal?: AbortSignal) => Promise<RemoteResult<void>>
     'eleckoiCharacterConfiguration/readCharacterOpenings': (characterId: string) => Promise<RemoteResult<CharacterOpenings>>
     'eleckoiCharacterConfiguration/readConversationSettingLibraries': (characterId: string) => Promise<RemoteResult<SettingLibraryConversation[]>>
     'eleckoiCharacterConfiguration/readEditorLibraryVersions': (address: EditorLibraryAddress) => Promise<RemoteResult<EditorLibraryVersions>>
@@ -464,12 +468,14 @@ export declare const TYPERT_REMOTE: TypertRemoteInfo<{
   readonly 'eleckoiCharacterAssets/rename': TypertRemoteMethod<{ readonly 'characterId': string; readonly 'assetId': string; readonly 'name': string }, CharacterAssetCatalog>
   readonly 'eleckoiCharacterAssets/renameFolder': TypertRemoteMethod<{ readonly 'characterId': string; readonly 'folderId': string; readonly 'name': string }, CharacterAssetCatalog>
   readonly 'eleckoiCharacterAssets/reveal': TypertRemoteMethod<{ readonly 'characterId': string; readonly 'assetId': string }, void>
+  readonly 'eleckoiCharacterConfiguration/canOpenScriptDirectory': TypertRemoteMethod<{  }, boolean>
   readonly 'eleckoiCharacterConfiguration/changes': TypertRemoteMethod<{  }, CharacterConfigurationChange, 'stream'>
   readonly 'eleckoiCharacterConfiguration/exportRegexEditor': TypertRemoteMethod<{ readonly 'target': RegexEditorTarget; readonly 'ruleIds': string[] }, { fileName: string; json: string; }>
   readonly 'eleckoiCharacterConfiguration/exportRegexRules': TypertRemoteMethod<{ readonly 'characterId': string; readonly 'ruleIds': string[] }, { fileName: string; json: string; }>
   readonly 'eleckoiCharacterConfiguration/importRegexEditor': TypertRemoteMethod<{ readonly 'collection': RegexRuleEditorCollection; readonly 'fallbackScope': RegexRuleScope; readonly 'documents': RegexRuleImportDocument[] }, RegexRuleEditorImportResult>
   readonly 'eleckoiCharacterConfiguration/importRegexRules': TypertRemoteMethod<{ readonly 'characterId': string; readonly 'fallbackScope': RegexRuleScope; readonly 'documents': RegexRuleImportDocument[]; readonly 'expectedRevision': number }, RegexRuleImportResult>
   readonly 'eleckoiCharacterConfiguration/importSettingLibrary': TypertRemoteMethod<{ readonly 'characterId': string; readonly 'library': SettingLibrary; readonly 'openingImports': CharacterOpeningMessage[] }, SettingLibrary>
+  readonly 'eleckoiCharacterConfiguration/openScriptDirectory': TypertRemoteMethod<{ readonly 'scope': ScriptLibraryScope; readonly 'ownerId': string }, void>
   readonly 'eleckoiCharacterConfiguration/readCharacterOpenings': TypertRemoteMethod<{ readonly 'characterId': string }, CharacterOpenings>
   readonly 'eleckoiCharacterConfiguration/readConversationSettingLibraries': TypertRemoteMethod<{ readonly 'characterId': string }, SettingLibraryConversation[]>
   readonly 'eleckoiCharacterConfiguration/readEditorLibraryVersions': TypertRemoteMethod<{ readonly 'address': EditorLibraryAddress }, EditorLibraryVersions>

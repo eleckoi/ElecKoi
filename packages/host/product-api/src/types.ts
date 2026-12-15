@@ -218,6 +218,7 @@ export type ConversationChange =
 
 export type CharacterConfigurationChange =
   | { kind: 'snapshot' }
+  | { kind: 'agentPresetDetails'; presetId: string; catalogChanged: boolean }
   | {
       kind: 'configuration'
       domain: 'openings' | 'settingLibraries' | 'globalSettingLibraries' | 'variables' | 'regexRules' | 'agentPresets' | 'scripts'
@@ -1095,8 +1096,8 @@ export interface ElecKoiProductDataStore {
   testRegexRule(text: string, rule: RegexRule, target: RegexRuleTarget, options?: { surface?: 'Display' | 'Prompt' | 'Stored'; variablesJson?: string; depth?: number; isEdit?: boolean }, signal?: AbortSignal): Promise<RegexRuleTestResult>
   readAgentPresetCatalog(): AgentPresetCatalog
   readAgentPreset(presetId: string): AgentPreset
-  updateAgentPresetEntries(presetId: string, updates: SettingLibraryEntryUpdate[]): SettingLibraryEntry[]
-  saveAgentPreset(preset: AgentPreset, expectedRegexRules: RegexRule[], scriptLibrary?: ScriptLibrary, expectedPrompt?: string): AgentPreset
+  updateAgentPresetEntries(presetId: string, updates: SettingLibraryEntryUpdate[] | ((current: AgentPreset) => SettingLibraryEntryUpdate[])): SettingLibraryEntry[]
+  saveAgentPreset(preset: AgentPreset, expectedRegexRules: RegexRule[] | undefined, scriptLibrary?: ScriptLibrary, expectedPrompt?: string): AgentPreset
   createAgentPreset(name: string, libraryGroupId: string, purpose: AgentPresetPurpose): AgentPreset
   duplicateAgentPreset(presetId: string): AgentPreset
   importAgentPreset(source: AgentPresetImportSource, document: AgentPresetImportDocument, purpose: AgentPresetPurpose): AgentPresetImportResult

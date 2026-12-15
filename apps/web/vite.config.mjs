@@ -43,9 +43,9 @@ function dshPlatformReact() {
           : source === 'react-dom/client' ? 'reactDomClient'
             : source === 'react/jsx-runtime' ? 'jsxRuntime' : 'jsxDevRuntime'
       const names = source === primitivesModule
-        ? this.parse(readFileSync(require.resolve(primitivesModule), 'utf8')).body
-          .filter(node => node.type === 'ExportNamedDeclaration')
-          .flatMap(node => node.specifiers.map(specifier => specifier.exported.name))
+        ? [...new Set([...readFileSync(require.resolve(`${primitivesModule}/client`), 'utf8')
+          .matchAll(/\bexports\.([A-Za-z_$][\w$]*)\s*=/g)]
+          .map(([, name]) => name).filter(name => name !== 'default'))]
         : platformExports[source]
       if (!names.length) this.error(`DSH platform module has no named exports: ${source}`)
       return [

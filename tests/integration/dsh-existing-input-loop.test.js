@@ -1,8 +1,10 @@
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
@@ -15,6 +17,7 @@ import { readDshSessionLog, rewindDshSession } from '@eleckoi/dsh-runtime'
 import { editDshSessionMessage } from '../../packages/host/runtime/src/sessionMessageEdit'
 import { inputContinuationsProjection } from '../../packages/client/features/dsh-client-roleplay/src/host/input-continuations-projection.mjs'
 import { officialTrajectoryFixture } from '../helpers/officialTrajectory.js'
+import { detachedSession } from '../helpers/dshSessionData.js'
 import { adaptTrajectorySnapshot } from '../../apps/web/src/modules/chat/model/trajectorySnapshotAdapter.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -32,11 +35,13 @@ afterEach(async () => {
 async function fixture({ persistenceRoot, appendInput = true } = {}) {
   const ctx = new Context()
   contexts.push(ctx)
-  for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry]) {
+  await ctx.plugin(SessionStore)
+  if (persistenceRoot) await ctx.plugin(JsonlSessionPersistence, { root: persistenceRoot, compression: 'none' })
+  await ctx.plugin(PersistedSessionData)
+  for (const plugin of [LlmRuntime, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry]) {
     await ctx.plugin(plugin)
   }
-  if (persistenceRoot) await ctx.plugin(JsonlSessionPersistence, { root: persistenceRoot, compression: 'none' })
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   const requests = []
   class Adapter extends LlmAdapter {
     async resolveModel(provider, id) { return { provider, id, name: id } }
@@ -52,7 +57,7 @@ async function fixture({ persistenceRoot, appendInput = true } = {}) {
   }
   ctx.llm.registerAdapter(['synthetic'], new Adapter())
   const agentOptions = { provider: 'synthetic', model: 'synthetic' }
-  const handle = await ctx.agentLoop.createAgent(ctx, { sessionId: SessionId('synthetic-session'), agentOptions })
+  const handle = await ctx.agents.create({ sessionId: SessionId('synthetic-session'), agentOptions })
   const agent = handle.agent
   const events = []
   ctx.on('session/event', (session, event) => { if (session === agent.session) events.push(event) })
@@ -69,7 +74,11 @@ describe('explicit existing-input continuation in the pinned official loop', () 
     contexts.push(ctx)
     await ctx.plugin(SessionStore)
     await ctx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
-    const session = ctx.sessions.create(SessionId('synthetic-retiring-session'))
+    await ctx.plugin(PersistedSessionData)
+    const session = detachedSession(ctx, SessionId('synthetic-retiring-session'), [], undefined, 0)
+    const detach = ctx.sessions.enter(session)
+    ctx.effect(() => detach)
+    ctx.sessions.announce(session)
     const writer = await ctx.sessionPersistence.create(session.header)
     session.append('turn/start', { turn: 1 })
     session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
@@ -115,7 +124,7 @@ describe('explicit existing-input continuation in the pinned official loop', () 
       const text = `合成修改输入 ${attempt}`
       editDshSessionMessage(root, 'synthetic-session', original.seq, 'user', text)
       rewindDshSession(root, 'synthetic-session', 1, original.seq, true)
-      const handle = await f.ctx.agentLoop.resume(f.ctx, {
+      const handle = await f.ctx.agents.resume({
         resumeSessionId: SessionId('synthetic-session'), agentOptions: f.agentOptions
       })
       const turn = handle.agent.continueFromInput(f.input.id)

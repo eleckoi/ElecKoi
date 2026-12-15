@@ -132,5 +132,5 @@ app.whenReady().then(async () => {
     const trajectoryKeepsDraft = await evaluate('document.querySelector("textarea") === window.retainedDraftElement && window.retainedDraftElement.value === "Synthetic edited draft"');
     writeFileSync(report, JSON.stringify({ chromium: process.versions.chrome, scenarios, streaming, roleplayStatus, errors, moreGap, historyOpened, trajectoryKeepsDraft }, null, 2));
     win.destroy(); app.exit(0);
-  } catch (error) { console.error(error); win.destroy(); app.exit(1); }
+  } catch (error) { console.error(error, ...errors); win.destroy(); app.exit(1); }
 });

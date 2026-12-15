@@ -8,6 +8,7 @@ import * as store from '@deepseek-ai/dsh-client-store';
 import { MainPageContext } from '../../src/app/windows/MainPageContext.jsx';
 import { MobilePluginBack } from '../../src/mobile/MobilePluginBack.jsx';
 import { installBrowserIconSprite } from '../helpers/browserIconSprite.js';
+import { withDshAssets } from '../../../../tests/helpers/clientModuleRequire.js';
 import '../../src/app/windows/styles/index.css';
 import '../../src/mobile/mobile.css';
 
@@ -16,11 +17,11 @@ const query = new URLSearchParams(location.search), mobile = !query.has('desktop
 document.documentElement.dataset.eleckoiMobile = String(mobile);
 window.__ModuleLoader__ = { load(entry) {
   const modules = { react: React, 'react/jsx-runtime': jsxRuntime, 'react-dom': ReactDOM,
-    '@deepseek-ai/dsh-client-ui-primitives': primitives, '@deepseek-ai/dsh-client-ui-slots': slots, '@deepseek-ai/dsh-client-store': store };
-  const { PluginManagerPage, createPluginHeaderRef, IDLE_INSTALL, zh } = entry.factory(name => {
+    '@deepseek-ai/dsh-client-ui-primitives/client': primitives, '@deepseek-ai/dsh-client-ui-slots/client': slots, '@deepseek-ai/dsh-client-store': store };
+  const { PluginManagerPage, createPluginHeaderRef, IDLE_INSTALL, zh } = entry.factory(withDshAssets(name => {
     if (!(name in modules)) throw Error('Unexpected plugin manager dependency: ' + name);
     return modules[name];
-  });
+  }));
   const ledger = { items: [], rows: new Set(), bundles: new Set() };
   const tabs = query.has('tabs') ? [{ id: 'synthetic-tab', label: '合成目录' }] : [];
   function Fixture() {
@@ -36,7 +37,8 @@ window.__ModuleLoader__ = { load(entry) {
     return <MainPageContext.Provider value={{ routeBusy: false, openDrawer: noOperation, goBack: () => { window.pluginBackClicks = (window.pluginBackClicks || 0) + 1; return true; } }}>
       <main id="eleckoi-root" className={mobile ? 'mobile-shell' : ''} data-mobile-panel={mobile ? query.has('reference') ? 'official-reference' : 'plugins' : undefined} style={{ height: '100dvh', display: 'flex', flexDirection: 'column' }}>
         <section className={mobile ? 'mobile-page-seat' : ''} style={{ flex: 1, minHeight: 0, display: visible ? undefined : 'none', transform: scale === 1 ? undefined : `translateX(60px) scale(${scale})` }}>
-          <PluginManagerPage key={revision} createHeaderRef={createPluginHeaderRef} t={t} ensure={noOperation} refresh={noOperation}
+          <PluginManagerPage key={revision} createHeaderRef={createPluginHeaderRef} t={t} ensure={noOperation} refresh={noOperation} useDocumentPortal={() => null}
+            useClientSync={select => select({ syncing: false, failures: [] })}
             renderSlot={name => name === 'plugins.header.leading' && mobile ? <MobilePluginBack /> : null} resolveText={text => text} useConfigurations={select => select({})} usePluginManager={select => select(state)}
             useConfigLedger={select => select(ledger)} useStore={select => select(navigation)} usePluginTabs={select => select(tabs)}
             useBundleDetails={select => select({})} useLocale={select => select({ active: 'zh' })}

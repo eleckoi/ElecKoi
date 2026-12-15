@@ -1,0 +1,88 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -806,7 +806,7 @@
+ 	/** Carrier adapter shared by the WebSocket mux and local Host transports. */
+ 	wireStream = {
+ 		open: (endpoint, payload, uplink, peer, signal) => this.openWireStream(endpoint, payload, uplink, peer, signal, new AbortController()),
+-		failure: (error) => rpcError(error)
++		failure: error => { logRemoteFailure(this.ctx, "stream", error); return rpcError(error); }
+ 	};
+ 	srcClaims;
+ 	remoteEvents;
+@@ -953,7 +953,8 @@
+ 	* @throws {@link TypertGatewayError} for dispatch, provider, or boundary failures; lookup-policy and business errors retain identity.
+ 	*/
+ 	async invoke(request) {
+-		return this.invokePrepared(await this.prepareInvocation(request, new AbortController()));
++		try { return await this.invokePrepared(await this.prepareInvocation(request, new AbortController())); }
++		catch (error) { logRemoteFailure(this.ctx, request, error); throw error; }
+ 	}
+ 	async invokePrepared(prepared) {
+ 		if (prepared.descriptor.mode !== void 0) throw new TypertGatewayError("gateway/signature-invalid", prepared.endpoint, "stream Remote methods must be opened through the stream carrier");
+@@ -1202,6 +1203,7 @@
+ 			const prepared = await this.prepareInvocation(remoteRequest(endpoint, payload, signal, peer), new AbortController());
+ 			return encodeRpcResult(await this.invokePrepared(prepared), prepared.descriptor.result);
+ 		} catch (error) {
++			logRemoteFailure(this.ctx, endpoint, error);
+ 			return rpcFailure(error);
+ 		}
+ 	}
+@@ -1710,6 +1712,13 @@
+ function releaseUplink(source) {
+ 	Promise.resolve().then(() => source[Symbol.asyncIterator]().return?.()).catch(() => void 0);
+ }
++// RETIRE WHEN: the official Gateway logs original failures before wire folding.
++function logRemoteFailure(ctx, target, error) {
++	try {
++		const endpoint = typeof target === "string" ? target : endpointOf(target.namespace, target.method);
++		ctx.logger.error("Remote %s failed: %O", endpoint, error);
++	} catch {}
++}
+ function rpcFailure(error) {
+ 	const remote = remoteErrorOf(error);
+ 	if (remote !== void 0) return {
+diff --git a/lib/types/index.js b/lib/types/index.js
+--- a/lib/types/index.js
++++ b/lib/types/index.js
+@@ -63,7 +63,7 @@
+     /** Carrier adapter shared by the WebSocket mux and local Host transports. */
+     wireStream = {
+         open: (endpoint, payload, uplink, peer, signal) => this.openWireStream(endpoint, payload, uplink, peer, signal, new AbortController()),
+-        failure: error => rpcError(error),
++        failure: error => { logRemoteFailure(this.ctx, "stream", error); return rpcError(error); },
+     };
+     srcClaims;
+     remoteEvents;
+@@ -222,7 +222,8 @@
+      * @throws {@link TypertGatewayError} for dispatch, provider, or boundary failures; lookup-policy and business errors retain identity.
+      */
+     async invoke(request) {
+-        return this.invokePrepared(await this.prepareInvocation(request, new AbortController()));
++        try { return await this.invokePrepared(await this.prepareInvocation(request, new AbortController())); }
++        catch (error) { logRemoteFailure(this.ctx, request, error); throw error; }
+     }
+     async invokePrepared(prepared) {
+         if (prepared.descriptor.mode !== undefined) {
+@@ -530,6 +531,7 @@
+             return encodeRpcResult(value, prepared.descriptor.result);
+         }
+         catch (error) {
++            logRemoteFailure(this.ctx, endpoint, error);
+             return rpcFailure(error);
+         }
+     }
+@@ -1134,6 +1136,13 @@
+ function releaseUplink(source) {
+     void Promise.resolve().then(() => source[Symbol.asyncIterator]().return?.()).catch(() => undefined);
+ }
++// RETIRE WHEN: the official Gateway logs original failures before wire folding.
++function logRemoteFailure(ctx, target, error) {
++    try {
++        const endpoint = typeof target === "string" ? target : endpointOf(target.namespace, target.method);
++        ctx.logger.error("Remote %s failed: %O", endpoint, error);
++    } catch {}
++}
+ function rpcFailure(error) {
+     const remote = remoteErrorOf(error);
+     if (remote !== undefined) {

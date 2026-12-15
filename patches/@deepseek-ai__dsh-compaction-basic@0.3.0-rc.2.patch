@@ -1,0 +1,229 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -288,6 +288,14 @@
+ ].join("\n");
+ /** Framing that makes the replacement user message established context. */
+ const CHECKPOINT_PREAMBLE = "This is an automatically generated checkpoint condensing an earlier span of the conversation to free up context. Treat the captured context as established background and build on it without restating it. Continue the task directly from the messages that follow, without acknowledging this checkpoint.";
++// ElecKoi compatibility patch: a removed historical provider can block /compact and a pending model switch.
++// RETIRE WHEN: official DSH uses the Session's selected route for both cases when the historical provider is unregistered.
++/** Whether an explicit provider switch can recover an unregistered route. */
++function canUseSelectedProvider(ctx, previous, selected) {
++	if (previous === selected) return false;
++	const providers = ctx.llm.listProviders();
++	return !providers.some((provider) => provider.id === previous) && providers.some((provider) => provider.id === selected);
++}
+ /**
+ * Run the default cache-reusing `ctx.llm.stream()` summarization call: replay
+ * the conversation prefix, then append the compaction instruction as the final
+@@ -317,6 +325,10 @@
++	const routed = agent.session.requestHeader()?.config;
++	const reasoningEffort = target.reasoningEffort ?? (target === conversation &&
++		routed?.provider === target.provider && routed.model === target.model ? routed.reasoningEffort : void 0);
+ 	const options = {
+ 		provider: target.provider,
+ 		model: target.model,
++		...reasoningEffort === void 0 ? {} : { reasoningEffort },
+ 		messages,
+ 		toolHistory: agent.session.toolHistory(),
+ 		...input.tools === void 0 ? {} : { tools: [...input.tools] },
+@@ -480,7 +489,7 @@
+ 	let closing = false;
+ 	let stage = "summary";
+ 	try {
+-		const summarized = await summarizeCompaction(dependencies, prepareCompaction(dependencies, session, selection), agent, compactionId, options.sourceCommandId, assertStable, signal);
++		const summarized = await summarizeCompaction(dependencies, prepareCompaction(dependencies, session, selection), agent, compactionId, options.sourceCommandId, assertStable, options.retrySmallerPrefix === true, signal);
+ 		if (options.owner === null) signal?.throwIfAborted();
+ 		assertStable(dependencies, session, summarized);
+ 		stage = "commit";
+@@ -584,8 +593,21 @@
+ 		input: buildSummarizationInput(session, selection.shadowedSeqs)
+ 	};
+ }
++// RETIRE WHEN: DSH automatically retries provider-rejected summary requests on a smaller balanced span.
++function smallerBalancedEnd(session, selection) {
++	const midpoint = Math.floor((selection.shadowedSeqs.length - 1) / 2);
++	for (let index = midpoint; index >= 0; index -= 1) {
++		const seq = selection.shadowedSeqs[index];
++		if (seq !== selection.end && toolPairingBalancedAfter(session, seq)) return seq;
++	}
++	for (let index = midpoint + 1; index < selection.shadowedSeqs.length - 1; index += 1) {
++		const seq = selection.shadowedSeqs[index];
++		if (toolPairingBalancedAfter(session, seq)) return seq;
++	}
++	return void 0;
++}
+ /** Run the summarizer and frame its replacement checkpoint. */
+-async function summarizeCompaction(dependencies, prepared, agent, compactionId, sourceCommandId, assertStable, signal) {
++async function summarizeCompaction(dependencies, prepared, agent, compactionId, sourceCommandId, assertStable, retrySmallerPrefix, signal) {
+ 	let summaryResult;
+ 	for (;;) {
+ 		signal?.throwIfAborted();
+@@ -595,8 +617,14 @@
+ 		} catch (error) {
+ 			if (signal?.aborted === true) throw error;
+ 			assertStable(dependencies, agent.session, prepared);
+-			if (!dependencies.recover(error, agent, prepared.shadowedSeqs, signal)) throw error;
+-			prepared = prepareCompaction(dependencies, agent.session, validateSurfaceRegion(agent.session, prepared.start, prepared.end));
++			if (dependencies.recover(error, agent, prepared.shadowedSeqs, signal)) {
++				prepared = prepareCompaction(dependencies, agent.session, validateSurfaceRegion(agent.session, prepared.start, prepared.end));
++				continue;
++			}
++			if (!retrySmallerPrefix || !(error instanceof LlmError) || error.code !== CONTEXT_WINDOW_EXCEEDED_CODE) throw error;
++			const end = smallerBalancedEnd(agent.session, prepared);
++			if (end === void 0) throw error;
++			prepared = prepareCompaction(dependencies, agent.session, validateSurfaceRegion(agent.session, prepared.start, end));
+ 		}
+ 	}
+ 	const checkpointMessage = createUserMessage({
+@@ -878,7 +906,7 @@
+ 			ctx.logger.info(`compaction (${trigger}): shadowed ${result.shadowedSeqs.length} surface nodes (seqs ${result.shadowedRange.start}-${result.shadowedRange.end}, ~${result.shadowedTokenCount} tokens)`);
+ 		};
+ 		ctx.on("agent/pre-step", async ({ agent, signal, modelSelection }, next) => {
+-			if (signal.aborted) return next();
++			if (signal.aborted || agent.projectModelRequest !== void 0) return next();
+ 			const switched = switchedHeader(agent.session.requestHeader(), modelSelection);
+ 			if (switched !== void 0) {
+ 				try {
+@@ -903,6 +931,25 @@
+ 				ctx.logger.warn(`step compaction failed: ${message}; continuing the turn`);
+ 			}
+ 			return next();
++		});
++		// RETIRE WHEN: the official pressure check consumes the final projected request.
++		ctx.on("agent/model-request-pressure", async ({ agent, request, previous, reproject, signal }) => {
++			const header = agent.session.requestHeader();
++			if (header === void 0 || signal.aborted) return;
++			const lastRoute = previous?.config;
++			const switching = lastRoute !== void 0 && (lastRoute.provider !== request.provider || lastRoute.model !== request.model);
++			try {
++				const result = await this.compactPressure(agent, header, signal, switching, { request, reproject, previous: switching ? lastRoute : void 0 });
++				if (result !== null) logResult(result, switching ? "model switch" : "step pressure");
++			} catch (error) {
++				signal.throwIfAborted();
++				if (switching) throw new LlmError("Cannot switch model: projected context compaction failed: " + (error instanceof Error ? error.message : String(error)), "MODEL_SWITCH_COMPACTION_FAILED", { cause: error });
++				if (error instanceof TargetPressureConfigError) {
++					if (this.warnedPressureConfigTargets.has(error.targetKey)) return;
++					this.warnedPressureConfigTargets.add(error.targetKey);
++				}
++				ctx.logger.warn(`Step compaction failed: ${error instanceof Error ? error.message : String(error)}; continuing the turn`);
++			}
+ 		});
+ 		ctx.on("agent/status", ({ agent, status }) => {
+ 			if (status === "idle") this.overflowRetries.delete(agent);
+@@ -953,8 +1000,9 @@
+ 	* @param signal - optional cancellation forwarded to the adapter.
+ 	* @returns safe text summary blocks and the exact auxiliary call envelope and output.
+ 	*/
+-	async summarize(input, agent, signal) {
+-		const target = conversationTarget(agent, (await this.answeredRoute).stateOf(agent.session));
++	async summarize(input, agent, signal, selected, previous) {
++		const historical = previous ?? conversationTarget(agent, (await this.answeredRoute).stateOf(agent.session));
++		const target = historical !== void 0 && selected !== void 0 && canUseSelectedProvider(this.ctx, historical.provider, selected.provider) ? selected : historical;
+ 		const config = target === void 0 ? this.config : resolveTargetPolicy(this.config, target);
+ 		return summarizeWithLlm(this.ctx, config, input, agent, target, signal);
+ 	}
+@@ -978,42 +1026,48 @@
+ 				const measurement = this.ctx.tokenMeter.measure(agent.session);
+ 				const range = selectCompactableRange(agent.session, measurement, 0);
+ 				if (range === null) return null;
+-				return this.compactRegion(range.start, range.end, agent, signal);
++				return this.compactSelectedRegion(range.start, range.end, agent, signal, true);
+ 			}
+ 			/* v8 ignore next -- closed-union exhaustiveness guard */
+ 			default: assertNever(trigger, "compaction trigger");
+ 		}
+ 	}
+ 	/** Price the proposed header; switch checks require history below its threshold. */
+-	async compactPressure(agent, header, signal, requireBelowThreshold) {
++	async compactPressure(agent, header, signal, requireBelowThreshold, projected) {
+ 		const target = header.config;
+ 		const policy = resolveTargetPolicy(this.config, target);
+ 		const meter = this.ctx.tokenMeter;
+-		let measurement = meter.measure(agent.session, header);
++		let measurement = projected === void 0 ? meter.measure(agent.session, header) : void 0;
++		let tokens = measurement?.totalTokens ?? meter.measureRequest(projected.request);
+ 		const prune = this.ctx.get("toolResultPruner");
+ 		const info = await this.ctx.llm.resolveModelInfo(target.provider, target.model, signal);
+ 		assertNoActiveCompaction(agent.session, "automatic pressure compaction");
+ 		const targetKey = `${target.provider}/${target.model}`;
+ 		if (info.context === void 0) throw new TargetPressureConfigError(targetKey, `compaction-basic: no context capacity for ${targetKey}; configure contextWindow on that adapter model`);
+ 		const spec = resolveCompactSpec(policy, info.context.contextWindow, reservedCompletionTokens(header, info.defaultMaxTokens));
+-		if (measurement.totalTokens < spec.thresholdTokens) return null;
++		if (tokens < spec.thresholdTokens) return null;
++		const remeasure = async () => {
++			// Reuse the same measurement for range selection until a prune or compaction changes the history.
++			measurement = projected === void 0 ? meter.measure(agent.session, header) : void 0;
++			return measurement?.totalTokens ?? meter.measureRequest({ ...projected.request, messages: await projected.reproject() });
++		};
+ 		if (prune !== void 0) {
+ 			prune.pruneSession(agent.session);
+-			measurement = meter.measure(agent.session, header);
++			tokens = await remeasure();
+ 		}
+-		if (measurement.totalTokens < spec.thresholdTokens) return null;
++		if (tokens < spec.thresholdTokens) return null;
+ 		let result = null;
+ 		for (let attempt = 0; attempt <= spec.compactionRetries; attempt += 1) {
+-			const range = selectCompactableRange(agent.session, measurement, spec.retainTokens);
++			const range = selectCompactableRange(agent.session, measurement ?? meter.measure(agent.session, header), spec.retainTokens);
+ 			if (range === null) {
+ 				if (result === null && !requireBelowThreshold) return null;
+-				throw new Error(`no safe compaction range can reduce context below threshold (${measurement.totalTokens} estimated tokens >= threshold ${spec.thresholdTokens})`);
++				throw new Error(`no safe compaction range can reduce context below threshold (${tokens} estimated tokens >= threshold ${spec.thresholdTokens})`);
+ 			}
+-			result = await this.compactRegion(range.start, range.end, agent, signal);
+-			measurement = meter.measure(agent.session, header);
+-			if (measurement.totalTokens < spec.thresholdTokens) return result;
++			result = await this.compactSelectedRegion(range.start, range.end, agent, signal, true, requireBelowThreshold ? target : void 0, projected?.previous);
++			tokens = await remeasure();
++			if (tokens < spec.thresholdTokens) return result;
+ 		}
+-		throw new Error(`compaction still above threshold after ${spec.compactionRetries + 1} compaction attempts (${measurement.totalTokens} estimated tokens >= threshold ${spec.thresholdTokens})`);
++		throw new Error(`compaction still above threshold after ${spec.compactionRetries + 1} compaction attempts (${tokens} estimated tokens >= threshold ${spec.thresholdTokens})`);
+ 	}
+ 	/**
+ 	* Compact one inclusive positional range from the agent-owned surface using
+@@ -1024,10 +1078,14 @@
+ 	* @param signal - optional summarization cancellation signal.
+ 	* @returns the successful durable compaction result.
+ 	*/
+-	async compactRegion(start, end, agent, signal) {
+-		return compactSurfaceRegion(this.regionDependencies(), agent.session, start, end, agent, {
++	async compactRegion(start, end, agent, signal, selected, previous) {
++		return this.compactSelectedRegion(start, end, agent, signal, false, selected, previous);
++	}
++	async compactSelectedRegion(start, end, agent, signal, retrySmallerPrefix, selected, previous) {
++		return compactSurfaceRegion(this.regionDependencies(selected, previous), agent.session, start, end, agent, {
+ 			owner: "current-turn",
+-			stability: "whole-surface"
++			stability: "whole-surface",
++			retrySmallerPrefix
+ 		}, signal);
+ 	}
+ 	/**
+@@ -1047,9 +1105,10 @@
+ 					operationSignal.throwIfAborted();
+ 					const range = selectCompactableRange(agent.session, this.ctx.tokenMeter.measure(agent.session), 0);
+ 					if (range === null) return null;
+-					return await compactSurfaceRegion(this.regionDependencies(), agent.session, range.start, range.end, agent, {
++					return await compactSurfaceRegion(this.regionDependencies(agent.model.current()), agent.session, range.start, range.end, agent, {
+ 						owner: null,
+ 						stability: "selected-span",
++						retrySmallerPrefix: true,
+ 						...sourceCommandId === void 0 ? {} : { sourceCommandId },
+ 						flush: async () => {
+ 							await this.ctx.sessions.flush(agent.session);
+@@ -1066,10 +1125,10 @@
+ 		}
+ 	}
+ 	/** Bind the effective token meter and dynamically dispatched summarizer hook. */
+-	regionDependencies() {
++	regionDependencies(selected, previous) {
+ 		return {
+ 			meter: this.ctx.tokenMeter,
+-			summarize: (input, owner, abort) => this.summarize(input, owner, abort),
++			summarize: (input, owner, abort) => this.summarize(input, owner, abort, selected, previous),
+ 			recover: (error, agent, sourceEventSeqs, signal) => this.ctx.waterfall("compaction/summary-error", {
+ 				session: agent.session,
+ 				sourceEventSeqs,

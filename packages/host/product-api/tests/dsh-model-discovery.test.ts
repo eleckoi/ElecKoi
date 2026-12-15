@@ -23,7 +23,7 @@ describe('DSH model connection probe', () => {
     resolve.mockResolvedValueOnce(undefined as never);
     await expect(readModelApiKey(owner, 'config-test')).rejects.toThrow('没有已保存');
   });
-  it('requires credentials and reads the official directory without writing settings', async () => {
+  it('requires credentials and reads the bundled DeepSeek directory for a custom address without writing settings', async () => {
     const mutate = vi.fn()
     const set = vi.fn()
     const owner = { settings: { describe: () => [{ ns: 'llm-deepseek', value: { thinking: 'disabled', models: [] } }], mutate },
@@ -34,6 +34,34 @@ describe('DSH model connection probe', () => {
     expect(models.every(model => model.contextWindow && model.maxTokens)).toBe(true)
     expect(set).not.toHaveBeenCalled()
     expect(mutate).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])('reads the online DeepSeek directory with the draft credential (typed key: %s)', async typed => {
+    const fetchListing = vi.fn(async (url: string | URL) => {
+      expect(String(url)).toBe('https://api.deepseek.com/models')
+      return Response.json({ data: [{ id: 'deepseek-flash', name: 'Listed Flash',
+        api_capabilities: { anthropic_messages: {} }, context_window: 96000, max_output_tokens: 8000 }] })
+    })
+    vi.stubGlobal('fetch', fetchListing)
+    const mutate = vi.fn()
+    const set = vi.fn()
+    const resolve = vi.fn(async () => ({ value: 'synthetic-saved-key' }))
+    const owner = { settings: { describe: () => [{ ns: 'llm-deepseek', value: { apiKeyEnv: 'DEDICATED_REF' } }], mutate },
+      credentials: { resolve, set } } as unknown as Context
+    try {
+      await expect(discoverDraftModels(owner, { configId: 'deepseek-official', builtinProvider: 'deepseek-official',
+        api: 'deepseek_messages', baseURL: 'https://api.deepseek.com/anthropic', ...(typed ? { apiKey: 'synthetic-draft-key' } : {}) }))
+        .resolves.toMatchObject([{ id: 'deepseek-flash', name: 'Listed Flash', contextWindow: 96000, maxTokens: 8000 }])
+      expect(fetchListing).toHaveBeenCalledExactlyOnceWith('https://api.deepseek.com/models', expect.objectContaining({
+        headers: expect.objectContaining({ 'x-api-key': typed ? 'synthetic-draft-key' : 'synthetic-saved-key' }),
+      }))
+      if (typed) expect(resolve).not.toHaveBeenCalled()
+      else expect(resolve).toHaveBeenCalledExactlyOnceWith('DEDICATED_REF')
+      expect(set).not.toHaveBeenCalled()
+      expect(mutate).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it.each([true, false])('discovers with draft endpoint, headers and credential isolation (typed key: %s)', async typed => {

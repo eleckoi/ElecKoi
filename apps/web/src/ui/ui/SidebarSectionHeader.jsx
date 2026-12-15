@@ -1,6 +1,6 @@
 import { useProductTranslation } from "../../app/i18n/ProductLocaleContext.jsx";
 import { forwardRef, useLayoutEffect, useRef, useState } from "react";
-import { Button, Input, Tooltip, IconCloseFillRegular, IconCloseOutlineRegular, IconSearchOutlineRegular } from "@deepseek-ai/dsh-client-ui-primitives";
+import { Button, Input, Tooltip, IconCloseFillRegular, IconCloseOutlineRegular, IconSearchOutlineMedium } from "@deepseek-ai/dsh-client-ui-primitives";
 import { SidebarCreateButton } from "./SidebarCreateButton.jsx";
 import "../styles/sidebar-section-header.css";
 
@@ -41,7 +41,7 @@ export const SidebarSectionHeader = forwardRef(function SidebarSectionHeader({
     onFocus={() => setSearchFocused(true)} onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget)) setSearchFocused(false);
     }}>
-    <Input data-dsh-control ref={searchInput} className="sidebar-section-search-field" icon={<IconSearchOutlineRegular />} type="search"
+    <Input data-dsh-control ref={searchInput} className="sidebar-section-search-field" icon={<IconSearchOutlineMedium />} type="search"
       value={value} onChange={(event) => onValueChange(event.target.value)}
       placeholder={placeholder} aria-label={searchLabel} onFocus={onSearchFocus}
       onKeyDown={(event) => {
@@ -64,7 +64,7 @@ export const SidebarSectionHeader = forwardRef(function SidebarSectionHeader({
         <div className="sidebar-section-label">{compactTitle ?? title}</div>
         <Tooltip label={searchLabel} side="bottom" delayMs={500} portal>
           <Button ref={searchTrigger} data-dsh-control variant="ghost" size="sm" className="sidebar-section-action"
-            aria-label={searchLabel} onClick={() => setSearchOpen(true)}><IconSearchOutlineRegular size={16} /></Button>
+            aria-label={searchLabel} onClick={() => setSearchOpen(true)}><IconSearchOutlineMedium size={16} /></Button>
         </Tooltip>
         {compactActions}
       </> : (renderSearch ? renderSearch(search) : search)}

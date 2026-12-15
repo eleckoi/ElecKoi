@@ -39,8 +39,9 @@
   border-radius: var(--chat-bubble-radius, 10px);
   pointer-events: none;
   background: color-mix(in srgb, var(--rp-assistant-tint) var(--rp-assistant-opacity), transparent);
-  backdrop-filter: blur(var(--rp-bubble-blur));
-  -webkit-backdrop-filter: blur(var(--rp-bubble-blur));
+  /* Chromium can allocate a backdrop layer even for blur(0px). */
+  backdrop-filter: var(--rp-bubble-filter, none);
+  -webkit-backdrop-filter: var(--rp-bubble-filter, none);
 }
 :is(.chat-panel, .chat-display-preview)[data-roleplay-bubbles] .message-roleplay.mine::before {
   background: color-mix(in srgb, var(--rp-user-tint) var(--rp-user-opacity), transparent);

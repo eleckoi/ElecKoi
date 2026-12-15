@@ -190,7 +190,7 @@ describe('Android model library and configuration actions', () => {
     expect(view.models.discover).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: draft.id, builtin: true, api_format: 'catalog' }));
     expect(container.querySelector('.mobile-model-provider-card strong').textContent).toBe('Example builtin');
     expect(field('Provider ID').readOnly).toBe(true);
-    expect(container.querySelector('.model-directory-toggle input').checked).toBe(true);
+    expect(container.querySelector('.model-directory-toggle')).toBeNull();
     expect([...container.querySelectorAll('.model-input-capabilities input')].map(input => input.checked)).toEqual([true, true]);
     expect(container.querySelector('.model-input-capabilities').disabled).toBe(true);
     await act(async () => container.querySelector('[role=switch][aria-label="使用目录默认"]').click());

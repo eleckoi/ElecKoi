@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createAssistantMessage, createSystemMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
-import { Session, SessionId, type SessionEvent, type SessionHeader } from '@deepseek-ai/dsh-session'
+import { checkSessionLog, SessionId, type SessionEvent, type SessionHeader } from '@deepseek-ai/dsh-session'
+import { ArraySessionData, type SessionDataService } from '@deepseek-ai/dsh-session-data'
 import { sessionFormatCatalog } from '@deepseek-ai/dsh-session-format-catalog'
+import { Session } from '@deepseek-ai/dsh-session-store'
 import { ELECKOI_FAILURE_CODES, productFailure } from '@eleckoi/dsh-product-api'
 import { readDshSessionLog } from './trajectory'
 
@@ -18,14 +20,16 @@ export interface ImportedTranscriptMessage extends TranscriptMessage {
 }
 
 /** The caller owns the write lease and imports only into a newly created Session. */
-export function importDshTranscript(sessionRoot: string, sessionId: string, messages: TranscriptMessage[]): ImportedTranscriptMessage[] {
+export function importDshTranscript(sessionRoot: string, sessionId: string, messages: TranscriptMessage[], dataService: SessionDataService): ImportedTranscriptMessage[] {
   const log = readDshSessionLog(sessionRoot, sessionId)
   const initializationEvents = new Set(['permission/preset', 'sandbox/mode', 'approval/policy', 'model/selection', 'eleckoi/model-parameters'])
   if (!log || log.header.isSeeded || log.inheritedEventCount
     || log.events.some(event => !initializationEvents.has(event.type))) {
     throw productFailure(ELECKOI_FAILURE_CODES.statePrecondition, '聊天导入需要尚未开始对话的 Session。', { what: '新建一个尚未开始对话的聊天' })
   }
-  const session = Session.create(SessionId(sessionId), log.events as unknown as Parameters<typeof Session.create>[1], log.header as unknown as SessionHeader)
+  const checked = checkSessionLog(SessionId(sessionId), log.header as unknown as SessionHeader,
+    log.events as unknown as SessionEvent[], undefined, 'snapshot')
+  const session = Session.fromData(new ArraySessionData(checked, dataService), { mode: 'restore' })
   const result: ImportedTranscriptMessage[] = []
   let turn = 1
   session.append('turn/start', { turn })

@@ -303,12 +303,15 @@ export class AgentPresetRepository {
     return this.get(normalized.id)
   }
 
-  updateEntries(presetId: string, updates: SettingLibraryEntryUpdate[]): SettingLibraryEntry[] {
+  updateEntries(presetId: string, updates: SettingLibraryEntryUpdate[] | ((current: AgentPreset) => SettingLibraryEntryUpdate[])): SettingLibraryEntry[] {
     const current = this.get(presetId)
-    const next = applySettingLibraryEntryUpdates(current.entries, updates, new Date().toISOString())
+    const changes = typeof updates === 'function' ? updates(current) : updates
+    const next = applySettingLibraryEntryUpdates(current.entries, changes, new Date().toISOString())
+    if (!next.changed.length) return []
     const normalized = normalizeAgentPresetPrompts(next.entries, current.promptPositions, current.purpose)
     const groups = new Set(current.groups.map(group => group.id))
     const positions = new Set(current.promptPositions.map(position => position.id))
+    const normalizedById = new Map(normalized.entries.map(entry => [entry.id, entry]))
     for (const entry of next.changed) {
       if (current.purpose === 'creator') creatorPresetEntrySchema.parse(entry)
       if (entry.groupId && !groups.has(entry.groupId)) throw new DesktopError(
@@ -321,7 +324,7 @@ export class AgentPresetRepository {
         `条目的插入位置不存在：${entry.promptPositionId}`,
         { what: '插入位置' }
       )
-      const accepted = normalized.entries.find(item => item.id === entry.id)
+      const accepted = normalizedById.get(entry.id)
       if (JSON.stringify(accepted) !== JSON.stringify(entry)) {
         throw new DesktopError(
           ELECKOI_FAILURE_CODES.inputInvalid,

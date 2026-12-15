@@ -1,10 +1,9 @@
-import { load } from 'js-yaml'
-import { entryListSchema } from '@deepseek-ai/cordis-plugin-include'
+import { parseEntryYaml } from '@deepseek-ai/cordis-plugin-include'
 import { productFailure, ELECKOI_FAILURE_CODES } from '@eleckoi/dsh-product-api'
 
 /** Assemble the declared Creator composition with product data access and policies. */
 export function creatorComposition(document, product, disabledIds) {
-  const declared = load(document.content, { schema: entryListSchema })
+  const declared = parseEntryYaml(document.content)
   if (!Array.isArray(declared)) throw productFailure(ELECKOI_FAILURE_CODES.dataShapeInvalid,
     'Creator preset must declare a plugin list', { what: '创作预设的插件列表' })
   const disabled = new Set(disabledIds)

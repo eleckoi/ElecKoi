@@ -1,12 +1,15 @@
 import SessionQuery from '@deepseek-ai/dsh-session-query'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { runtimeContextsFor } from '../helpers/runtime-contexts.js'
 import { captureSerializedRequest } from '../helpers/captureModelRequest.js'
 import { roleplayReplyArguments, streamRoleplayReply } from '../helpers/tool-call.js'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import SessionStore, { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
+import { detachedSession } from '../helpers/dshSessionData.js'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SessionProjectionCache from '@deepseek-ai/dsh-session-projection-cache'
 import Storage from '@deepseek-ai/dsh-storage'
@@ -67,8 +70,9 @@ async function fixture({ stream, withoutSnapshot = false, character } = {}) {
   await ctx.plugin(LocalAttachmentStore, { dshHome: root })
   await ctx.plugin(LocalCredentialProvider, { dshHome: root, path: join(root, '.credentials.yaml'), watch: false })
   await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'sessions'), compression: 'none' })
+  await ctx.plugin(PersistedSessionData)
   await ctx.plugin(SessionQuery)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   await ctx.plugin(productDataPlugin)
   if (character) {
     ctx.eleckoiProductData.createCharacter(character)
@@ -198,10 +202,11 @@ describe('official Session and product save boundary', { timeout: 30_000 }, () =
     const ctx = new Context()
     cleanups.push(() => ctx.fiber.dispose())
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionData)
     await ctx.plugin(SessionQuery)
     const id = SessionId('synthetic-long-roleplay-history')
     const enter = () => {
-      const session = Session.create(id)
+      const session = detachedSession(ctx, id)
       const detach = ctx.sessions.enter(session)
       ctx.sessions.announce(session)
       cleanups.push(detach)
@@ -449,7 +454,7 @@ describe('official Session and product save boundary', { timeout: 30_000 }, () =
     const sessionRoot = join(f.root, 'sessions')
     const original = readDshSessionLog(sessionRoot, f.conversationId).events.find(event => event.type === 'user/message' && event.data.id === input.id)
     rewindDshSession(sessionRoot, f.conversationId, 1, original.seq, true)
-    const handle = await f.ctx.agentLoop.resume(f.ctx, { resumeSessionId: SessionId(f.conversationId),
+    const handle = await f.ctx.agents.resume({ resumeSessionId: SessionId(f.conversationId),
       agentOptions: { provider: 'synthetic', model: 'synthetic' } })
     f.ctx.sessionController.resolveAgent = async () => ({ agent: handle.agent })
     await f.ctx.eleckoiRoleplaySessions.preparePrompt(f.conversationId, '合成原输入', undefined, input.id)

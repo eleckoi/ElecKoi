@@ -1,6 +1,7 @@
 import { useProductTranslation } from "../../../i18n/ProductLocaleContext.jsx";
 import { Suspense, useSyncExternalStore } from "react";
-import { PluginNavIcon, SettingsIcon } from "../../../../ui/icons/index.jsx";
+import { IconSettingsOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives';
+import { PluginNavIcon } from "../../../../ui/icons/index.jsx";
 import { Avatar } from "../../../../ui/ui/Avatar.jsx";
 import logoIcon from "../../../../assets/eleckoi-app-icon.png";
 import { DshPanelLeftIcon } from "../../../../ui/icons/dshComposerIcons.jsx";
@@ -69,8 +70,8 @@ function RailSettingsButton({ active, onOpenSettings, expanded }) {
       aria-current={active ? "page" : undefined}
       onClick={onOpenSettings}
     >
-      <span className="rail-icon-layer base"><SettingsIcon /></span>
-      <span className="rail-icon-layer active-fill" aria-hidden="true"><NavigationFill glyph="settings-outline" /></span>
+      <span className="rail-icon-layer base"><IconSettingsOutlineMedium size={24} /></span>
+      <span className="rail-icon-layer active-fill" aria-hidden="true"><NavigationFill glyph="settings-outline" weight="medium" /></span>
       {expanded && <span>{tUi("设置")}</span>}
     </button>
   );
@@ -101,7 +102,7 @@ export function SidebarRail({ activeSection: section, navigationItems = [], rend
       action={action}
       opensWindow={opensWindow}
       onClick={() => action ? onNavigationAction?.(id) : onSectionChange(id)}
-      icon={renderSidebarSlot?.("sidebar.panellist", { size: 24, active: activeSection === id }, { only: id }) || <PluginNavIcon />}
+      icon={id === 'plugins' ? <PluginNavIcon /> : renderSidebarSlot?.("sidebar.panellist", { size: 24, active: activeSection === id }, { only: id }) || <PluginNavIcon />}
       productIcon={productIcon}
       expanded={expanded}
     />
