@@ -47,14 +47,12 @@ describe('ElecKoi roleplay client contribution', () => {
     const injectBody = () => ({})
     const releaseHeader = slots.register({ name: 'conversation.session.header', store, inject: injectHeader, locale: 'conversation', children: {
       'conversation.session.header.actions': { kind: 'list', scope: 'session' },
+      'conversation.session.header.utilities': { kind: 'list', scope: 'session' },
     } }, () => null)
-    const SubagentAction = () => null
-    const opened: unknown[] = []
-    const injectedOwner = {}
-    const injectSubagents = (owner: unknown) => ({ owner, openChild: () => { throw new Error('Main conversation must stay mounted') },
-      openChildAside: (address: unknown) => opened.push(address) })
-    const releaseHeaderAction = slots.register({ name: 'conversation.session.header.actions', id: 'subagent-catalog', order: 10,
-      inject: injectSubagents }, SubagentAction)
+    const injectPanel = () => ({ watchIsland: () => {} })
+    const releasePanelToggle = slots.register({ name: 'conversation.session.header.utilities', id: 'session-panel', order: -10,
+      inject: injectPanel, children: { 'conversation.session.panel.activity.icon': { kind: 'keyed', scope: 'session', inline: true } } }, () => null)
+    const releaseIslandIcon = slots.register({ name: 'conversation.session.panel.activity.icon', key: 'subagents' }, () => null)
     const releasePresetLabel = slots.register({ name: 'conversation.session.header.actions', id: 'agent-preset', order: 0 }, () => null)
     const releaseBody = slots.register({ name: 'conversation.session', store, inject: injectBody, children: {
       'conversation.chat.user.images': { kind: 'single', scope: 'session' },
@@ -65,8 +63,15 @@ describe('ElecKoi roleplay client contribution', () => {
     const releaseChat = slots.register({ name: 'conversation.view', id: 'chat', order: 0, label: () => '对话', children: {
       'conversation.chat.flow': { kind: 'single', scope: 'session' },
       'conversation.chat.text-interaction': { kind: 'keyed', scope: 'session' },
-      'conversation.chat.markdown.fence': { kind: 'hoc', scope: 'session' }
+      'conversation.chat.markdown.fence': { kind: 'hoc', scope: 'session' },
+      'conversation.chat.aside': { kind: 'single', scope: 'session' },
     } }, () => null)
+    const releaseSessionPanel = slots.register({ name: 'conversation.chat.aside', children: {
+      'conversation.session.panel.activity.item.content': { kind: 'keyed', scope: 'session' },
+      'conversation.session.panel.activity.item.actions': { kind: 'keyed', scope: 'session', inline: true },
+    } }, () => null)
+    const releaseTaskContent = slots.register({ name: 'conversation.session.panel.activity.item.content', key: 'shared-tasks' }, () => null)
+    const releaseSubagentActions = slots.register({ name: 'conversation.session.panel.activity.item.actions', key: 'subagents' }, () => null)
     const releaseChatFence = slots.register({ name: 'conversation.chat.markdown.fence', id: 'synthetic-fence', key: 'diff' }, () => null)
     const releaseChatPatch = slots.register({ name: 'conversation.chat.markdown.fence', id: 'synthetic-fence', key: 'patch' }, () => null)
     const releaseTextInteraction = slots.register({ name: 'conversation.chat.text-interaction', key: 'synthetic-text' }, () => null)
@@ -136,16 +141,18 @@ describe('ElecKoi roleplay client contribution', () => {
     expect(selected.owner.navigation.tabs.map((tab: any) => tab.id)).toEqual(['chat', 'sample-view', 'trajectory'])
     expect(selected.owner.navigation.activeView).toBe('sample-view')
     expect(slots.entriesOfSlot('eleckoi.roleplay.view.conversation.session.header.actions').map((entry: any) => entry.options.id))
-      .toEqual(['agent-preset', 'subagent-catalog'])
-    const projectedCatalog = slots.entriesOfSlot('eleckoi.roleplay.view.conversation.session.header.actions')[1]
-    const catalogActions = projectedCatalog.inject(injectedOwner)
-    const childAddress = { parentSessionId: 'parent', childSessionId: 'child', mode: 'continuable' }
-    catalogActions.openChild(childAddress)
-    expect(catalogActions.owner).toBe(injectedOwner)
-    expect(opened).toEqual([childAddress])
+      .toEqual(['agent-preset'])
+    const projectedToggle = slots.entriesOfSlot('eleckoi.roleplay.view.conversation.session.header.utilities')[0]
+    expect(projectedToggle.options.id).toBe('session-panel')
+    expect(projectedToggle.inject).toBe(injectPanel)
+    expect(slots.entriesOfSlot('eleckoi.roleplay.view.conversation.session.panel.activity.icon')[0].options.key).toBe('subagents')
+    for (const [seat, key] of [['content', 'shared-tasks'], ['actions', 'subagents']]) {
+      expect(slots.entriesOfSlot(`eleckoi.roleplay.conversation.chat.aside.conversation.session.panel.activity.item.${seat}`)[0].options.key).toBe(key)
+    }
     const renderHeaderSlot = (name: string, owner: unknown) => ({ name, owner })
     const selectedHeader = headerNode.type({ ...headerNode.props, renderSlot: renderHeaderSlot })
     expect(selectedHeader.owner.navigation.renderHeaderActions()).toEqual({ name: 'eleckoi.roleplay.view.conversation.session.header.actions', owner: {} })
+    expect(selectedHeader.owner.navigation.renderHeaderUtilities()).toEqual({ name: 'eleckoi.roleplay.view.conversation.session.header.utilities', owner: {} })
     const renderSlot = (name: string, owner: unknown, options: unknown) => ({ name, owner, options })
     const completeViewRequest = () => {}
     const inspectCall = () => {}
@@ -170,7 +177,11 @@ describe('ElecKoi roleplay client contribution', () => {
     expect(slots.spec('sample-view.controls')).toBeUndefined()
     expect(slots.spec('eleckoi.roleplay.view.sample-view.controls')).toBeUndefined()
     releaseBody()
-    releaseHeaderAction()
+    releaseSubagentActions()
+    releaseTaskContent()
+    releaseSessionPanel()
+    releaseIslandIcon()
+    releasePanelToggle()
     releasePresetLabel()
     releaseHeader()
     await Promise.resolve()

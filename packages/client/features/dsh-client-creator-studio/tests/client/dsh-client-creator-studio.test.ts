@@ -30,7 +30,10 @@ it('bridges the official view roster, header, plugin children and composer witho
   const store = () => null, inject = () => ({ hooks: {} })
   const register = (options: any, component: any = () => null) => { const dispose = slots.register(options, component); cleanups.push(dispose); return dispose }
   register({ name: 'conversation.session', store, inject, children: { 'conversation.view': { kind: 'list', scope: 'session' } } })
-  register({ name: 'conversation.session.header', store, inject, children: { 'conversation.session.header.corner': { kind: 'single', scope: 'session' } } })
+  register({ name: 'conversation.session.header', store, inject, children: {
+    'conversation.session.header.corner': { kind: 'single', scope: 'session' },
+    'conversation.session.header.utilities': { kind: 'list', scope: 'session' },
+  } })
   register({ name: 'conversation.composer.bar', children: { 'conversation.input.right': { kind: 'list', scope: 'session' }, 'conversation.input.model': { kind: 'single', scope: 'session' } } })
   register({ name: 'conversation.input.model', children: { 'conversation.input.model.label': { kind: 'single', scope: 'session', inline: true } } })
   const ModelLabel = () => null
@@ -44,12 +47,16 @@ it('bridges the official view roster, header, plugin children and composer witho
   expect(slots.entriesOfSlot('eleckoi.creator-studio.model.label')).toHaveLength(0)
   const Sidebar = () => null, Control = () => null
   register({ name: 'conversation.session.header.corner', store, inject }, Sidebar)
+  register({ name: 'conversation.session.header.utilities', id: 'session-panel', store, inject }, Sidebar)
   register({ name: 'conversation.input.right', id: 'synthetic-image-provider' }, Control)
   const removeView = register({ name: 'conversation.view', id: 'synthetic-gallery', label: '画廊', store, inject,
     children: { 'synthetic-gallery.actions': { kind: 'list', scope: 'session' },
       'conversation.chat.node': { kind: 'keyed', scope: 'session' },
+      'conversation.chat.aside': { kind: 'single', scope: 'session' },
       'conversation.chat.markdown.fence': { kind: 'hoc', scope: 'session' } } })
   register({ name: 'conversation.chat.node', key: 'user', children: { 'conversation.chat.user-actions': { kind: 'list', scope: 'session' } } })
+  register({ name: 'conversation.chat.aside', children: { 'conversation.session.panel.activity.item.content': { kind: 'keyed', scope: 'session' } } })
+  register({ name: 'conversation.session.panel.activity.item.content', key: 'shared-tasks' }, Control)
   const removeAction = register({ name: 'synthetic-gallery.actions', id: 'synthetic-action' }, Control)
   const removeFence = register({ name: 'conversation.chat.markdown.fence', id: 'synthetic-fence', key: 'diff' }, Control)
   const removePatch = register({ name: 'conversation.chat.markdown.fence', id: 'synthetic-fence', key: 'patch' }, Control)
@@ -60,11 +67,19 @@ it('bridges the official view roster, header, plugin children and composer witho
   expect(slots.spec('eleckoi.creator-studio.chat.user-actions')).toMatchObject({ kind: 'list', scope: 'session' })
   expect(entry('eleckoi.creator-studio.view')).toMatchObject({ store, inject })
   expect(entry('eleckoi.creator-studio.session.header.corner')).toMatchObject({ store, inject })
+  expect(entry('eleckoi.creator-studio.session.header.utilities').options.id).toBe('session-panel')
+  expect(entry('eleckoi.creator-studio.session.panel.activity.item.content').options.key).toBe('shared-tasks')
   expect(entry('eleckoi.creator-studio.input.right').options.id).toBe('synthetic-image-provider')
   expect(entry('eleckoi.creator-studio.synthetic-gallery.actions').options.id).toBe('synthetic-action')
   expect(entry('eleckoi.creator-studio.chat.markdown.fence').options.id).toBe('synthetic-fence')
   expect(slots.entriesOfSlot('eleckoi.creator-studio.chat.markdown.fence').map((entry: any) => entry.options.key)).toEqual(['diff', 'patch'])
   const renderNativeTool = vi.fn((name, owner) => ({ name, owner }))
+  const message = { messageId: 'studio-message', seq: 5 }
+  const userNode = entry('eleckoi.creator-studio.chat.node').component({ node: { data: message }, renderSlot: renderNativeTool })
+  expect(userNode.props.renderSlot('conversation.chat.user-actions', { messageId: message.messageId })).toEqual({
+    name: 'eleckoi.creator-studio.chat.user-actions', owner: { messageId: message.messageId, message },
+  })
+  expect(userNode.props.renderSlot('conversation.chat.user-actions', { messageId: 'different-message' })).toBeNull()
   const projectedView = entry('eleckoi.creator-studio.view').component({ renderSlot: renderNativeTool })
   for (const toolName of ['eleckoi_list_toolsets', 'eleckoi_describe_toolset', 'eleckoi_call_capability']) {
     const owner = { toolName, callId: `synthetic-${toolName}`, phase: 'result', inspect: vi.fn(), useDisclosure: vi.fn() }

@@ -32,12 +32,17 @@ describe('ElecKoi DSH client navigation', () => {
     }
     const entries: Array<{ options: any; component: any; dispose: () => void }> = []
     const startSession = vi.fn()
+    const studioOpen = vi.fn(async () => {})
     let currentSessionId: string | undefined
     const services: Record<string, any> = {
       uiWorkspace: { startSession },
       uiSession: { adapter: { current: { getSnapshot: () => ({ key: currentSessionId }) } } },
-      sessions: { list: { getSnapshot: () => ({ byId: {}, projectionsBySession: {} }) } },
+      sessions: { list: { getSnapshot: () => ({ byId: {
+        'studio-root': { origin: 'local', projectionValues: { agentPreset: 'eleckoi-creator-active' } },
+        'studio-child': { origin: 'subagent', projectionValues: { agentPreset: 'eleckoi-creator-active' } },
+      }, projectionsBySession: {} }) } },
       eleckoiConversations: { getSnapshot: () => ({ items: [{ runtimeSessionId: 'roleplay-session' }] }) },
+      eleckoiCreatorStudio: { sessions: { open: studioOpen, getSnapshot: () => ({ active: null }) } },
     }
     const slots = {
       provideRoot: (shares: any) => { rootShares = shares; return () => {} },
@@ -97,7 +102,7 @@ describe('ElecKoi DSH client navigation', () => {
         remote: { eleckoiAgentPresets: {} },
         reflect: { provide: (name: string, value: unknown) => { services[name] = value; context[name] = value; return () => {} } },
         effect: (run: () => void, label: string) => {
-          if (packageName === 'dsh-client-shell' && ['layout: command labels', 'ui-layout: service + root registration', 'eleckoi: product Session destination', 'eleckoi: native workspace sidebar library'].includes(label)) run()
+          if (packageName === 'dsh-client-shell' && ['layout: command labels', 'ui-layout: service + root registration', 'eleckoi: native workspace sidebar library'].includes(label)) run()
         },
       }
       plugin.apply(context)
@@ -200,6 +205,14 @@ describe('ElecKoi DSH client navigation', () => {
     currentSessionId = 'workspace-session'
     layout.selectPanel(null)
     expect(layout.panelInfo.getSnapshot()).toEqual({ activePanelId: null })
+    currentSessionId = 'studio-child'
+    services.layout.selectPanel(null)
+    expect(layout.panelInfo.getSnapshot()).toEqual({ activePanelId: null })
+    expect(studioOpen).not.toHaveBeenCalled()
+    currentSessionId = 'studio-root'
+    services.layout.selectPanel(null)
+    expect(layout.panelInfo.getSnapshot()).toEqual({ activePanelId: 'creatorStudio' })
+    expect(studioOpen).toHaveBeenCalledExactlyOnceWith('studio-root')
     expect(slots.entriesOfSlot('sidebar')[0]).toBe(sidebar)
     expect(root.children['shell.bottom']).toEqual({ kind: 'single', scope: 'root' })
     expect(services.layout).toBeInstanceOf(officialLayout.LayoutController)
@@ -333,6 +346,7 @@ describe('ElecKoi DSH client navigation', () => {
           slotCalls.push({ name, owner, filter })
           return { slot: name }
         },
+        renderFactorySlot: (name: string, owner: any) => { slotCalls.push({ name, owner }); return { slot: name } },
       })
       return tree.component(tree.props).children[0].children[0].props
     }
@@ -383,9 +397,9 @@ describe('ElecKoi DSH client navigation', () => {
       { id: 'plugins', order: 15, label: '内置插件' },
       { id: 'web-search', order: 20, label: '网页搜索' },
     ])
-    expect(render().renderLanguageSettings()).toEqual({ slot: 'settings.section' })
-    expect(slotCalls.at(-1)).toEqual({ name: 'settings.section', owner: { itemId: 'language' }, filter: { only: 'general' } })
+    expect(render().renderLanguageSettings()).toEqual({ slot: 'settings.section.view' })
+    expect(slotCalls.at(-1)).toEqual({ name: 'settings.section.view', owner: { id: 'general', itemId: 'language' } })
     render().renderSettingsSection({ id: 'plugins' }, undefined)
-    expect(slotCalls.at(-1)).toEqual({ name: 'settings.section', owner: { close: undefined }, filter: { only: 'plugins' } })
+    expect(slotCalls.at(-1)).toEqual({ name: 'settings.section.view', owner: { id: 'plugins', close: undefined } })
   })
 })

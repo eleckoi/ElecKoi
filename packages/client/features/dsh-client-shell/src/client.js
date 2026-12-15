@@ -249,7 +249,9 @@ window.__ModuleLoader__.load({
               const protectedCurrent = props.useSessions?.(value => {
                 const current = Object.values(value.byId).filter(row => (row.retainedBy?.mainView ?? 0) > 0)
                 const protectedIds = visibility.getSnapshot().protectedIds
-                return panel?.activePanelId === null && !openingStudio && current.length > 0 && current.every(row => protectedIds.has(row.id))
+                // A protected roleplay root belongs to Messages. Its subagent can open the native Conversation.
+                return panel?.activePanelId === null && !openingStudio && current.length > 0
+                  && current.every(row => row.origin !== 'subagent' && protectedIds.has(row.id))
               })
               React.useEffect(() => { if (protectedCurrent) ctx.get('layout').selectPanel('messages') }, [protectedCurrent, scopedSessions])
               const productSlot = (key, owner, renderOptions) => {
@@ -817,6 +819,19 @@ window.__ModuleLoader__.load({
           let nativeLayout
           let conversationPanelInfo
           let pendingRoleplayPanel
+          const productSessionPanel = () => {
+            const id = scope.get('uiSession')?.adapter.current.getSnapshot().key
+            if (!id) return null
+            const sessions = scope.get('sessions').list.getSnapshot()
+            if (sessions.byId[id]?.origin === 'subagent' || scope.get('sessions').subagentAddress?.(id)) return null
+            if (scope.get('eleckoiConversations')?.getSnapshot().items.some(row => row.runtimeSessionId === id)) return 'messages'
+            const values = sessions.byId[id]?.projectionValues ?? sessions.projectionsBySession[id]?.values
+            if (!values?.eleckoiCreatorStudio && values?.agentPreset !== 'eleckoi-creator-active') return null
+            const studio = scope.get('eleckoiCreatorStudio')?.sessions
+            if (studio && studio.getSnapshot().active?.sessionId !== id) void studio.open(id).catch(failureAlreadyPublished)
+            return 'creatorStudio'
+          }
+          const selectMainPanel = id => nativeLayout.selectPanel(id === null ? pendingRoleplayPanel ?? productSessionPanel() : id)
           const openRoleplaySession = id => {
             const previous = pendingRoleplayPanel
             pendingRoleplayPanel = nativeLayout.panelInfo.getSnapshot().activePanelId
@@ -873,7 +888,7 @@ window.__ModuleLoader__.load({
                     if (globalThis.__ELECKOI_CLIENT_PLATFORM__?.kind !== 'android' && shellActions.has(id)) {
                       window.dispatchEvent(new CustomEvent('eleckoi:shell-action', { detail: id })); return
                     }
-                    const commit = () => native.selectPanel(id === 'conversation' ? null : id)
+                    const commit = () => selectMainPanel(id === 'conversation' ? null : id)
                     if (panelGuard) panelGuard(commit); else commit()
                   },
                   beginNavigation: () => native.beginNavigation(),
@@ -884,18 +899,6 @@ window.__ModuleLoader__.load({
                   openRightbar: (track, fullscreen) => native.openRightbar(track, fullscreen),
                   closeRightbar: () => native.closeRightbar(),
                 }
-                const routeProductSession = () => {
-                  if (native.panelInfo.getSnapshot().activePanelId !== null) return
-                  const id = scope.get('uiSession')?.adapter.current.getSnapshot().key
-                  if (!id) return
-                  if (scope.get('eleckoiConversations')?.getSnapshot().items.some(row => row.runtimeSessionId === id)) native.selectPanel('messages')
-                  else {
-                    const sessions = scope.get('sessions').list.getSnapshot()
-                    const values = sessions.byId[id]?.projectionValues ?? sessions.projectionsBySession[id]?.values
-                    if (values?.eleckoiCreatorStudio || values?.agentPreset === 'eleckoi-creator-active') native.selectPanel('creatorStudio')
-                  }
-                }
-                scope.effect(() => store.subscribe(routeProductSession), 'eleckoi: product Session destination')
                 const result = target.register({ ...options,
                   children: { ...options.children,
             'eleckoi.shell.window': { kind: 'chain', scope: 'root' },
@@ -1002,7 +1005,7 @@ window.__ModuleLoader__.load({
                     if (member === 'panelInfo') return conversationPanelInfo
                     // Workspace.openSession binds mainView and synchronously reveals the native panel.
                     // A roleplay page already owns the panel and only needs the new session binding.
-                    if (member === 'selectPanel') return id => target.selectPanel(id === null ? pendingRoleplayPanel ?? null : id)
+                    if (member === 'selectPanel') return selectMainPanel
                     const field = Reflect.get(target, member)
                     return typeof field === 'function' ? field.bind(target) : field
                   } })

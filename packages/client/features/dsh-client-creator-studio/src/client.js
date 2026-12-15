@@ -517,13 +517,18 @@ window.__ModuleLoader__.load({
                 const useProjection = source === 'conversation.composer.bar' || source === 'conversation.composer.dock'
                   ? useDisplayStats(props) : props.useProjection
                 // Keep the native memoized tree's renderer props stable across stream updates.
+                const userMessage = source === 'conversation.chat.node' && key === 'user' ? props.node?.data : undefined
                 const renderSlot = React.useCallback((name, owner, renderOptions) => {
+                  if (name === 'conversation.chat.user-actions' && userMessage !== undefined) {
+                    if (owner.messageId !== userMessage.messageId || owner.messageId === undefined) return null
+                    return props.renderSlot(studioSeat(name), { ...owner, message: userMessage }, renderOptions)
+                  }
                   const renderNative = () => (renderBridgeSlot || props.renderSlot)(studioSeat(name), owner, renderOptions)
                   if (name === 'tool.call.toolview' && creatorToolNames.has(owner.toolName)) {
                     return React.createElement(React.Suspense, { fallback: renderNative() }, React.createElement(CreatorToolCall, { ...owner, renderNative }))
                   }
                   return renderNative()
-                }, [renderBridgeSlot, props.renderSlot])
+                }, [renderBridgeSlot, props.renderSlot, userMessage])
                 const renderSlotChain = React.useCallback((name, owner, renderOptions) =>
                   props.renderSlotChain(studioSeat(name), owner, renderOptions), [props.renderSlotChain])
                 return React.createElement(override?.component || entry.component, {

@@ -63,7 +63,7 @@ const TrajectoryView = lazy(() => import("./TrajectoryDialog.jsx").then((module)
 // Streaming updates the transcript on every chunk. The header and its slot
 // extensions only need to run again when their own inputs change.
 const ChatHeader = memo(function ChatHeader({
-  currentTitle, headerLeading, renderHeaderActions, onCreateChat, renderRoleplaySlot,
+  currentTitle, headerLeading, renderHeaderActions, renderHeaderUtilities, onCreateChat, renderRoleplaySlot,
   showViewTabs, viewTabs, activeView, selectView, renderEntryActions,
 }) {
   const tUi = useProductTranslation();
@@ -76,6 +76,7 @@ const ChatHeader = memo(function ChatHeader({
           {renderHeaderActions?.()}
         </div>
         <div className="chat-header-actions">
+          {renderHeaderUtilities?.()}
           <Button data-dsh-control variant="ghost" className="chat-header-action chat-header-new" type="button" aria-label={tUi("新建对话")} title={tUi("新建对话")} onClick={onCreateChat}>
             <DshNewChatIcon size={20} />
           </Button>
@@ -522,6 +523,7 @@ export function ChatPanel({
       style={displayStyle}
     >
       <ChatHeader currentTitle={currentTitle} headerLeading={headerLeading} renderHeaderActions={dshConversation?.renderHeaderActions}
+        renderHeaderUtilities={dshConversation?.renderHeaderUtilities}
         onCreateChat={onCreateChat} renderRoleplaySlot={renderRoleplaySlot} showViewTabs={showViewTabs} viewTabs={viewTabs}
         activeView={activeView} selectView={selectView} renderEntryActions={dshConversation?.renderEntryActions} />
 

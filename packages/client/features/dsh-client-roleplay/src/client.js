@@ -137,7 +137,8 @@ window.__ModuleLoader__.load({
         matched,
         navigation: {
           tabs: tabs.filter(tab => !unpinned.includes(tab.id)), activeView: active?.id, selectView,
-          renderHeaderActions: () => renderSlot(viewSeatName('conversation.session.header.actions'), {}),
+          renderHeaderActions: React.useCallback(() => renderSlot(viewSeatName('conversation.session.header.actions'), {}), [renderSlot]),
+          renderHeaderUtilities: React.useCallback(() => renderSlot(viewSeatName('conversation.session.header.utilities'), {}), [renderSlot]),
           renderEntryActions: hasEntryActions ? onDismiss => renderSlot(viewSeatName('conversation.session.header.views.actions'), {
             entries: tabs.filter(tab => unpinned.includes(tab.id)).map(tab => ({ id: tab.id, label: tab.label, pinned: false, active: tab.id === active?.id })),
             onOpen: selectView, onPinnedChange: setPinned, onDismiss
@@ -373,9 +374,7 @@ window.__ModuleLoader__.load({
                   ...(entry.options.label !== undefined ? { label: entry.options.label } : {}),
                   ...(entry.options.priority !== undefined ? { priority: entry.options.priority } : {}),
                   ...(entry.select ? { select: entry.select } : {}),
-                  ...(entry.inject ? { inject: source === 'conversation.session.header.actions' && entry.options.id === 'subagent-catalog'
-                    ? owner => { const actions = entry.inject(owner); return { ...actions, openChild: actions.openChildAside } }
-                    : entry.inject } : {}),
+                  ...(entry.inject ? { inject: entry.inject } : {}),
                   ...(entry.store ? { store: entry.store } : {}),
                   ...(entry.locale ? { locale: entry.locale } : {}),
                   ...(entry.registrant ? { registrant: entry.registrant } : {})

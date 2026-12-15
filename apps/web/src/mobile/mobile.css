@@ -205,6 +205,7 @@
 .mobile-conversation-page .chat-header-actions { top: 0; gap: 0; }
 .mobile-conversation-page .chat-header-new { display: grid; }
 .mobile-conversation-page .chat-header-actions :is(.chat-header-action, [data-sidebar-right-expand]) { width: 36px; min-width: 36px; height: 40px; min-height: 40px; }
+.mobile-conversation-page .chat-header-actions [data-session-panel-toggle] { min-width: 44px; }
 .mobile-conversation-page .chat-header-actions svg { width: 18px; height: 18px; }
 .mobile-conversation-page .chat-header-tabs { gap: 16px; margin: 0; padding: 0 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .mobile-conversation-page .chat-header-tabs::-webkit-scrollbar { display: none; }

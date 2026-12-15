@@ -120,6 +120,11 @@ export function MobileWindow(props) {
   }, [navigation]);
   useLayoutEffect(() => {
     if (routeRef.current.at(-1).panel === selectedPanel) return;
+    const routeHistory = routeRef.current;
+    if (routeHistory.at(-1).kind === 'official-conversation' && routeHistory.at(-2)?.panel === selectedPanel) {
+      setRoutes(routeHistory.slice(0, -1));
+      return;
+    }
     if (selectedPanel === 'creatorStudio') setRoutes(current => [...current, { panel: selectedPanel, kind: 'creator-studio' }]);
     else if (selectedPanel === 'conversation') setRoutes(current => [...current, { panel: 'conversation', kind: 'official-conversation' }]);
     else if (!localizeUiCopy(ROOT_TABS, tUi).some(([id]) => id === selectedPanel)) setRoutes(current => [...current, { panel: selectedPanel, kind: 'root' }]);

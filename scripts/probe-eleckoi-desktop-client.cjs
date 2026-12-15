@@ -763,18 +763,30 @@ async function main() {
     await window.webContents.insertText('Synthetic delegation navigation')
     await waitFor(`document.querySelector('button[aria-label="发送消息"]')?.disabled === false`, 'Delegation input did not enable')
     await window.webContents.executeJavaScript(`document.querySelector('button[aria-label="发送消息"]').click()`)
-    await waitFor(`Boolean(document.querySelector('.chat-header-title-cluster button[aria-haspopup="dialog"]'))`, 'Roleplay subagent catalog did not render')
+    const panelToggle = `document.querySelector('.chat-header-actions [data-session-panel-toggle]')`
+    const childRow = `document.querySelector('.chat-panel [data-session-panel] [data-session-panel-activities="subagents"] [data-activity-row]')`
+    await waitFor(`Boolean(${panelToggle}) && ${panelToggle}.getAttribute('aria-disabled') !== 'true'`, 'Roleplay Session panel toggle did not become available')
     if (await window.webContents.executeJavaScript(`Boolean(document.querySelector('.chat-header-preset'))`)) throw new Error('Product preset label remained alongside the official header actions')
-    await window.webContents.executeJavaScript(`document.querySelector('.chat-header-title-cluster button[aria-haspopup="dialog"]').click()`)
-    await waitFor(`Boolean(document.querySelector('[role="treeitem"]'))`, 'Subagent catalog did not open')
+    await window.webContents.executeJavaScript(`if (${panelToggle}.getAttribute('aria-expanded') === 'false') ${panelToggle}.click()`)
+    await waitFor(`${childRow}?.textContent.includes('Synthetic child task')`, 'Session panel did not list the delegated subagent')
+    await waitFor(`Boolean(${childRow}?.querySelector('[data-subagent-open-aside]'))`, 'Subagent sidebar action did not render')
     await window.webContents.executeJavaScript(`window.__eleckoiProbeRoleplayPanel = document.querySelector('.chat-panel')`)
     await window.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
     if (process.env.ELECKOI_CLIENT_PROBE_SCREENSHOT) writeFileSync(process.env.ELECKOI_CLIENT_PROBE_SCREENSHOT, (await window.webContents.capturePage()).toPNG())
-    await window.webContents.executeJavaScript(`document.querySelector('[role="treeitem"]').click()`)
+    await window.webContents.executeJavaScript(`${childRow}.querySelector('[data-subagent-open-aside]').click()`)
     await waitFor(`Boolean(document.querySelector('[data-sidebar-right-open] [data-sidebar-chat]'))`, 'Subagent navigation did not open the official child sidebar')
-    if (!await window.webContents.executeJavaScript(`document.querySelector('.chat-panel') === window.__eleckoiProbeRoleplayPanel && Boolean(document.querySelector('.chat-panel button[aria-label="对话操作"]'))`)) throw new Error('Opening a child replaced the roleplay conversation')
+    if (!await window.webContents.executeJavaScript(`document.querySelector('.chat-panel') === window.__eleckoiProbeRoleplayPanel && Boolean(document.querySelector('.chat-panel button[aria-label="扮演菜单"]'))`)) throw new Error('Opening the child sidebar replaced the roleplay conversation')
     await window.webContents.executeJavaScript(`document.querySelector('[data-sidebar-right-toggle]').click()`)
     await waitFor(`!document.querySelector('[data-sidebar-right-open]') && document.querySelector('.chat-panel') === window.__eleckoiProbeRoleplayPanel`, 'Closing the child sidebar did not preserve the parent conversation')
+    if (!processDialogMode) {
+      await window.webContents.executeJavaScript(`if (${panelToggle}.getAttribute('aria-expanded') === 'false') ${panelToggle}.click()`)
+      await waitFor(`Boolean(${childRow}?.querySelector(':scope > button'))`, 'Subagent row did not reopen in the Session panel')
+      await window.webContents.executeJavaScript(`${childRow}.querySelector(':scope > button').click()`)
+      const parentCrumb = `document.querySelector('nav:has([data-subagent-action]) > span:first-child button')`
+      await waitFor(`Boolean(${parentCrumb}) && !document.querySelector('.chat-panel')`, 'Official child conversation and parent breadcrumb did not open')
+      await window.webContents.executeJavaScript(`${parentCrumb}.click()`)
+      await waitFor(`Boolean(document.querySelector('.chat-panel [data-composer-input]')) && !document.querySelector('[data-subagent-action] button')`, 'Parent breadcrumb did not return to roleplay')
+    }
     const settleDeadline = Date.now() + 35_000
     let listed
     do {
@@ -840,7 +852,7 @@ async function main() {
     const settled = await remoteCall('eleckoiConversations/details', { conversationId: created.conversation.id })
     if (settled.runtimeSessionId !== created.runtimeSessionId) throw new Error('Official child navigation changed the main Session')
     if (errors.length) throw new Error(errors.join('\n'))
-    process.stdout.write('Official child catalog and sidebar navigation preserved the main Session; asynchronous parent replies settled without forced single-turn grouping.\n')
+    process.stdout.write('The official Session panel opens a child in the sidebar or in its own conversation. Parent navigation preserves the original roleplay Session and asynchronous replies.\n')
     return
   }
   if (process.argv.includes('--header-layout-check')) {

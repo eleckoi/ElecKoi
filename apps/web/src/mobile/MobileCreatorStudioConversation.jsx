@@ -47,7 +47,10 @@ export function MobileCreatorStudioConversation({ model, headerTarget, cornerTar
   }, { fallback: resident, overlay: true });
   return <MobileConversationPage>
     {headerTarget && !hero && createPortal(renderHeaderSlot('eleckoi.creator-studio.session.header.actions', {}), headerTarget)}
-    {cornerTarget && createPortal(renderHeaderSlot('eleckoi.creator-studio.session.header.corner', {}), cornerTarget)}
+    {cornerTarget && createPortal(<>
+      {!hero && renderHeaderSlot('eleckoi.creator-studio.session.header.utilities', {})}
+      {renderHeaderSlot('eleckoi.creator-studio.session.header.corner', {})}
+    </>, cornerTarget)}
     <div className="creator-studio-session-body" data-phase={hero ? 'hero' : 'active'}>
       {!hero && <div className="creator-studio-view-header">
       <div className="chat-header-tabs creator-studio-view-tabs" role="tablist" aria-label={tUi("工作室视图")} data-conversation-tabs="">

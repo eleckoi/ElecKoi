@@ -7,6 +7,7 @@
 .mobile-creator-studio-page .creator-studio-heading-preset button { display: flex; min-width: 0; max-width: 100%; height: 28px; min-height: 28px; padding: 0; font: inherit; color: inherit; }
 .creator-studio-heading-preset button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .creator-studio-heading-corner { display: flex; align-items: center; flex: none; }
+.creator-studio-heading-corner [data-session-panel-toggle] { min-width: 44px; }
 .mobile-creator-studio-page .creator-studio-heading-corner [data-sidebar-right-expand] { display: grid; place-items: center; width: 36px; min-width: 36px; height: 40px; min-height: 40px; padding: 0; }
 .mobile-creator-studio-page .creator-studio-heading-corner [data-sidebar-right-expand] svg { width: 18px; height: 18px; }
 .mobile-creator-studio-page > .mobile-header > button, .mobile-creator-studio-page > .mobile-header .mobile-header-actions > button { width: 36px; min-width: 36px; height: 40px; min-height: 40px; color: var(--text); }
