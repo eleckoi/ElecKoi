@@ -78,6 +78,29 @@ function treeService(kind) {
     version.objects.push({ ...createObjectDraft(version), id: 'fixture-parent', name: '示例变量组' });
     version.variables.push({ ...createVariableDraft(version, 'fixture-parent'), id: 'fixture-child', title: '示例变量' });
   }
+  if (new URLSearchParams(location.search).has('nested-tree') && ['settings', 'variables'].includes(kind)) {
+    const settings = kind === 'settings';
+    const addRow = (parent, title) => {
+      if (settings) version.entries.push({ ...createEntryDraft(parent, 1, version.entries), title, enabled: true, agentReadStrategy: 'keyword' });
+      else version.variables.push({ ...createVariableDraft(version, parent), title, readMode: 'required' });
+    };
+    let parent = '';
+    for (let level = 1; level <= 8; level++) {
+      const group = settings ? createGroupDraft(parent, 2, new Set()) : createObjectDraft(version, parent);
+      (settings ? version.groups : version.objects).push(group);
+      parent = group.id;
+      if (level === 1) {
+        addRow(parent, '人物关系网');
+        addRow(parent, '长名称'.repeat(18));
+        if (settings) {
+          addRow(parent, '脚本设定');
+          version.entries.at(-1).contentMode = 'ejs';
+        }
+      }
+    }
+    addRow(parent, '末级内容');
+    version.listAllExpanded = false;
+  }
   const value = { ...version, characterId: 'synthetic-character', activeVersionId: version.id, versions: [version] };
   return { getSnapshot: () => ({ status: 'ready', value }), subscribe: () => () => {}, read: async () => value, saveViewState: async () => {} };
 }

@@ -458,7 +458,7 @@ window.__ModuleLoader__.load({
       }, message)
     }
 
-    function ElecKoiRoot({ nativeFrame, layout, onStartupReady, openRoleplaySession, slots, subscribeSlots, frontendConnection, locale, theme, subscribeTheme, conversations, characters, characterConfiguration, creatorStudio, models, persona, presets, webSearch, displayPreferences, sidebarRight, renderSlot, renderSlotChain, renderFactorySlot }) {
+    function ElecKoiRoot({ nativeFrame, layout, onStartupReady, openRoleplaySession, slots, subscribeSlots, frontendConnection, localConnection, locale, theme, subscribeTheme, conversations, characters, characterConfiguration, creatorStudio, models, persona, presets, webSearch, displayPreferences, sidebarRight, renderSlot, renderSlotChain, renderFactorySlot }) {
       const tUi = locale.bind('eleckoi.ui')
       const [ProductApp, setProductApp] = React.useState(null)
       const [loadError, setLoadError] = React.useState('')
@@ -703,7 +703,7 @@ window.__ModuleLoader__.load({
           style: { position: 'fixed', inset: 0, overflow: 'hidden', pointerEvents: 'auto' }
         }, ProductApp ? React.createElement(ProductApp, {
           markdownComponent: MarkdownText, locale, nativeFrame, onStartupReady,
-          slots, subscribeSlots, frontendConnection,
+          slots, subscribeSlots, frontendConnection, localConnection,
           conversations, characters, characterConfiguration, creatorStudio, models, persona, presets, webSearch, displayPreferences, appearance, settingsSections, rightbar,
           navigation: {
             items: navigationItems.filter(item => androidNavigation
@@ -762,6 +762,27 @@ window.__ModuleLoader__.load({
     }
 
     function apply(ctx) {
+      // Subscribe only to DSH connection loss/recovery. Message fragments and
+      // page changes must never start a timer or remount the local application.
+      if (globalThis.__ELECKOI_CLIENT_PLATFORM__?.remote) {
+        ctx.inject(['connection'], scope => scope.effect(() => {
+          const generation = scope.connection.generation
+          let connected = !!generation.getSnapshot()
+          let timer
+          const unsubscribe = generation.subscribe(() => {
+            if (generation.getSnapshot()) {
+              connected = true
+              clearTimeout(timer)
+            } else if (connected) {
+              connected = false
+              timer = setTimeout(() => {
+                if (!generation.getSnapshot()) location.replace('/_eleckoi/back-to-local')
+              }, 4000)
+            }
+          })
+          return () => { clearTimeout(timer); unsubscribe() }
+        }, 'eleckoi: return to device after desktop disconnect'))
+      }
       let onStartupReady
       if (typeof document !== 'undefined' && document.querySelector('#root > [data-dsh-boot] [data-dsh-boot-spinner]')
         && !document.querySelector('[data-eleckoi-window-spinner]')) {
@@ -797,6 +818,9 @@ window.__ModuleLoader__.load({
       }, 'eleckoi: optional script execution status'))
       let currentFrontends = null
       const frontendListeners = new Set()
+      const linkKey = globalThis.__ELECKOI_DESKTOP_PRODUCT_PROTOCOL__?.linkKey ?? globalThis.__ELECKOI_LOCAL_LINK_KEY__
+      const localConnection = !linkKey ? undefined : async address =>
+        unwrapOrFail(await ctx.remote.eleckoiSystem.localConnection(linkKey, address), '无法切换远程连接')
       const frontendConnection = {
         getSnapshot: () => currentFrontends,
         subscribe: listener => { frontendListeners.add(listener); return () => frontendListeners.delete(listener) }
@@ -950,7 +974,7 @@ window.__ModuleLoader__.load({
             'eleckoi.roleplay': { kind: 'chain', scope: 'root' },
             'eleckoi.creator-studio.conversation': { kind: 'single', scope: 'root' }
                   },
-                  inject: (...args) => ({ ...options.inject?.(...args), layout, openRoleplaySession, slots, subscribeSlots, frontendConnection, locale: scope.locale,
+                  inject: (...args) => ({ ...options.inject?.(...args), layout, openRoleplaySession, slots, subscribeSlots, frontendConnection, localConnection, locale: scope.locale,
                     theme: scope.theme, subscribeTheme: listener => scope.on('theme/change', listener),
                     conversations: scope.get('eleckoiConversations'), characters: scope.eleckoiCharacters,
                     characterConfiguration: { openings: scope.eleckoiCharacterOpenings, settingLibraries: scope.eleckoiSettingLibraries, globalSettingLibraries: scope.eleckoiGlobalSettingLibraries,
@@ -1093,7 +1117,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'locale', 'theme', 'eleckoiCharacters', 'eleckoiCharacterOpenings', 'eleckoiSettingLibraries', 'eleckoiGlobalSettingLibraries', 'eleckoiVariables', 'eleckoiRegexRules', 'eleckoiScriptLibraries', 'eleckoiCreatorStudio', 'eleckoiDisplayPreferences', 'eleckoiModels', 'eleckoiPersona', 'eleckoiPresets', 'eleckoiWebSearch'],
+      inject: ['slots', 'locale', 'theme', 'remote', 'remote.eleckoiSystem', 'eleckoiCharacters', 'eleckoiCharacterOpenings', 'eleckoiSettingLibraries', 'eleckoiGlobalSettingLibraries', 'eleckoiVariables', 'eleckoiRegexRules', 'eleckoiScriptLibraries', 'eleckoiCreatorStudio', 'eleckoiDisplayPreferences', 'eleckoiModels', 'eleckoiPersona', 'eleckoiPresets', 'eleckoiWebSearch'],
       apply
     }
   }

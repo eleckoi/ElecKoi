@@ -13,7 +13,7 @@ runInNewContext(readFileSync(require.resolve('@deepseek-ai/dsh-client-locale/cli
   window: { __ModuleLoader__: { load: value => { registration = value; } } },
 });
 const dependencies = { react: React, 'react/jsx-runtime': jsxRuntime,
-  '@deepseek-ai/dsh-client-ui-primitives': primitives, '@deepseek-ai/dsh-client-store': store };
+  '@deepseek-ai/dsh-client-ui-primitives/client': primitives, '@deepseek-ai/dsh-client-store': store };
 const { LocaleRuntime } = registration.factory(name => {
   if (!(name in dependencies)) throw new Error(`Unexpected locale dependency: ${name}`);
   return dependencies[name];

@@ -32,8 +32,10 @@ export function coverSources(src, width, ratio = 1) {
 }
 
 export function assetFetchSrc(src) {
-  if (!src || typeof document === "undefined" || document.documentElement.dataset.eleckoiMobile !== "true") return src;
-  if (new URL(src, window.location.href).protocol !== `${LOCAL_MEDIA_SCHEME}:`) return src;
+  // The first mobile render precedes MobileWindow's effect. Resolve local
+  // references immediately, without parsing inline media on every render.
+  if (typeof src !== "string" || !src.startsWith(`${LOCAL_MEDIA_SCHEME}:`) || typeof document === "undefined") return src;
+  if (globalThis.__ELECKOI_CLIENT_PLATFORM__?.kind !== "android" && document.documentElement.dataset.eleckoiMobile !== "true") return src;
   const url = new URL("/eleckoi/media/asset", window.location.href);
   url.searchParams.set("reference", src);
   return url.href;

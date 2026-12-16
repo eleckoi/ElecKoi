@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events'
 import { join, resolve, sep } from 'node:path'
 import { initProfile, readProfileManifest, writeProfileBundles, writeProfileManifest } from '@deepseek-ai/dsh-app-boot'
 import { OPTIONAL_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
+import { parseEntryYaml } from '@deepseek-ai/cordis-plugin-include'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DshDesktopPluginHost, ELECKOI_DESKTOP_RECOVERY_BUNDLES, ELECKOI_DESKTOP_BUNDLES } from '@eleckoi/desktop-host'
 import { disableAndroidUserPlugins, ELECKOI_ANDROID_RECOVERY_BUNDLES } from '../../apps/android-host/src/androidPluginRecovery'
@@ -41,6 +42,29 @@ function fixture(platform: 'desktop' | 'android') {
 }
 
 describe.each(['desktop', 'android'] as const)('%s plugin startup recovery', platform => {
+  it('retains model settings without replaying plugin instructions on repeated recovery', async () => {
+    const item = fixture(platform)
+    const models = [
+      { id: 'llm-deepseek', name: '@deepseek-ai/dsh-llm-deepseek-api-key', config: { apiKeyEnv: 'DEEPSEEK_API_KEY' } },
+      { id: 'llm-pi-ai', config: { providers: { custom: { apiKeyEnv: 'CUSTOM_API_KEY' } } } },
+      { id: 'eleckoi-client-models', config: { entries: { custom: { credentialRef: 'CUSTOM_API_KEY' } } } },
+      { id: 'agent-default-model', config: { provider: 'custom', model: 'synthetic' } },
+    ]
+    const source = JSON.stringify([
+      ...models.map(model => ({ ...model, disabled: true, inject: ['broken-service'] })),
+      { id: 'llm-pi-ai', insert: [{ name: 'broken' }], config: { providers: {} } },
+      { id: 'broken', config: { name: 'not-a-model' } },
+    ])
+    writeFileSync(item.patch, source)
+    const backup = await item.recover()
+    expect(readFileSync(backup!, 'utf8')).toBe(source)
+    expect(readProfileManifest('test', item.profile).dsh?.profile?.bundles).toEqual(item.bundles)
+    expect(parseEntryYaml(readFileSync(item.patch, 'utf8'))).toEqual(models)
+    await item.recover()
+    expect(parseEntryYaml(readFileSync(item.patch, 'utf8'))).toEqual(models)
+    expect(readFileSync(backup!, 'utf8')).toBe(source)
+  })
+
   it('retains every shipped bundle while disabling user packages without importing or deleting them', async () => {
     const item = fixture(platform)
     const backup = await item.recover()

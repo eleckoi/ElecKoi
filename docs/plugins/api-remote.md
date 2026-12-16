@@ -18,7 +18,7 @@
 - `ctx.remote.eleckoiDisplayPreferences`：`read`、`setChatDisplay`、`updateUi`
 - `ctx.remote.eleckoiModels`：`discoverModels`、`revealApiKey`
 - `ctx.remote.eleckoiPersona`：`changes`、`read`、`save`
-- `ctx.remote.eleckoiSystem`：`status`
+- `ctx.remote.eleckoiSystem`：`localConnection`、`status`
 - `ctx.remote.eleckoiWebSearch`：`fetchSelection`、`select`、`selectFetch`、`selection`、`testTavily`
 
 ```ts
@@ -220,6 +220,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     save: (profile: PersonaProfile) => Promise<RemoteResult<PersonaProfile>>
   }
   interface TypertRemoteNamespace$656c65636b6f6953797374656d {
+    localConnection: (key: string, address?: string) => Promise<RemoteResult<{ addresses: { name: string; address: string; }[]; active: string; }>>
     status: () => Promise<RemoteResult<ElecKoiHostStatus>>
   }
   interface TypertRemoteNamespace$656c65636b6f69576562536561726368 {
@@ -388,6 +389,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'eleckoiPersona/changes': (signal?: AbortSignal) => RemoteStreamHandle<ProductRecordChange, never>
     'eleckoiPersona/read': () => Promise<RemoteResult<PersonaProfile>>
     'eleckoiPersona/save': (profile: PersonaProfile) => Promise<RemoteResult<PersonaProfile>>
+    'eleckoiSystem/localConnection': (key: string, address?: string) => Promise<RemoteResult<{ addresses: { name: string; address: string; }[]; active: string; }>>
     'eleckoiSystem/status': () => Promise<RemoteResult<ElecKoiHostStatus>>
     'eleckoiWebSearch/fetchSelection': () => Promise<RemoteResult<WebFetchMode>>
     'eleckoiWebSearch/select': (mode: WebSearchMode) => Promise<RemoteResult<WebSearchMode>>
@@ -574,6 +576,7 @@ export declare const TYPERT_REMOTE: TypertRemoteInfo<{
   readonly 'eleckoiPersona/changes': TypertRemoteMethod<{  }, ProductRecordChange, 'stream'>
   readonly 'eleckoiPersona/read': TypertRemoteMethod<{  }, PersonaProfile>
   readonly 'eleckoiPersona/save': TypertRemoteMethod<{ readonly 'profile': PersonaProfile }, PersonaProfile>
+  readonly 'eleckoiSystem/localConnection': TypertRemoteMethod<{ readonly 'key': string; readonly 'address'?: string }, { addresses: { name: string; address: string; }[]; active: string; }>
   readonly 'eleckoiSystem/status': TypertRemoteMethod<{  }, ElecKoiHostStatus>
   readonly 'eleckoiWebSearch/fetchSelection': TypertRemoteMethod<{  }, WebFetchMode>
   readonly 'eleckoiWebSearch/select': TypertRemoteMethod<{ readonly 'mode': WebSearchMode }, WebSearchMode>

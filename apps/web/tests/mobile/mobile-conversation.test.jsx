@@ -19,6 +19,7 @@ globalThis.React = React;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 function conversationView() {
+  const messages = [];
   const goBack = vi.fn();
   const selectView = vi.fn();
   const renderComposer = vi.fn((name, owner) => name === 'eleckoi.roleplay.background' && owner.activeView === 'chat'
@@ -34,7 +35,8 @@ function conversationView() {
     }} />,
     selectView,
     renderComposer,
-    chat: { sessionId: 'chat-a', characters: { items: [] }, currentTitle: '角色甲', messages: [],
+    chat: { sessionId: 'chat-a', characters: { items: [] }, currentTitle: '角色甲',
+      messageView: { getSnapshot: () => messages, subscribe: () => () => {} },
       chatPersona: { user_name: '用户', assistant_name: '角色甲' }, input: '', inputImages: [], inputFiles: [],
       chatModelConfigs: [], scrollRef: { current: null }, filteredSessions: [], pinnedIds: [], keyword: '' },
   };

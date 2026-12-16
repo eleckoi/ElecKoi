@@ -204,7 +204,8 @@
         "scope": "host",
         "relation": "provides",
         "members": [
-          "status"
+          "status",
+          "localConnection"
         ],
         "owner": "eleckoiSystem"
       },

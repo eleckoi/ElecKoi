@@ -17,6 +17,7 @@ window.__ModuleLoader__.load({
       settings: page('MobileSettingsPage')
     }
     function apply(ctx) {
+      if (globalThis.__ELECKOI_CLIENT_PLATFORM__?.kind !== 'android') return
       // Product mobile headers already provide Back and the navigation trigger.
       ctx.slots.inject('shell.leading', () => ctx.slots.register({
         name: 'shell.leading', priority: -100, registrant: '@eleckoi/dsh-client-mobile'

@@ -1,22 +1,30 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
-import { browserThemeCss } from '../helpers/browserTheme.js';
+import { browserThemeCss, clientStyleStaticText } from '../helpers/browserTheme.js';
+import { dshBrowserClientModules } from '../../../../tests/helpers/dshTestClientModules.mjs';
 
 const require = createRequire(import.meta.url);
 const { build } = createRequire(require.resolve('vite/package.json'))('esbuild');
-it('keeps setting merge controls usable on desktop and mobile in both owners and themes', async () => {
+it('fits one mobile folder, scrolls deep trees and keeps merge controls usable across layouts', async () => {
   const directory = await mkdtemp(resolve(tmpdir(), 'eleckoi-mobile-editor-'));
   try {
     await build({ entryPoints: ['apps/web/tests/browser/mobile-editor-layout.fixture.jsx'], outfile: resolve(directory, 'fixture.js'), bundle: true,
       format: 'iife', jsx: 'automatic', alias: { '@shared': resolve('packages/shared/src') },
+      plugins: [dshBrowserClientModules, { name: 'inline-css', setup(builder) {
+        // Shadow-root styles must stay local, as with Vite's ?inline imports.
+        builder.onLoad({ filter: /\.css$/ }, async args => args.suffix === '?inline'
+          ? { loader: 'text', contents: await readFile(args.path, 'utf8') } : undefined);
+      } }],
       loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file', '.svg': 'file', '.png': 'file' }, logLevel: 'silent' });
     const htmlPath = resolve(directory, 'fixture.html'), reportPath = resolve(directory, 'report.json');
-    await writeFile(resolve(directory, 'theme.css'), browserThemeCss());
+    const primitives = readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-primitives/client'), 'utf8');
+    await writeFile(resolve(directory, 'theme.css'), browserThemeCss() + clientStyleStaticText(primitives, 'Switch'));
     await writeFile(htmlPath, '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="fixture.css"></head><body><div id="root"></div><script src="fixture.js"></script></body></html>');
     const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
     // A freshly installed Electron image can stay locked for a moment on Windows
@@ -31,7 +39,25 @@ it('keeps setting merge controls usable on desktop and mobile in both owners and
       }
     };
     await launch();
-    const { merges } = JSON.parse(await readFile(reportPath, 'utf8'));
+    const evidenceDir = resolve('build/mobile-editor-tree-check');
+    await mkdir(evidenceDir, { recursive: true });
+    for (const name of ['report.json', 'settings.png', 'variables.png']) await copyFile(resolve(directory, name), resolve(evidenceDir, name));
+    const { trees, merges } = JSON.parse(await readFile(reportPath, 'utf8'));
+    expect(trees).toHaveLength(6);
+    for (const tree of trees) {
+      const evidence = JSON.stringify(tree);
+      expect(tree.shallow.overflow, evidence).toBe(0);
+      expect(tree.shallow.labelHeight, evidence).toBeGreaterThan(36);
+      expect(tree.shallow.clipped, evidence).toBe(false);
+      if (tree.width === 360) expect(tree.shallow.shortHeight, evidence).toBe(18);
+      if (tree.kind === 'settings') expect(tree.shallow.scriptWidth, evidence).toBeGreaterThanOrEqual(39);
+      expect(tree.deep.scroll, evidence).toBeGreaterThan(0);
+      expect(tree.offsetAfterCollapse, evidence).toBe(0);
+      for (const row of [tree.shallow, tree.deep]) {
+        expect(row.toggleRight, evidence).toBeLessThanOrEqual(row.right + 1);
+        expect(row.thumbInset, evidence).toBeGreaterThanOrEqual(0);
+      }
+    }
     expect(merges).toHaveLength(12);
     for (const report of merges) {
       const evidence = JSON.stringify(report);

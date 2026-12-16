@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMainPageView } from '../../src/app/windows/MainPageContext.jsx';
 import { useMobileScroll } from '../../src/mobile/MobileChrome.jsx';
 import { MobileWindow } from '../../src/mobile/MobileWindow.jsx';
+import { MobileHeader } from '../../src/mobile/MobileChrome.jsx';
 import { MobileMessagesPage } from '../../src/mobile/MobileMessagesPage.jsx';
 import { MobileWorkspaceControls } from '../../src/mobile/MobileWorkspaceControls.jsx';
 import { MobilePluginBack } from '../../src/mobile/MobilePluginBack.jsx';
@@ -53,7 +54,7 @@ function NativeFrame() {
   return <OfficialFrame useStore={select => select({ layoutInfo: { viewportWidth: frameWidth, sidebar: sidebar.shown ? 280 : 0,
     sidebarDrawer: true, narrowExpanded: sidebar.shown, rightbar: 300, rightbarShown: right.shown, rightbarTrack: false } })}
     useSessions={select => select({ byId: {} })} usePanelInfo={select => select({ activePanelId: selected === 'conversation' ? null : selected })}
-    useFoldedLandscape={select => select(false)} t={key => key}
+    useFoldedLandscape={select => select(false)} useSidebarOccupied={select => select(true)} t={key => key}
     actions={{ toggleSidebar: navigation.toggleSidebar, setViewportWidth() {} }}
     renderSlot={(name, owner, options) => {
       if (name === 'sidebar') return navigation.renderSidebar((render, workspace) => view.renderFrameSidebar(render, workspace, owner), { ...owner, workspace: true });
@@ -265,11 +266,15 @@ describe('Android independent conversation navigation', () => {
       manualCheck: false, releaseUrl: 'https://github.com/eleckoi/ElecKoi/releases/tag/v1.2.3', releaseNotes: '合成更新说明' };
     await act(async () => root.render(<Harness />));
     expect(document.querySelector('.app-update-modal').textContent).toContain('v1.2.3');
-    expect(document.querySelector('.app-update-release-link').href).toBe(fixture.updates.status.releaseUrl);
+    expect(document.querySelector('.app-update-notes-section').textContent).toBe('合成更新说明');
     await act(async () => [...document.querySelectorAll('.app-update-modal button')].find(button => button.textContent.includes('下载')).click());
     expect(fixture.updates.download).toHaveBeenCalledOnce();
     expect(fixture.updates.install).not.toHaveBeenCalled();
-    fixture.updates.status = { ...fixture.updates.status, phase: 'error', message: '合成网络错误' };
+    fixture.updates.status = { ...fixture.updates.status, phase: 'downloading', downloadId: '41', progress: { percent: 0 } };
+    await act(async () => root.render(<Harness />));
+    await act(async () => [...document.querySelectorAll('.app-update-modal button')].find(button => button.textContent === '重新下载').click());
+    expect(fixture.updates.download).toHaveBeenLastCalledWith('41');
+    fixture.updates.status = { ...fixture.updates.status, phase: 'error', failedOperation: 'check', message: '合成网络错误' };
     await act(async () => root.render(<Harness />));
     expect(document.querySelector('.app-update-modal')).toBeNull();
   });
@@ -355,6 +360,42 @@ describe('Android independent conversation navigation', () => {
     settingsView.guardRef.current = null;
     await click('侧边栏'); await click('打开用户资料设置');
     expect(settingsView.settingsPage).toBe('profile');
+  });
+  it('scans only from the Android sidebar and releases the computer session on return', async () => {
+    navigation.renderSidebar = render => render((name, owner) => owner.content);
+    const visible = { shown: true, drawer: true };
+    navigation.sidebar.getSnapshot = () => visible;
+    const scan = vi.fn().mockResolvedValueOnce(null).mockResolvedValue('invitation');
+    const open = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('ElecKoiPlatform', { computer: { scan, open } });
+    catalogs.localConnection = vi.fn().mockResolvedValue({ active: 'local-tunnel' });
+    await mount();
+    await click('远程连接');
+    expect(scan).not.toHaveBeenCalled();
+    await click('扫码连接电脑');
+    expect(catalogs.localConnection).not.toHaveBeenCalled();
+    await click('扫码连接电脑');
+    expect(open).toHaveBeenCalledWith('local-tunnel');
+    expect(catalogs.localConnection.mock.calls).toEqual([['invitation'], ['']]);
+    expect(document.querySelector('.mobile-shell').dataset.mobilePanel).toBe('messages');
+  });
+  it('opens the same dialog from the remote header and computer sidebar without disconnecting on tap', async () => {
+    vi.stubGlobal('__ELECKOI_CLIENT_PLATFORM__', { kind: 'android', remote: true });
+    const visible = { shown: true, drawer: true };
+    navigation.sidebar.getSnapshot = () => visible;
+    navigation.renderSidebar = render => render((name, owner) => owner.content);
+    navigation.renderPanel = () => <MobileHeader title="消息" />;
+    await mount();
+    const rail = document.querySelector('.mobile-drawer');
+    expect(rail.textContent).toContain('已连接');
+    expect(rail.textContent).not.toContain('断开并返回本机');
+    expect(document.querySelector('.mobile-header > button:first-child + .mobile-computer-indicator')).not.toBeNull();
+    await click('已连接电脑，管理远程连接');
+    expect(document.body.textContent).toContain('断开并返回本机');
+    await click('取消');
+    await click('远程连接');
+    expect(document.body.textContent).toContain('断开并返回本机');
+    expect(document.body.textContent).not.toContain('扫码连接电脑');
   });
   it('retains the shared sidebar across official drawer navigation and restores the source route', async () => {
     let snapshot = { shown: false };

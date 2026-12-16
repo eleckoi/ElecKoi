@@ -31,7 +31,7 @@ export class DesktopFatalRecovery {
       const detail = diagnosticText(failure)
       const { response } = await this.operations.show({
         type: 'error', title: 'ElecKoi 运行失败', message: 'ElecKoi 无法正常运行',
-        detail: `${detail}\n\n停用用户插件会保留 ElecKoi 内置插件、已安装的插件包及聊天数据，并备份用户插件配置。`,
+        detail: `${detail}\n\n停用用户插件会备份当前配置，保留内置插件、已安装的插件包、聊天记录和模型密钥。可读取的模型配置会自动保留，其他自定义插件设置仅保存在备份中。`,
         buttons: ['退出', '重启', '停用用户插件并重启'], defaultId: 1, cancelId: 0, noLink: true
       })
       try {

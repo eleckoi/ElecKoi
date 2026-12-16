@@ -16,9 +16,9 @@ it('keeps native file and link failures out of the startup recovery panel', () =
   expect(report).toContain('Toast.makeText')
   expect(report).not.toMatch(/runtimePanel|clientStartupFailure|hideStartupProgress/)
 })
-function clientPage() {
+function clientPage(url = 'http://127.0.0.1:12345/') {
   const page = new JSDOM('<!doctype html><html><body><div id="root" data-dsh-boot><div><div>HARNESS</div><div data-dsh-boot-spinner></div><div>Loading plugins…</div></div></div></body></html>', {
-    url: 'http://127.0.0.1:12345/', runScripts: 'outside-only', pretendToBeVisual: true
+    url, runScripts: 'outside-only', pretendToBeVisual: true
   })
   const ready = [], failures = [], appearances = []
   page.window.matchMedia = () => ({ matches: true })
@@ -130,8 +130,8 @@ describe('Android startup admission', () => {
       expect(seen).toEqual([['dark', '#232324', 'dark'], ['dark', '#232324', 'system']])
     } finally { page.window.close() }
   })
-  it('follows actual application theme changes and does not resend an unchanged palette', async () => {
-    const { page, appearances } = clientPage()
+  it.each(['http://127.0.0.1:12345/', 'http://localhost:31002/'])('follows theme changes without resending an unchanged palette on %s', async url => {
+    const { page, appearances } = clientPage(url)
     try {
       const { window } = page
       const appRoot = mountSurface(window, '#232324')

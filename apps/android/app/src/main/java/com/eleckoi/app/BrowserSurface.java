@@ -19,6 +19,7 @@ abstract class BrowserSurface {
     interface Bridge { Object invoke(String method, JSONArray arguments) throws Exception; }
     interface Listener {
         boolean sameHost(String url);
+        boolean interceptNavigation(String url);
         void requestMicrophone(Consumer<Boolean> completion);
         void external(String url);
         void failure(String message);
@@ -44,6 +45,7 @@ abstract class BrowserSurface {
     abstract String identity();
     abstract String userAgent();
     abstract void loadAuthenticated(String url, String cookie, BooleanSupplier current, Consumer<String> failed);
+    abstract void loadComputer(String address);
     abstract void command(String type, JSONObject payload, Consumer<String> completion);
     abstract String cookies(String url) throws Exception;
     abstract void stopLoading();

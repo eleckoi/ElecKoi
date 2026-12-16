@@ -8,8 +8,8 @@ const cookieScript = readFileSync(new URL('../app/src/compat/assets/eleckoi-brow
 const compatPage = readFileSync(new URL('../app/src/compat/assets/eleckoi-browser/page.js', import.meta.url), 'utf8')
 const compatTransport = readFileSync(new URL('../app/src/compat/assets/eleckoi-browser/transport.js', import.meta.url), 'utf8')
 
-function pageWithTransport(asyncTransport) {
-  const dom = new JSDOM('<html><body></body></html>', { url: 'http://127.0.0.1:31001/', runScripts: 'outside-only', pretendToBeVisual: true })
+function pageWithTransport(asyncTransport, url = 'http://127.0.0.1:31001/') {
+  const dom = new JSDOM('<html><body></body></html>', { url, runScripts: 'outside-only', pretendToBeVisual: true })
   const calls = [], window = dom.window
   window.matchMedia = () => ({ matches: false })
   window.HTMLCanvasElement.prototype.getContext = () => ({ clearRect() {}, fillRect() {}, getImageData: () => ({ data: new Uint8ClampedArray(4) }) })
@@ -34,6 +34,22 @@ function pageWithTransport(asyncTransport) {
 }
 
 describe.each([false, true])('shared Android facade with asynchronous transport=%s', asyncTransport => {
+  it('passes the exact task id only when restarting an Android update', async () => {
+    const { dom, window, calls } = pageWithTransport(asyncTransport)
+    try {
+      for (const task of [undefined, '9007199254740993']) {
+        const result = window.ElecKoiPlatform.updates.download(task)
+        await Promise.resolve()
+        const { method, args } = calls.at(-1)
+        expect(method).toBe('downloadUpdate')
+        expect(args[1]).toBe(task ?? null)
+        window.dispatchEvent(new window.CustomEvent('eleckoi:platform-result', {
+          detail: { id: args[0], success: true, result: { phase: 'downloading' } }
+        }))
+        expect((await result).phase).toBe('downloading')
+      }
+    } finally { dom.window.close() }
+  })
   it('reads system permission status and opens each native permission independently', async () => {
     const { dom, window, calls } = pageWithTransport(asyncTransport)
     try {
@@ -98,8 +114,8 @@ describe.each([false, true])('shared Android facade with asynchronous transport=
       await expect(pick(false, 'unsupported-plugin-archive')).rejects.toThrow('unsupported-plugin-archive')
     } finally { dom.window.close() }
   })
-  it('streams an export in order and waits for the actual native save result', async () => {
-    const { dom, window, calls } = pageWithTransport(asyncTransport)
+  it.each(['http://127.0.0.1:31001/', 'http://localhost:31002/'])('streams an export and awaits native save on %s', async url => {
+    const { dom, window, calls } = pageWithTransport(asyncTransport, url)
     let read = false
     try {
       const blob = { type: 'text/plain', stream: () => ({ getReader: () => ({
@@ -235,6 +251,12 @@ it('the bundled cookie transport preserves plugin cookies and rejects foreign or
     expect(responses[1].result).toContain(`${name}=synthetic`)
     await handler({ id: 'foreign', operation: 'get', url: 'https://example.invalid/' })
     expect(responses[2].success).toBe(false)
+    const computer = 'http://localhost:31002/'
+    await handler({ id: 'download', operation: 'get', url: computer })
+    await handler({ id: 'install', operation: 'set', url: computer, header: `${name}=unexpected` })
+    expect(responses[3].success).toBe(true)
+    expect(responses[4].success).toBe(false)
+    expect(cookies.get(name)).toBe('synthetic')
     expect(cookies.get('plugin')).toBe('keep')
   } finally { dom.window.close() }
 })

@@ -155,8 +155,10 @@
 }
 
 .rail-settings-trigger svg {
-  width: 25px;
-  height: 25px;
+  /* Keep the inline filled artwork off the text baseline during the crossfade. */
+  display: block;
+  width: 24px;
+  height: 24px;
 }
 
 .rail-nav-button {

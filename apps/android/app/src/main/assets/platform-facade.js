@@ -29,7 +29,7 @@
       'notificationSettings', 'replyNotificationStatus', 'setReplyNotifications', 'backgroundRunStatus',
       'systemPermissionStatus', 'openSystemPermission',
       'setEnhancedBackground', 'backgroundRunSettings', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate',
-      'appearance', 'version', 'bugReportFacts', 'exportRuntimeDiagnostics'];
+      'appearance', 'version', 'bugReportFacts', 'exportRuntimeDiagnostics', 'scanComputer', 'takeComputerCode', 'openComputer'];
     window.ElecKoiAndroid = Object.fromEntries(methods.map(method => [method, (...args) => {
       const reply = window.ElecKoiAndroidTransport.invoke(method, JSON.stringify(args));
       return reply && typeof reply.then === 'function' ? reply.then(decode) : decode(reply);
@@ -94,6 +94,14 @@
   const saveBlob = (name, blob, mime = blob.type || 'application/octet-stream') => saveStream(name, blob.stream(), mime);
   window.ElecKoiPlatform = {
     version: 1,
+    computer: {
+      scan: async () => {
+        let requestId;
+        const reply = await request(id => { requestId = id; return ElecKoiAndroid.scanComputer(id); });
+        return reply.cancelled ? null : ElecKoiAndroid.takeComputerCode(requestId);
+      },
+      open: url => request(id => ElecKoiAndroid.openComputer(id, url)),
+    },
     choiceRequest: operation => request(operation),
     browserCommand: ({ type, payload }) => {
       if (type === 'back') return !window.dispatchEvent(new CustomEvent('eleckoi:platform-back', { cancelable: true }));
@@ -145,7 +153,7 @@
     updates: {
       status: async () => JSON.parse(await ElecKoiAndroid.updateStatus()),
       check: () => request(id => ElecKoiAndroid.checkUpdates(id)).then(reply => reply.result),
-      download: () => request(id => ElecKoiAndroid.downloadUpdate(id)).then(reply => reply.result),
+      download: downloadId => request(id => ElecKoiAndroid.downloadUpdate(id, downloadId ?? null)).then(reply => reply.result),
       install: () => request(id => ElecKoiAndroid.installUpdate(id)).then(reply => reply.result),
       subscribe: listener => {
         const changed = event => listener(event.detail);

@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as libraries from '@eleckoi/dsh-client-html-resources/browser-libraries';
 import { MessageBubble } from '../helpers/officialMarkdown.jsx';
+import { RichMessageRenderProvider } from '../../src/modules/authorFrontend/hooks/RichMessageRenderContext.jsx';
 import { decorateRichDisplayReplacement } from '../../../../packages/shared/src/foundation/richMessage';
 
 let root, container;
@@ -33,6 +34,38 @@ async function signal(frame, type, payload = {}) {
 }
 
 describe('settled rich message presentation', () => {
+  it('keeps each card height across interrupted row reloads and discards edited or deleted cards', async () => {
+    const draw = async (visible, content = displayContent, messages = [message]) => {
+      await act(() => root.render(<RichMessageRenderProvider messages={messages} enabled={false}>
+        {visible && <MessageBubble message={{ ...message, displayContent: content }} />}
+      </RichMessageRenderProvider>));
+      return [...container.querySelectorAll('iframe')];
+    };
+    const first = await draw(true);
+    for (const [index, frame] of first.entries()) {
+      await signal(frame, 'eleckoi:frontend-ready');
+      await signal(frame, 'eleckoi:rich-height', { height: (index + 1) * 800 });
+    }
+    await draw(false);
+    expect(first.every(frame => !frame.isConnected)).toBe(true);
+    const interrupted = await draw(true);
+    expect(interrupted.map(frame => frame.style.height)).toEqual(['800px', '1600px']);
+    await signal(interrupted[0], 'eleckoi:rich-height', { height: 1 });
+    expect(interrupted[0].style.height).toBe('800px');
+    await draw(false);
+    const returned = await draw(true);
+    expect(returned.map(frame => frame.style.height)).toEqual(['800px', '1600px']);
+    await signal(returned[0], 'eleckoi:rich-height', { height: 520 });
+    await signal(returned[0], 'eleckoi:frontend-ready');
+    expect(returned[0].style.height).toBe('520px');
+    await draw(false);
+    const edited = await draw(true, displayContent.replace('Second panel', 'Edited panel'));
+    expect(edited[0].style.height).toBe('520px');
+    expect(edited[1].style.height).not.toBe('1600px');
+    await draw(false, displayContent, []);
+    expect((await draw(true))[0].style.height).not.toBe('520px');
+  });
+
   it.each(['roleplay', 'agent'])('renders a user display replacement in the %s layout after the sent message is confirmed', async layoutMode => {
     const user = { ...message, id: 'synthetic-user', role: 'user', content: 'I draw my sword. `<FINAL>`\n\n[ACTION]' };
     const projected = 'I draw my sword.\n\n' + decorateRichDisplayReplacement('<section>Player action</section>');

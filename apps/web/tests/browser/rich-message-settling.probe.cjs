@@ -7,7 +7,7 @@ app.setPath('userData', join(dirname(htmlPath), 'profile'));
 app.disableHardwareAcceleration();
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, width: 1100, height: 800,
-    webPreferences: { sandbox: true, backgroundThrottling: false } });
+    webPreferences: { sandbox: true, backgroundThrottling: false, offscreen: true } });
   const evaluate = source => win.webContents.executeJavaScript(source);
   const pause = () => new Promise(resolve => setTimeout(resolve, 25));
   const reports = [];
@@ -79,7 +79,14 @@ app.whenReady().then(async () => {
       } while (!card && Date.now() < deadline);
       userCards.push({ width, layoutMode, ...card });
     }
-    writeFileSync(reportPath, JSON.stringify({ reports, userCards }));
+    const reloads = [];
+    for (const width of [400, 1100]) for (const native of [false, true]) {
+      win.setContentSize(width, 800);
+      await win.loadURL(pathToFileURL(htmlPath).href);
+      const result = await evaluate(`window.probeWindowedCard(${native}, ${width === 400})`);
+      reloads.push({ width, native, ...result });
+    }
+    writeFileSync(reportPath, JSON.stringify({ reports, userCards, reloads }));
     win.destroy(); app.exit(0);
   } catch (error) { console.error(error); win.destroy(); app.exit(1); }
 });

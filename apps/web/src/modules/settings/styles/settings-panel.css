@@ -224,6 +224,61 @@
   width: min(760px, 100%);
 }
 
+/* Match the width of DSH RemoteConnectionSettings and the QR card's surface. */
+.desktop-connection-page {
+  width: min(720px, 100%);
+  min-width: 0;
+}
+
+.desktop-connection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  box-sizing: border-box;
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-settings-card-fill);
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.desktop-connection :is(header, form, [role="alert"]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.desktop-connection h2 { margin: 0; font: inherit; font-weight: 500; }
+.desktop-connection p {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+.desktop-connection code {
+  margin-inline-start: 6px;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.desktop-connection select {
+  flex: 1 1 260px;
+  min-width: 0;
+  max-width: 100%;
+  height: 32px;
+  font: inherit;
+  padding-inline: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
 .about-version-card {
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr) auto;

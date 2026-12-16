@@ -1,5 +1,6 @@
 import { useProductTranslation } from "../app/i18n/ProductLocaleContext.jsx";
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives';
+import { Monitor } from '@phosphor-icons/react';
 import '../ui/styles/product-dialogs.css';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { DshSearchIcon } from '../ui/icons/dshComposerIcons.jsx';
@@ -16,6 +17,10 @@ export function MobileHeader({ title, back, leading, onSearch, renderSearch, onA
     <button type="button" aria-label={back ? tUi("返回") : tUi("打开侧边栏")} disabled={view.routeBusy} onClick={back || view.openDrawer}>
       {back ? <MobileBackIcon /> : <MobileSidebarIcon />}
     </button>
+    {!back && view.computerConnected && <button type="button" className="mobile-computer-indicator"
+      aria-label={tUi("已连接电脑，管理远程连接")} aria-haspopup="dialog" onClick={view.openComputer}>
+      <Monitor weight="bold" size={21} aria-hidden="true" />
+    </button>}
     {leading}
     <h1>{title}</h1>
     <div className="mobile-header-actions">

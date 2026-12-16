@@ -1,3 +1,4 @@
+import { MobileComputerAction, MobileComputerDialog } from './MobileComputerAction.jsx';
 import { localizeUiCopy } from "../app/i18n/productCopy.js";
 import { useProductTranslation } from "../app/i18n/ProductLocaleContext.jsx";
 import { FailureReportContext } from '../ui/ui/FailureReportContext.js';
@@ -54,6 +55,9 @@ export function MobileWindow(props) {
   const scrollPositions = useRef(new Map()).current;
   const backHandlers = useRef([]);
   const drawerRef = useRef(null);
+  const computerDialog = useRef(null);
+  const computerConnected = globalThis.__ELECKOI_CLIENT_PLATFORM__?.remote === true;
+  const openComputer = useCallback(() => computerDialog.current?.open(), []);
   const drawerFocusRef = useRef(null);
   const routeRef = useRef(routes);
   routeRef.current = routes;
@@ -204,7 +208,7 @@ export function MobileWindow(props) {
   const effectiveRoute = route.panel === selectedPanel ? route : { panel: selectedPanel, kind: 'root' };
   const openingSessionId = pendingConversation?.target.sessionId;
   const view = {
-    ...props, chat, appearance, route: effectiveRoute, routeBusy, openingSessionId,
+    ...props, chat, appearance, route: effectiveRoute, routeBusy, openingSessionId, computerConnected, openComputer,
     renderFrameSidebar,
     renderFramePage: ({ mainPanel, overlays, panelId }) => <>{panelId !== 'conversation' && panelId !== 'plugins' && <MobileHeader title={navigation.items.find(item => item.id === panelId)?.label || panelId} back={routes.length > 1 ? back : undefined} />}{mainPanel}{overlays}</>,
     scrollPositions, registerBackHandler, guardRef,
@@ -240,6 +244,8 @@ export function MobileWindow(props) {
   };
   const isRootTab = effectiveRoute.kind === 'root' && localizeUiCopy(ROOT_TABS, tUi).some(([id]) => id === selectedPanel);
   const renderSidebarContent = renderSidebarSlot => <SidebarContent expanded compactAccount
+    leadingAction={(computerConnected || (props.localConnection && window.ElecKoiPlatform?.computer))
+      && <MobileComputerAction connected={computerConnected} onClick={openComputer} />}
     activeSection={selectedPanel}
     navigationItems={navigation.items.filter(item => !localizeUiCopy(ROOT_TABS, tUi).some(([id]) => id === item.id))}
     renderEntryActions={navigation.hasSidebarEntryActions && renderSidebarSlot
@@ -292,6 +298,7 @@ export function MobileWindow(props) {
         initialNotes={reportProblem.dialogProps.initialNotes}
       />
       <AppUpdateController updates={appUpdates} />
+      <MobileComputerDialog ref={computerDialog} connected={computerConnected} connect={props.localConnection} />
       <HistoryModal open={chat.historyOpen} sessions={chat.sessions} sessionId={chat.sessionId} chatCharacter={chat.chatCharacter} conversationModel={props.conversations}
         onClose={chat.closeHistory} onLoadChat={chat.loadChat} onDeleteChat={chat.removeHistoryChat} onHistoryImported={() => chat.refreshSessionsOnly({ keepSection: true })} />
       <ChatBackgroundModal open={backgroundOpen} character={chat.chatBackgroundCharacter} persona={chat.chatPersona} messageView={chat.messageView} chatDisplay={appearance.chatDisplay}

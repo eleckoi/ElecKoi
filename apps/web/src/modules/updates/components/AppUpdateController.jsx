@@ -4,7 +4,7 @@ import { DesktopError } from "@shared/foundation/DesktopError";
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives';
 import '../../../ui/styles/product-dialogs.css';
 import { OfficialMarkdown } from '../../../ui/messages/OfficialMarkdown.jsx';
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { resolveFailure } from "../../../utils/failureText.js";
 
 const VISIBLE_PHASES = new Set(["available", "downloading", "verifying", "ready", "installing", "error"]);
@@ -18,6 +18,7 @@ function AndroidAppUpdateController({ updates }) {
   const status = updates?.status ?? null;
   const [dismissedKey, setDismissedKey] = useState("");
   const [actionError, setActionError] = useState("");
+  const [pendingDownload, setPendingDownload] = useState(null);
 
   useEffect(() => {
     if (status?.phase !== "error") setActionError("");
@@ -26,6 +27,7 @@ function AndroidAppUpdateController({ updates }) {
   const dialogRequest = updates?.dialogRequest;
   const explicitlyRequested = dialogRequest?.version === status?.availableVersion && dialogRequest?.phase === status?.phase;
   const dialogKey = status?.availableVersion ? `${status.availableVersion}:${dialogRequest?.id ?? 0}` : "";
+  const downloadKey = `${dialogKey}:${status?.phase}:${status?.downloadId ?? ''}`;
   const open = Boolean(
     status?.availableVersion
     && VISIBLE_PHASES.has(status.phase)
@@ -40,14 +42,18 @@ function AndroidAppUpdateController({ updates }) {
   }, [dialogKey, status?.phase]);
 
   const download = useCallback(async () => {
+    // A task-change event may arrive before the command reply. Only lock the button that sent it.
+    setPendingDownload(downloadKey);
     setActionError("");
     try {
       if (status?.failedOperation === 'check') await updates?.check?.();
-      else await updates?.download?.();
+      else await updates?.download?.(status?.downloadId);
     } catch (error) {
       setActionError(resolveFailure(error, { fallback: tUi("下载更新失败，请稍后重试。") }).text);
+    } finally {
+      setPendingDownload(current => current === downloadKey ? null : current);
     }
-  }, [updates, status?.failedOperation, tUi]);
+  }, [downloadKey, updates, status?.failedOperation, status?.downloadId, tUi]);
 
   const install = useCallback(async () => {
     setActionError("");
@@ -66,6 +72,8 @@ function AndroidAppUpdateController({ updates }) {
   return (
     <UpdateDialog
       status={status}
+      progress={updates.progress}
+      starting={pendingDownload === downloadKey}
       actionError={actionError}
       onClose={close}
       onDownload={download}
@@ -74,9 +82,8 @@ function AndroidAppUpdateController({ updates }) {
   );
 }
 
-function UpdateDialog({ status, actionError, onClose, onDownload, onInstall }) {
+function UpdateDialog({ status, progress, starting, actionError, onClose, onDownload, onInstall }) {
   const tUi = useProductTranslation();
-  const descriptionId = useId();
   const installing = status.phase === "installing";
   const downloading = status.phase === "downloading";
   const verifying = status.phase === "verifying";
@@ -84,9 +91,13 @@ function UpdateDialog({ status, actionError, onClose, onDownload, onInstall }) {
   const ready = status.phase === "ready";
   const failed = status.phase === "error";
   const retryInstall = failed && status.failedOperation === 'install';
-  const progressPercent = Math.round(status.progress?.percent ?? 0);
   const notes = status.releaseNotes || status.releaseName || tUi("包含稳定性改进和问题修复。");
   const releaseNotes = useMemo(() => <OfficialMarkdown content={notes} />, [notes]);
+  const primaryLabel = installing ? tUi("正在更新")
+    : ready ? tUi("安装更新")
+    : retryInstall ? tUi("重试安装")
+    : failed && status.failedOperation === 'check' ? tUi("重新检查")
+    : downloading || failed ? tUi("重新下载") : tUi("下载更新");
   const title = installing ? tUi("正在更新") : verifying ? tUi("正在校验") : downloading ? tUi("正在下载") : failed ? tUi("更新失败") : tUi("版本就绪");
   const description = useMemo(() => {
     if (installing) return tUi("请在系统弹窗确认安装。");
@@ -98,49 +109,46 @@ function UpdateDialog({ status, actionError, onClose, onDownload, onInstall }) {
   }, [downloading, failed, installing, ready, verifying, status.message, tUi]);
 
   return <Modal open title={`v${status.availableVersion} ${title}`} closeLabel={tUi('关闭')} onClose={() => { if (!installing) onClose(); }}
-    className="product-dialog app-update-modal" contentClassName="product-dialog-content" footer={<div className="product-dialog-actions">
+    className="product-dialog app-update-modal" contentClassName="app-update-content" footer={<div className="product-dialog-actions">
             <Button variant="outline" type="button" disabled={installing} onClick={onClose}>
               {busy ? tUi("隐藏") : tUi("稍后")}
             </Button>
-            {!busy && <Button variant="primary"
+            {!verifying && <Button variant="primary"
               type="button"
-              disabled={installing}
+              disabled={installing || starting}
               onClick={ready || retryInstall ? onInstall : onDownload}
             >
-              {installing
-                ? tUi("正在更新")
-                : ready
-                  ? tUi("安装更新")
-                  : failed
-                    ? retryInstall ? tUi("重试安装") : status.failedOperation === 'check' ? tUi("重新检查") : tUi("重新下载")
-                    : tUi("下载更新")}
+              {primaryLabel}
             </Button>}
           </div>}>
-      <div className="app-update-body">
-        <section className="app-update-notes-section" aria-label={tUi("本次更新")} tabIndex={0}>
-          <div className="app-update-notes">
-            {releaseNotes}
-          </div>
-        </section>
-
-        <footer className="app-update-footer">
-          {downloading && status.progress ? <div className="app-update-download-progress">
-            <div className="app-update-progress" role="progressbar" aria-label={tUi("更新下载进度")}
-              aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent}>
-              <i style={{ width: `${progressPercent}%` }} />
-            </div>
-            <span>{progressPercent}%</span>
-          </div> : null}
-          <p id={descriptionId} className="app-update-status" role={failed ? "alert" : "status"}>{description}</p>
+        {downloading && <DownloadProgress progress={progress} initial={status.progress} />}
+        <div className="app-update-summary">
+          <p className="app-update-status" role={failed ? "alert" : "status"}>{description}</p>
           <span>
             {tUi("当前版本 v")}{status.currentVersion}
             {status.downloadSizeBytes ? tUi(" · 约 {value0}", {value0: formatBytes(status.downloadSizeBytes)}) : ""}
           </span>
           {actionError ? <p className="app-update-error" role="alert">{actionError}</p> : null}
-
-        </footer>
-      </div>
+        </div>
+        <section className="app-update-notes-section" aria-label={tUi("本次更新")} tabIndex={0}>
+          <div className="app-update-notes">{releaseNotes}</div>
+        </section>
     </Modal>;
+}
+
+const noSubscription = () => () => {};
+function DownloadProgress({ progress, initial }) {
+  const tUi = useProductTranslation();
+  const value = useSyncExternalStore(progress?.subscribe ?? noSubscription, progress?.getSnapshot ?? (() => initial));
+  const percent = value?.percent ?? 0;
+  const label = percent === 0 && value?.transferredBytes > 0 ? '<0.1%' : `${percent}%`;
+  return <div className="app-update-download-progress">
+    <div className="app-update-progress" role="progressbar" aria-label={tUi("更新下载进度")}
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={label}>
+      <i style={{ transform: `scaleX(${percent / 100})` }} />
+    </div>
+    <span>{label}</span>
+  </div>;
 }
 
 function formatBytes(bytes) {

@@ -77,14 +77,18 @@ it.each(['creator-studio', 'roleplay', 'creator-stats'])('preserves native memoi
   }
 });
 
-it('windows grouped history and retains the opening and visible rows through regeneration', async () => {
+function loadWindowedFlow() {
   let registration, services;
   runInNewContext(readFileSync('packages/client/features/dsh-client-roleplay-window/src/client.js', 'utf8'), {
     ResizeObserver: class {},
     window: { innerHeight: 754, __ModuleLoader__: { load: value => { registration = value; } } },
   });
   registration.factory(() => React).apply({ provide: (_name, value) => { services = value; } });
-  const Flow = services.Flow;
+  return services.Flow;
+}
+
+it('windows grouped history and retains the opening and visible rows through regeneration', async () => {
+  const Flow = loadWindowedFlow();
   const nodeStore = new Map();
   const useChat = select => select({ nodes: nodeStore });
   const renderSlot = name => name === 'conversation.chat.before'
@@ -140,6 +144,77 @@ it('windows grouped history and retains the opening and visible rows through reg
   } finally {
     await act(() => root.unmount());
     node.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('keeps long reply process groups mounted and reveals history after focus returns to the process button', async () => {
+  const Flow = loadWindowedFlow();
+  const nodes = new Map(), groups = new Map(), positions = new Map();
+  let offset = 0;
+  const entries = Array.from({ length: 70 }, (_, i) => {
+    const turn = i + 1;
+    return ['user', 'turn-process', 'group', 'turn-tail'].map(kind => {
+      const key = `${turn}-${kind}`;
+      const height = kind === 'user' ? 100 : kind === 'turn-process' ? (turn === 70 ? 5000 : 400) : 0;
+      positions.set(key, { turn, top: offset, bottom: offset + height });
+      offset += height;
+      if (kind === 'group') groups.set(key, { data: { turn }, members: [] });
+      else nodes.set(key, { kind, location: { kind: 'turn', turn: { turn } } });
+      return { kind: kind === 'group' ? 'group' : 'node', key };
+    });
+  }).flat();
+  const renders = vi.fn();
+  function NativeFlow({ entries }) {
+    renders();
+    return entries.map(({ key }) => <div key={key} data-chat-flow-key={key} data-chat-turn={positions.get(key).turn}>
+      {nodes.get(key)?.kind === 'turn-process' ? <button>查看过程</button> : key}
+    </div>);
+  }
+  const scroller = document.createElement('div');
+  scroller.className = 'chat-panel';
+  scroller.dataset.conversationScroll = '';
+  Object.defineProperty(scroller, 'clientHeight', { value: 750 });
+  document.body.append(scroller);
+  const root = createRoot(scroller);
+  const row = key => scroller.querySelector(`[data-chat-flow-key="${key}"]`);
+  let frame;
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal('requestAnimationFrame', callback => { frame = callback; return 1; });
+  const measure = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    const box = positions.get(this.dataset.chatFlowKey);
+    return box ? { top: box.top - scroller.scrollTop, bottom: box.bottom - scroller.scrollTop } : { top: 0 };
+  });
+  const scroll = async top => {
+    scroller.scrollTop = top;
+    scroller.dispatchEvent(new Event('scroll'));
+    await act(() => frame());
+  };
+  try {
+    await act(() => root.render(<Flow NativeFlow={NativeFlow} entries={entries} useChat={select => select({ nodes })}
+      useChatGroup={(key, select) => select(groups.get(key))} renderSlot={() => null} />));
+    await scroll(positions.get('70-turn-process').top);
+    expect(row('70-group').textContent).toBe('70-group');
+    const button = row('70-turn-process').querySelector('button');
+    await scroll(offset - 750);
+    expect(row('70-user').textContent).toBe('70-user');
+    expect(row('1-user').textContent).toBe('');
+    expect(row('70-turn-process').querySelector('button')).toBe(button);
+    renders.mockClear();
+    measure.mockClear();
+    for (let i = 1; i <= 5; i++) await scroll(offset - 750 - i);
+    expect(renders).not.toHaveBeenCalled();
+    expect(measure.mock.calls.length).toBeLessThanOrEqual(5 * (1 + 2 * Math.ceil(Math.log2(entries.length + 1))));
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    await scroll(0);
+    expect(row('1-user').textContent).toBe('1-user');
+    expect(row('69-user').textContent).toBe('');
+  } finally {
+    await act(() => root.unmount());
+    measure.mockRestore();
+    scroller.remove();
     vi.unstubAllGlobals();
   }
 });

@@ -4,12 +4,12 @@ import { mountFrontendCompatibility } from '@eleckoi/tavern-frontend';
 import { MainPageContext } from '../../../app/windows/MainPageContext.jsx';
 import { useHtmlResources } from '../../../ui/hooks/useHtmlResources.js';
 import { buildRichMessageHtml } from '../model/buildRichMessageHtml.js';
+import { createRichFrameMeasurement } from '../model/richFrameMeasurement.js';
 import { readAuthorDocumentDeclaration } from '@eleckoi/author-sdk';
 import { NativeMessageFrame } from './NativeMessageFrame.jsx';
 import { FrontendDiagnostics } from './FrontendDiagnostics.jsx';
-import { useRichMessageRenderPermission } from '../hooks/RichMessageRenderContext.jsx';
+import { useRichMessageHeight, useRichMessageRenderPermission } from '../hooks/RichMessageRenderContext.jsx';
 
-const minimumHeight = 1;
 const noSubscription = () => () => {};
 const noRuntime = () => null;
 
@@ -21,22 +21,25 @@ export function RichMessageFrame(props) {
   const tUi = useProductTranslation();
   const permission = useRichMessageRenderPermission(props.message.id);
   const declaration = useMemo(() => readAuthorDocumentDeclaration(props.document.source), [props.document.source]);
-  const identity = useMemo(() => ({}), [props.message.conversationId, props.message.id, props.document.source, props.rootIndex]);
+  const cache = useRichMessageHeight(props);
   const [measurement, setMeasurement] = useState(null);
-  const height = measurement?.identity === identity ? measurement.height : undefined;
+  const height = measurement?.cache === cache ? measurement.height : cache.initial;
   const settled = useRef(props.onSettled);
   settled.current = props.onSettled;
   useLayoutEffect(() => {
     if (declaration.kind === 'unsupported') settled.current?.({ status: 'error', error: declaration.error });
     else if (!permission.active) settled.current?.({ status: 'deferred' });
-  }, [declaration, permission.active, identity]);
+  }, [declaration, permission.active, cache]);
   if (declaration.kind === 'unsupported') return <div className="rich-message-error" role="alert">{tUi("互动消息加载失败：")}{declaration.error}</div>;
-  const onHeight = value => setMeasurement(current => current?.identity === identity && current.height === value
-    ? current : { identity, height: value });
-  return <div className={`rich-message-container${permission.managed ? ' is-managed' : ''}`}>
+  const onHeight = value => {
+    cache.remember(value);
+    setMeasurement({ cache, height: value });
+  };
+  return <div className={`rich-message-container${permission.managed ? ' is-managed' : ''}`}
+    style={permission.managed && height != null ? { '--rich-card-height': `${height}px` } : undefined}>
     {permission.active ? <>
-      {declaration.kind === 'native' ? <NativeMessageFrame {...props} onHeight={onHeight} initialHeight={height} />
-        : <SharedMessageFrame {...props} onHeight={onHeight} initialHeight={height} />}
+      {declaration.kind === 'native' ? <NativeMessageFrame {...props} onHeight={onHeight} height={height} />
+        : <SharedMessageFrame {...props} onHeight={onHeight} height={height} />}
       {permission.manual && (props.rootIndex ?? 0) === 0 && <button type="button" className="rich-message-stop" onClick={permission.stop}>{tUi("停止此楼层富消息")}</button>}
     </> : <div className="rich-message-placeholder" style={height == null ? undefined : { minHeight: height }}>
       <button type="button" className="rich-message-load" onClick={permission.load}>{tUi("加载此楼层富消息")}</button>
@@ -44,7 +47,7 @@ export function RichMessageFrame(props) {
   </div>;
 }
 
-function SharedMessageFrame({ message, document, rootIndex = 0, onSettled, onHeight, initialHeight }) {
+function SharedMessageFrame({ message, document, rootIndex = 0, onSettled, onHeight, height }) {
   const tUi = useProductTranslation();
   const { runtime, state } = useHtmlResources();
   const view = useContext(MainPageContext);
@@ -53,7 +56,6 @@ function SharedMessageFrame({ message, document, rootIndex = 0, onSettled, onHei
   const authorRuntime = useSyncExternalStore(connection?.subscribe || noSubscription, connection?.getSnapshot || noRuntime, noRuntime);
   const release = useRef(null);
   const frameRef = useRef(null);
-  const [height, setHeight] = useState(null);
   const [error, setError] = useState('');
   const [diagnostics, setDiagnostics] = useState([]);
   const settled = useRef(onSettled);
@@ -74,32 +76,21 @@ function SharedMessageFrame({ message, document, rootIndex = 0, onSettled, onHei
   useLayoutEffect(() => {
     const frame = frameRef.current;
     // Register and reset before the iframe can report its first height.
-    setError(''); setHeight(null); setDiagnostics([]);
-    let ready = false, measured = false, reported = false;
-    const reportReady = () => {
-      if (!ready || !measured || reported) return;
-      reported = true;
-      settled.current?.({ status: 'ready' });
-    };
+    setError(''); setDiagnostics([]);
+    const measurement = createRichFrameMeasurement(height, reportHeight, settled);
     const receive = event => {
       if (event.source !== frameRef.current?.contentWindow || event.data?.channel !== channel) return;
       if (event.data.type === 'eleckoi:rich-height') {
-        const value = Number(event.data.height);
-        if (Number.isFinite(value)) {
-          const nextHeight = Math.max(minimumHeight, Math.ceil(value));
-          setHeight(nextHeight);
-          reportHeight.current?.(nextHeight);
-          measured = true; reportReady();
-        }
+        measurement.measure(Number(event.data.height));
       } else if (event.data.type === 'eleckoi:frontend-ready') {
-        ready = true; reportReady();
+        measurement.ready();
       } else if (event.data.type === 'eleckoi:frontend-diagnostic') {
         const diagnostic = String(event.data.message);
         setDiagnostics(current => current.includes(diagnostic) ? current : [...current, diagnostic]);
       } else if (event.data.type === 'eleckoi:frontend-error') {
         const failure = String(event.data.message);
         setError(failure);
-        if (!reported) { reported = true; settled.current?.({ status: 'error', error: failure }); }
+        measurement.fail(failure);
       }
     };
     window.addEventListener('message', receive);
@@ -132,6 +123,6 @@ function SharedMessageFrame({ message, document, rootIndex = 0, onSettled, onHei
   if (!source) return <div className="rich-message-loading" role="status">{tUi("正在加载互动消息…")}</div>;
   return <><iframe key={channel} ref={frameRef} name={channel} className="rich-message-frame" title={tUi("互动消息内容")}
     allow="fullscreen; autoplay; clipboard-read; clipboard-write" loading="eager" srcDoc={source} onLoad={loaded}
-    style={{ height: height === null ? initialHeight ?? (globalThis.CSS?.supports?.('height', '100dvh') ? '100dvh' : '100vh') : `${height}px` }} />
+    style={{ height: height ?? (globalThis.CSS?.supports?.('height', '100dvh') ? '100dvh' : '100vh') }} />
     <FrontendDiagnostics messages={diagnostics} /></>;
 }

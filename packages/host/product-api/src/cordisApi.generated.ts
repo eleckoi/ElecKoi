@@ -1257,6 +1257,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
         returns: '操作结果，结构见返回类型；失败抛出错误。',
       },
+      {
+        signature: '@Remote async localConnection(key: string, address?: string): Promise<{ addresses: { name: string; address: string }[]; active: string }>',
+        description: '在当前设备管理局域网连接。只有原生本机窗口持有控制凭据。',
+        parameters: [{ name: 'key', description: '本机窗口凭据。' }, { name: 'address', description: '省略时查询，空串关闭；桌面选择网卡，安卓提供扫码连接信息。' }],
+        returns: '可用地址和当前连接。',
+      },
     ],
   },
   {

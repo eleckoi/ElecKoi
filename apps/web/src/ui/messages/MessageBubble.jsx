@@ -82,7 +82,7 @@ async function animateOpeningSlide(article, followups, fromX, toX, freezeAtEnd =
   };
 }
 
-function MessagePresentation({ message, content, streaming, renderMessageContent }) {
+function MessagePresentation({ message, content, streaming, renderMessageContent, segmentId, textIndex }) {
   const presentation = useMemo(
     () => streaming ? null : detectRichMessagePresentation(content || "", false),
     [content, streaming],
@@ -105,7 +105,8 @@ function MessagePresentation({ message, content, streaming, renderMessageContent
   const fallback = message.generatedImageAttachments?.length
     ? presentation.parts.filter(part => part.kind === 'markdown').map(part => part.source).join('\n')
     : message.role === 'assistant' && !message.roleplayReply ? finalReplyText(rawContent) : rawContent;
-  return <SettledRichPresentation message={message} presentation={presentation} renderMarkdown={renderMarkdown} fallback={fallback} />;
+  return <SettledRichPresentation message={message} presentation={presentation} renderMarkdown={renderMarkdown}
+    fallback={fallback} segmentId={segmentId} textIndex={textIndex} />;
 }
 
 function MessageSegmentText({ message, segment, renderMessageContent, images, layoutMode, loadImage, onRegenerateImage }) {
@@ -115,13 +116,13 @@ function MessageSegmentText({ message, segment, renderMessageContent, images, la
   const { markdown, underlineTexts } = useMemo(() => prepareMarkdownTextTones(display.content), [display.content]);
   useLayoutEffect(() => registerMarkdownTextToneHighlights(ref.current, underlineTexts), [underlineTexts]);
   const streaming = message.pending || display.pending;
-  return <div ref={ref} className="bubble markdown-message">
+  return <div ref={ref} className="bubble markdown-message" data-rich-pending={display.pending || undefined}>
     {images?.length ? generatedImageSegments(markdown, images, streaming).map((part, index) => part.type === 'images'
       ? <ChatImageGallery key={`images-${index}`} images={part.images} conversationId={message.conversationId}
         agentMessage={layoutMode === 'agent'} loadImage={loadImage} onRegenerateImage={onRegenerateImage} />
-      : <MessagePresentation key={`text-${index}`} message={segmentMessage} content={part.content} streaming={streaming}
+      : <MessagePresentation key={`text-${index}`} segmentId={segment.id} textIndex={index} message={segmentMessage} content={part.content} streaming={streaming}
         renderMessageContent={renderMessageContent} />)
-      : <MessagePresentation message={segmentMessage} content={markdown} streaming={streaming}
+      : <MessagePresentation segmentId={segment.id} message={segmentMessage} content={markdown} streaming={streaming}
         renderMessageContent={renderMessageContent} />}
     {display.error && <pre className="script-execution-error" role="alert">{display.error}</pre>}
   </div>;
@@ -186,7 +187,7 @@ function MessageHeading({ layoutMode, name, timestamp, createdAt, children }) {
   </div>;
 }
 
-function SettledRichPresentation({ message, presentation, renderMarkdown, fallback }) {
+function SettledRichPresentation({ message, presentation, renderMarkdown, fallback, segmentId, textIndex }) {
   const generation = useMemo(() => ({ key: crypto.randomUUID(), presentation, messageId: message.id,
     conversationId: message.conversationId, source: message.content }), [presentation, message.id, message.conversationId, message.content]);
   const [committed, setCommitted] = useState(null);
@@ -201,7 +202,7 @@ function SettledRichPresentation({ message, presentation, renderMarkdown, fallba
   const previous = !ready && committed && committed !== generation && committed.messageId === message.id
     && committed.conversationId === message.conversationId && committed.source === message.content ? committed : null;
   const layers = previous ? [previous, generation] : [generation];
-  return <div style={{ position: 'relative' }}>
+  return <div style={{ position: 'relative' }} data-rich-pending={(!ready && !previous) || undefined}>
     {!ready && !previous ? renderMarkdown(fallback, 'frontend-pending') : null}
     {layers.map(layer => {
       let rootIndex = 0;
@@ -211,6 +212,7 @@ function SettledRichPresentation({ message, presentation, renderMarkdown, fallba
         {layer.presentation.parts.map(part => {
           if (part.kind !== 'rich') return renderMarkdown(part.source, part.id);
           return <RichMessageFrame key={part.id} message={message} document={part.document} rootIndex={rootIndex++}
+            segmentId={segmentId} textIndex={textIndex}
             onSettled={layer === generation ? () => markSettled(part.id) : undefined} />;
         })}
       </div>;
@@ -244,7 +246,11 @@ function MessageBubbleComponent({ message = {}, avatar, pinSrc, name, openingCha
   const articleRef = useRef(null);
   const followupsRef = useRef(null);
   const toolsRef = useRef(null);
-  const mobileRoleplay = layoutMode === "roleplay" && typeof document !== "undefined" && document.documentElement.dataset.eleckoiMobile === "true";
+  const mobile = typeof document !== "undefined" && document.documentElement.dataset.eleckoiMobile === "true";
+  const mobileRoleplay = layoutMode === "roleplay" && mobile;
+  const mobileFooter = mobile && layoutMode === "agent";
+  const editButton = useRef(null);
+  const editBottom = useRef(null);
   const toolbar = useMessageToolbarMotion(expanded, mobileRoleplay, toolsRef, articleRef, !pending);
   const jumpTriggerRef = useRef(null);
   const openingSwitchingRef = useRef(false);
@@ -322,28 +328,48 @@ function MessageBubbleComponent({ message = {}, avatar, pinSrc, name, openingCha
   }, [expanded]);
 
 
+  // Only measure the clicked row when swapping its footer. Typing, streaming and
+  // keyboard resizing must leave the reader's scroll position and selection alone.
+  function switchEditor(open) {
+    if (mobileFooter) editBottom.current = editButton.current?.getBoundingClientRect().bottom ?? null;
+    setEditing(open);
+  }
+  useLayoutEffect(() => {
+    const bottom = editBottom.current;
+    editBottom.current = null;
+    const button = editButton.current;
+    if (bottom === null || !button) return;
+    const scroller = button.closest('[data-conversation-scroll]');
+    const delta = scroller ? button.getBoundingClientRect().bottom - bottom : 0;
+    if (editing) {
+      const field = button.closest('.message-inline-editor')?.querySelector('textarea');
+      if (field) field.scrollTop = field.scrollHeight;
+    }
+    if (scroller && Math.abs(delta) >= 1) scroller.scrollTop += delta;
+  }, [editing]);
+
   function beginEdit() {
     if (editing) return;
     if (multipart) setDraftBlocks(replyBlocks.map(({ id, text }) => ({ id, text })));
     else setDraft(editableContent || '');
-    setEditing(true);
+    switchEditor(true);
   }
   async function saveEdit() {
     if (!editingEnabled) return;
     if (multipart) {
       if (draftBlocks.some(block => !block.text.trim())) return;
       if (draftBlocks.every((block, index) => block.text === replyBlocks[index]?.text) || await onEdit(message, draftBlocks)) {
-        setEditing(false);
+        switchEditor(false);
       }
       return;
     }
     const next = draft.trim();
-    if (!next || next === editableContent) { setEditing(false); return; }
-    if (await onEdit?.(message, next)) setEditing(false);
+    if (!next || next === editableContent) { switchEditor(false); return; }
+    if (await onEdit?.(message, next)) switchEditor(false);
   }
   function cancelEdit() {
     setDraft(editableContent || '');
-    setEditing(false);
+    switchEditor(false);
   }
   function editKeyDown(event) {
     if (event.key === 'Escape') {
@@ -354,9 +380,9 @@ function MessageBubbleComponent({ message = {}, avatar, pinSrc, name, openingCha
       void saveEdit();
     }
   }
-  const focusEditor = typeof document === 'undefined' || document.documentElement.dataset.eleckoiMobile !== 'true';
+  const focusEditor = !mobile;
   const editActions = <div><button type="button" onClick={cancelEdit}>{tUi('取消')}</button>
-    <button type="button" className="primary" onClick={saveEdit}
+    <button ref={editButton} type="button" className="primary" onClick={saveEdit}
       disabled={multipart && draftBlocks.some(block => !block.text.trim())}>{tUi('保存')}</button></div>;
   function renderBlockEditor(segment, speaker, first, last) {
     return <div className="message-inline-editor"><textarea
@@ -466,7 +492,7 @@ function MessageBubbleComponent({ message = {}, avatar, pinSrc, name, openingCha
       {message.process?.length ? <button type="button" onClick={openProcess} aria-label={tUi("查看过程")} title={tUi("查看过程")}><ViewProcessIcon /></button> : null}
       <TurnUsage usage={message.turnUsage} compact emphasized />
       {branchAction}
-      <button type="button" onClick={beginEdit} aria-label={tUi("编辑")} title={tUi("编辑")} disabled={!editingEnabled}><AgentMessageActionIcon action="edit" /></button>
+      <button ref={editButton} type="button" onClick={beginEdit} aria-label={tUi("编辑")} title={tUi("编辑")} disabled={!editingEnabled}><AgentMessageActionIcon action="edit" /></button>
     </div>
   </div> : null;
   const renderFloor = number => roleplayFloor
@@ -512,10 +538,10 @@ function MessageBubbleComponent({ message = {}, avatar, pinSrc, name, openingCha
         {isUser ? <ChatFileCards files={message.inputFileAttachments || []}
           onOpen={(file) => onOpenFile?.(message.conversationId, file.attachmentId, file.name)} /> : null}
         {editing && !multipart ? renderEditor() : firstGroup ? renderGroup(firstGroup, identity, true, !hasFollowups)
-          : displayContent ? <div ref={markdownRef} className="bubble markdown-message">
+          : displayContent ? <div ref={markdownRef} className="bubble markdown-message" data-rich-pending={renderedDisplay.pending || undefined}>
           {!isUser && message.generatedImageAttachments?.length ? generatedImageSegments(markdownTonePresentation.markdown, message.generatedImageAttachments, pending).map((segment, index) => segment.type === 'images'
             ? <ChatImageGallery key={`images-${index}`} images={segment.images} conversationId={message.conversationId} agentMessage={layoutMode === 'agent'} loadImage={loadImage} onRegenerateImage={onRegenerateImage} />
-            : <MessagePresentation key={`text-${index}`} message={message} content={segment.content} streaming={pending || renderedDisplay.pending} renderMessageContent={renderMessageContent} />) : <MessagePresentation
+            : <MessagePresentation key={`text-${index}`} textIndex={index} message={message} content={segment.content} streaming={pending || renderedDisplay.pending} renderMessageContent={renderMessageContent} />) : <MessagePresentation
             message={message}
             content={markdownTonePresentation.markdown}
             streaming={pending || renderedDisplay.pending}
@@ -528,7 +554,7 @@ function MessageBubbleComponent({ message = {}, avatar, pinSrc, name, openingCha
         {pluginAfter}
         {layoutMode === "agent" && isUser && !pending && !editing ? <div className="agent-user-actions" aria-label={tUi("用户消息操作")}>
           <button type="button" onClick={() => navigator.clipboard?.writeText(displayContent || "")} aria-label={tUi("复制")} title={tUi("复制")} disabled={!displayContent}><AgentMessageActionIcon action="copy" /></button>
-          <button type="button" onClick={beginEdit} aria-label={tUi("编辑")} title={tUi("编辑")} disabled={!editingEnabled}><AgentMessageActionIcon action="edit" /></button>
+          <button ref={editButton} type="button" onClick={beginEdit} aria-label={tUi("编辑")} title={tUi("编辑")} disabled={!editingEnabled}><AgentMessageActionIcon action="edit" /></button>
         </div> : null}
         {!hasFollowups ? assistantFooter : null}
       </div>

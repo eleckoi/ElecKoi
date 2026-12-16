@@ -48,6 +48,7 @@ final class PlatformBrowser extends BrowserSurface {
         webPrompts=new GeckoWebPrompts(activity,()->appearanceDark,listener);
         session.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
             @Override public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession current,LoadRequest request) {
+                if(listener.interceptNavigation(request.uri)) return GeckoResult.fromValue(AllowOrDeny.DENY);
                 if(listener.sameHost(request.uri)) return GeckoResult.fromValue(AllowOrDeny.ALLOW);
                 listener.external(request.uri); return GeckoResult.fromValue(AllowOrDeny.DENY);
             }
@@ -182,8 +183,15 @@ final class PlatformBrowser extends BrowserSurface {
                     });
                 }
             },"eleckoi_page");
+            if (pendingComputer != null) {
+                session.loadUri(pendingComputer);
+                pendingComputer = null;
+            }
         }));
     }
+    // Called on the UI thread during Activity creation, before the posted extension setup runs.
+    private String pendingComputer;
+    @Override void loadComputer(String address) { pendingComputer = address; }
     private void failPendingCommands() {
         var interrupted=new HashMap<>(commands);
         commands.clear();

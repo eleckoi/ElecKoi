@@ -17,4 +17,7 @@ export type {
   DshRequestContextRole
 } from './requestContext'
 export { formatHostDiagnostic } from './hostDiagnostics'
+export { linkTls, isLanAddress, linkError, LinkLifetime } from './lanLink'
+export { WEBVIEW_BOOT_COMPATIBILITY_SCRIPT } from './webViewBootCompatibility'
+export { installProductMediaAssets } from './productMediaAssets'
 export { installWebClientAssets } from './webClientAssets'

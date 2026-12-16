@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="computer_scan_cancel">取消</string>
+    <string name="computer_scan_prompt">扫描电脑「设置 → 远程连接」里的二维码</string>
     <string name="first_runtime_installation">首次启动需要准备运行环境，耗时较长</string>
     <string name="runtime_starting">正在启动…</string>
     <string name="runtime_startup_progress">启动进度</string>

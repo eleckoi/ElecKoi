@@ -24,7 +24,7 @@ async function main(): Promise<void> {
   }
   const config = loadNodeHostConfiguration(args[1]!)
   if (args[2] === '--disable-user-plugins') {
-    const backupPath = disableAndroidUserPlugins(config.homeRoot)
+    const backupPath = await disableAndroidUserPlugins(config.homeRoot)
     await send({ type: 'profile-recovered', ...(backupPath === undefined ? {} : { backupPath }) })
   }
   const prepared = preparePluginHost(config)

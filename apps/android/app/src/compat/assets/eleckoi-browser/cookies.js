@@ -5,7 +5,8 @@
     port.onMessage.addListener(async message => {
       try {
         const url = new URL(message.url);
-        if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port) throw new Error('Invalid local Host cookie origin');
+        const computerRead = message.operation === 'get' && url.hostname === 'localhost';
+        if (url.protocol !== 'http:' || (!computerRead && url.hostname !== '127.0.0.1') || !url.port) throw new Error('Invalid local Host cookie origin');
         let result;
         if (message.operation === 'get') {
           result = (await browser.cookies.getAll({ url: message.url })).map(cookie => `${cookie.name}=${cookie.value}`).join('; ');

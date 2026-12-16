@@ -13,6 +13,7 @@ import type {} from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@eleckoi/dsh-product-api'
 import type { ParentHostMessage } from './hostSessionProtocol'
 import { installWebClientAssets } from './webClientAssets'
+import { PhoneLink } from './phoneLink'
 import { installProductMediaAssets } from './productMediaAssets'
 import { ELECKOI_FAILURE_CODES } from '@shared/contracts/errors/codes'
 import { DesktopError } from '@shared/foundation/DesktopError'
@@ -52,6 +53,12 @@ export async function startPluginHostApplication(options: PluginHostApplicationO
     const { ctx } = running
     if (options.clientDirectory) await installWebClientAssets(ctx, options.clientDirectory)
     installProductMediaAssets(ctx)
+    const link = new PhoneLink()
+    ctx.provide('eleckoiLink', link)
+    ctx.effect(() => () => link.dispose(), 'eleckoi: close phone tunnel')
+    ctx.on('webserver/index-inject', table => {
+      table.push({ kind: 'global', name: '__ELECKOI_LOCAL_LINK_KEY__', value: link.key })
+    })
     const startupPeer = new Peer(ctx, { principal: { kind: 'owner' } })
     const remoteStatus = await ctx.typertGateway.invoke({
       peer: startupPeer,

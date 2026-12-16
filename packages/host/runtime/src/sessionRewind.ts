@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { sessionFormatCatalog } from '@deepseek-ai/dsh-session-format-catalog'
-import { interruptedTurnClosers, type SessionEvent, type SessionMessageProjection } from '@deepseek-ai/dsh-session'
+import { interruptedTurnClosers, SessionSeq, type SessionEvent, type SessionMessageProjection } from '@deepseek-ai/dsh-session'
 import { readDshSessionLog } from './trajectory'
 import { retainSessionModelPreferences } from './sessionModelPreferences'
-import { encodeEditedSessionRows } from './sessionMessageEdit'
+import { currentSessionLog, encodeEditedSessionRows, retainedSessionPrefix } from './sessionMessageEdit'
 import { HISTORY_RESTORED_EVENT, historyRestoredSchema } from '@eleckoi/dsh-client-roleplay/host/history-stats-projection.mjs'
 import { ELECKOI_FAILURE_CODES, productFailure } from '@eleckoi/dsh-product-api'
 
@@ -20,15 +20,16 @@ export function rewindDshSession(
   projections?: readonly SessionMessageProjection[]
 ): number {
   if (!Number.isSafeInteger(fromTurn) || fromTurn < 1) throw productFailure(ELECKOI_FAILURE_CODES.inputInvalid, 'DSH 回退轮次必须是正整数。', { field: '回退轮次' })
-  const log = readDshSessionLog(sessionRoot, sessionId)
-  if (log === undefined) throw new DshSessionRewindUnavailableError('找不到要回退的 DSH 会话。')
-  if (log.header.origin === 'subagent') {
+  const stored = readDshSessionLog(sessionRoot, sessionId)
+  if (stored === undefined) throw new DshSessionRewindUnavailableError('找不到要回退的 DSH 会话。')
+  if (stored.header.origin === 'subagent') {
     throw new DshSessionRewindUnavailableError('不能直接回退继承了父会话事件的 DSH 子会话。')
   }
-  if (log.header.version !== sessionFormatCatalog.currentVersion
-    || basename(log.path) !== `session.v${sessionFormatCatalog.currentVersion}.jsonl`) {
+  if (stored.header.version !== sessionFormatCatalog.currentVersion
+    || basename(stored.path) !== `session.v${sessionFormatCatalog.currentVersion}.jsonl`) {
     throw new DshSessionRewindUnavailableError('DSH 会话必须先由官方格式迁移到当前版本，才能回退。')
   }
+  const log = currentSessionLog(stored)
   const turnStart = log.events.findIndex((event) => event.type === 'turn/start'
     && isRecord(event.data) && event.data.turn === fromTurn)
   if (turnStart < 0) {
@@ -94,7 +95,8 @@ export function rewindDshSession(
     closePrefixStep = false
   }
   if (log.events[cut - 1]?.type === HISTORY_RESTORED_EVENT) cut--
-  const retained = log.events.slice(0, cut)
+  const prefix = retainedSessionPrefix(log, cut)
+  const retained = prefix.events
   // This boundary comes from a user edit, rather than a crashed Host.
   if (retainInput) retained.push(...interruptedTurnClosers(retained).map(event => event.type === 'turn/end'
     ? { ...event, data: { ...event.data, reason: { kind: 'aborted', reason: { kind: 'user' } } } } as SessionEvent
@@ -105,13 +107,13 @@ export function rewindDshSession(
     const turnEnd = log.events.find(event => event.type === 'turn/end'
       && isRecord(event.data) && event.data.turn === 1)
     if (!stepEnd || !turnEnd) throw productFailure(ELECKOI_FAILURE_CODES.statePrecondition, '旧聊天历史所在的首轮尚未结束，不能安全回退。', { what: '等旧聊天历史所在的首轮结束' })
-    retained.push({ ...stepEnd, seq: cut }, { ...turnEnd, seq: cut + 1 })
+    retained.push({ ...stepEnd, seq: SessionSeq(retained.length) }, { ...turnEnd, seq: SessionSeq(retained.length + 1) })
   }
   if (retained.at(-1)?.type === 'turn/start' || retained.at(-1)?.type === 'step/start') {
     throw productFailure(ELECKOI_FAILURE_CODES.statePrecondition, 'DSH 会话上一轮尚未结束，不能回退。', { what: '等上一轮结束' })
   }
   retainSessionModelPreferences(retained, log.events)
-  const { rows, eventCount } = encodeEditedSessionRows(log, retained, projections)
+  const { rows, eventCount } = encodeEditedSessionRows(prefix, retained, projections)
   const serialized = `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`
   verifyEncodedLog(serialized, sessionId, eventCount)
 

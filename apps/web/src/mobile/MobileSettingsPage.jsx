@@ -228,7 +228,8 @@ function BackgroundRunPreferences({ platform }) {
 export function MobileSettingsPage() {
   const tUi = useProductTranslation();
   const view = useMainPageView();
-  const { appearance, chat, settingsPage: page, setSettingsPage: open, settingsSections = [] } = view;
+  const { appearance, chat, settingsPage: page, setSettingsPage: open, settingsSections: sections = [] } = view;
+  const settingsSections = sections.filter(section => section.id !== 'remote-connection');
   const model = chatDisplaySettings(appearance.chatDisplay, appearance.changeChatDisplay);
   const { preferences, layout, profile, defaults, updateProfile, updatePreferences } = model;
   const plugin = page.startsWith('dsh:') ? settingsSections.find(section => `dsh:${section.id}` === page) : null;

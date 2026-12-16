@@ -24,6 +24,7 @@ overrides:
 # Keep the full pinned DSH patch inventory even when its packages are outside this dependency graph.
 allowUnusedPatches: true
 patchedDependencies:
+  '@deepseek-ai/dsh-client-remote-connection@0.3.0-rc.2': patches/@deepseek-ai__dsh-client-remote-connection@0.3.0-rc.2.patch
   # RETIRE WHEN: upstream can continue the exact durable input and await per-turn preset preparation before model/tool capture.
   # RETIRE WHEN: upstream exposes final model input to automatic pressure and rebuilds the request after compaction.
   '@deepseek-ai/dsh-agent-loop@0.3.0-rc.2': patches/@deepseek-ai__dsh-agent-loop@0.3.0-rc.2.patch

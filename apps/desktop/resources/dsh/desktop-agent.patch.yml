@@ -16,6 +16,7 @@
 
 - id: connection
   config:
+    trustedHosts: !!js ctx.webStartup.trustedHosts
     maxRequestBodyBytes: !!js Math.ceil(Number.MAX_SAFE_INTEGER * 4 / 3) + 1048576
 
 - id: web-fetch-http

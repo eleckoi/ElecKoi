@@ -81,9 +81,24 @@ window.__ModuleLoader__.load({
       return low
     }
 
+    // The reply and its process portal can sit many screens apart. Only walk
+    // siblings of the boundary turn, using DSH's turn even on group placeholders.
+    // No extra layout reads or history scan on scroll/streaming resize.
+    function turnEdge(element, step, indexes) {
+      let entry = indexes.get(element?.dataset.chatFlowKey)
+      const turn = element?.dataset.chatTurn
+      if (entry === undefined || turn === undefined) return entry
+      const sibling = step < 0 ? 'previousElementSibling' : 'nextElementSibling'
+      for (let row = element[sibling]; row?.dataset.chatTurn === turn; row = row[sibling]) {
+        const index = indexes.get(row.dataset.chatFlowKey)
+        if (index !== undefined) entry = index
+      }
+      return entry
+    }
+
     function indexAt(elements, count, start, step, indexes) {
       for (let index = start; index >= 0 && index < count; index += step) {
-        const entry = indexes.get(elements[index].dataset.chatFlowKey)
+        const entry = turnEdge(elements[index], -step, indexes)
         if (entry !== undefined) return entry
       }
       return undefined
@@ -99,16 +114,56 @@ window.__ModuleLoader__.load({
       return index
     }
 
-    function hasReadingSelection(outlet) {
-      const selection = outlet.ownerDocument.getSelection()
-      return selection && !selection.isCollapsed
-        && (outlet.contains(selection.anchorNode) || outlet.contains(selection.focusNode))
+    function flowRow(outlet, node) {
+      if (!node || node === outlet || !outlet.contains(node)) return null
+      while (node.parentNode !== outlet) node = node.parentNode
+      return node.nodeType === 1 ? node : null
+    }
+
+    // Observe only rows being restored, only until the last pending document
+    // settles. No per-scroll measurement or long-lived document subscription.
+    function releaseRow(row, reservations) {
+      const pending = reservations.get(row)
+      if (!pending) return
+      pending.disconnect()
+      reservations.delete(row)
+      row.removeAttribute('data-roleplay-reserved')
+      row.style.removeProperty('--roleplay-reserved-height')
+    }
+
+    function reserveRow(row, size, active) {
+      const { scroller, reservations, outlet } = active
+      const view = row.ownerDocument.defaultView
+      row.style.setProperty('--roleplay-reserved-height', size + 'px')
+      row.setAttribute('data-roleplay-reserved', '')
+      const pending = new view.MutationObserver(() => {
+        if (row.querySelector('[data-rich-pending]')) return
+        // Compare with the very next row in the same layout pass. Chromium
+        // sometimes already anchors it. Never restore an old scrollTop or
+        // compete with official navigation, tail following or a visible card.
+        const next = row.nextElementSibling
+        const canAnchor = next?.dataset.chatFlowKey != null && row.parentElement === outlet
+          && !row.closest('[data-conversation-scroll-anchor="none"]')
+          && scroller.style.overflowAnchor !== 'none'
+        const before = canAnchor ? next.getBoundingClientRect().top : null
+        const above = before != null && before <= scroller.getBoundingClientRect().top + scroller.clientTop
+        releaseRow(row, reservations)
+        if (above) {
+          const delta = next.getBoundingClientRect().top - before
+          if (Math.abs(delta) >= 1) scroller.scrollTop += delta
+        }
+      })
+      reservations.set(row, pending)
+      pending.observe(row, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-rich-pending'] })
     }
 
     // RETIRE WHEN: official ChatFlow windows grouped and individual roleplay
-    // rows, and Android standard/compat pass long history, jumps, and streaming.
+    // rows, and Android standard/compat pass long history, jumps, streaming,
+    // long-reply process disclosure and scrolling after dialog focus restoration.
     // This wraps the active roleplay transcript when the built-in plugin is on.
-    // Remove the plugin, bridge, profile row, and dedicated windowing checks.
+    // Verify reloading rich rows retains the reader's position. Remove the
+    // plugin, bridge, profile row, data-roleplay-reserved CSS, data-rich-pending
+    // markers and dedicated windowing checks together.
     function WindowedFlow({ NativeFlow, ...props }) {
       const marker = useRef(null)
       const schedule = useRef(null)
@@ -154,8 +209,7 @@ window.__ModuleLoader__.load({
           frame = 0
           const isDeleting = panel.classList.contains('message-delete-mode')
           setDeleting(isDeleting)
-          if (isDeleting || outlet.contains(document.activeElement) || hasReadingSelection(outlet)) return
-          if (outlet.querySelector('.message-inline-editor, [data-slot="eleckoi.roleplay.message.editor"]:not(:empty)')) return
+          if (isDeleting) return
           const { rows, indexes } = current.current
           const children = outlet.children
           const count = children.length - 1 // The marker is the final child.
@@ -164,9 +218,25 @@ window.__ModuleLoader__.load({
           const top = scroller.getBoundingClientRect().top + scroller.clientTop
           const low = firstBeyond(children, count, top - height, 'bottom')
           const high = firstBeyond(children, count, top + 2 * height, 'top')
-          const first = indexAt(children, count, low, 1, indexes) ?? indexAt(children, count, count - 1, -1, indexes)
-          const last = indexAt(children, count, high - 1, -1, indexes) ?? first
+          let first = indexAt(children, count, low, 1, indexes) ?? indexAt(children, count, count - 1, -1, indexes)
+          let last = indexAt(children, count, high - 1, -1, indexes) ?? first
           if (first === undefined || last === undefined || last < first) return
+          // Closing the process dialog focuses its button. That must not freeze
+          // the viewport. Keep editing and selection endpoints mounted as it moves.
+          function retain(node) {
+            const row = flowRow(outlet, node)
+            if (!row) return
+            first = Math.min(first, turnEdge(row, -1, indexes) ?? first)
+            last = Math.max(last, turnEdge(row, 1, indexes) ?? last)
+          }
+          const selection = document.getSelection()
+          if (selection && !selection.isCollapsed) {
+            retain(selection.anchorNode)
+            retain(selection.focusNode)
+          }
+          retain(outlet.querySelector('.message-inline-editor, [data-slot="eleckoi.roleplay.message.editor"]:not(:empty)'))
+          const focused = document.activeElement
+          if (focused?.isContentEditable || focused?.matches('input,textarea,select')) retain(focused)
           const next = { first: rows[first].key, last: rows[last].key }
           setRange(value => value?.first === next.first && value.last === next.last ? value : next)
         }
@@ -197,7 +267,8 @@ window.__ModuleLoader__.load({
           if (geometryChanged) queue()
         })
         const rowsObserved = new Set()
-        observed.current = { observer, rowsObserved, outlet }
+        const reservations = new Map()
+        observed.current = { observer, rowsObserved, outlet, scroller, reservations }
         observer.observe(scroller)
         const modeObserver = new view.MutationObserver(queue)
         modeObserver.observe(panel, { attributes: true, attributeFilter: ['class'] })
@@ -209,6 +280,7 @@ window.__ModuleLoader__.load({
         return () => {
           if (frame) view.cancelAnimationFrame(frame)
           observer.disconnect()
+          for (const row of reservations.keys()) releaseRow(row, reservations)
           modeObserver.disconnect()
           scroller.removeEventListener('scroll', queue)
           outlet.removeEventListener('focusout', queue)
@@ -221,10 +293,22 @@ window.__ModuleLoader__.load({
       useLayoutEffect(() => {
         const active = observed.current
         if (!active) return
-        const { observer, rowsObserved, outlet } = active
+        const { observer, rowsObserved, outlet, reservations } = active
         const next = new Set(outlet.querySelectorAll(anchorSelector))
-        for (const row of rowsObserved) if (!next.has(row)) observer.unobserve(row)
-        for (const row of next) if (!rowsObserved.has(row)) observer.observe(row, { box: 'border-box' })
+        for (const row of rowsObserved) if (!next.has(row)) {
+          observer.unobserve(row)
+          releaseRow(row, reservations)
+        }
+        for (const row of next) {
+          if (rowsObserved.has(row)) continue
+          // Reuse the placeholder's exact footprint before the first paint. Only
+          // inspect returning rows, never walk rich content on scroll or resize.
+          const size = sizes.get(row.dataset.chatFlowKey)
+          if (size > 0 && row.querySelector('[data-rich-pending]')) {
+            reserveRow(row, size, active)
+          }
+          observer.observe(row, { box: 'border-box' })
+        }
         active.rowsObserved = next
         schedule.current?.()
       }, [rows, first, end, deleting])

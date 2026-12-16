@@ -1,7 +1,6 @@
 import { join } from 'node:path'
-import { existsSync } from 'node:fs'
-import { readProfileManifest, sanitizeProfile } from '@deepseek-ai/dsh-app-boot'
-import { OPTIONAL_BUNDLES, PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
+import { PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
+import { recoverPluginProfile } from '@eleckoi/dsh-runtime/profile-recovery'
 import { ELECKOI_ANDROID_BUNDLES } from './androidPluginBundles'
 import { ELECKOI_FAILURE_CODES } from '@shared/contracts/errors/codes'
 import { DesktopError } from '@shared/foundation/DesktopError'
@@ -15,10 +14,7 @@ export const ELECKOI_ANDROID_RECOVERY_BUNDLES = Object.freeze([
 ])
 
 /** Called by the new Host process only after the Android owner has stopped its predecessor. */
-export function disableAndroidUserPlugins(homeRoot: string): string | undefined {
+export function disableAndroidUserPlugins(homeRoot: string): Promise<string | undefined> {
   const profile = join(homeRoot, 'profiles', 'android')
-  const selected = existsSync(join(profile, 'package.json')) ? readProfileManifest('eleckoi', profile).dsh?.profile?.bundles ?? [] : []
-  return sanitizeProfile('eleckoi', profile, [
-    ...ELECKOI_ANDROID_RECOVERY_BUNDLES, ...selected.filter(name => OPTIONAL_BUNDLES.includes(name))
-  ])
+  return recoverPluginProfile(profile, ELECKOI_ANDROID_RECOVERY_BUNDLES)
 }

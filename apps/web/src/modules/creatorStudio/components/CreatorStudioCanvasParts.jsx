@@ -1,3 +1,4 @@
+import { assetSrc } from '../../../app/services/assets.js';
 import { localizeUiCopy } from "../../../app/i18n/productCopy.js";
 import { useProductTranslation } from "../../../app/i18n/ProductLocaleContext.jsx";
 // NODE STUDIO: retained node/project development surface for future main-window integration.
@@ -191,11 +192,11 @@ function MediaNodeBody({ node, meta, onNodeChange, onOpenAssets }) {
   };
 
   const preview = node.assetUrl && node.type === "image"
-    ? <img src={node.assetUrl} alt={node.assetName || node.title} draggable="false" />
+    ? <img src={assetSrc(node.assetUrl)} alt={node.assetName || node.title} draggable="false" />
     : node.assetUrl && node.type === "audio"
-      ? <audio className="nodrag nowheel" src={node.assetUrl} controls preload="metadata" aria-label={node.assetName || node.title} />
+      ? <audio className="nodrag nowheel" src={assetSrc(node.assetUrl)} controls preload="metadata" aria-label={node.assetName || node.title} />
       : node.assetUrl && node.type === "video"
-        ? <video className="nodrag nowheel" src={node.assetUrl} controls preload="metadata" aria-label={node.assetName || node.title} />
+        ? <video className="nodrag nowheel" src={assetSrc(node.assetUrl)} controls preload="metadata" aria-label={node.assetName || node.title} />
         : null;
 
   return <div className={`creator-canvas-content-card is-${node.type}${node.assetUrl ? " has-asset" : ""}`}>

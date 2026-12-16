@@ -1,6 +1,6 @@
 {
   "name": "eleckoi-desktop",
-  "version": "0.3.17",
+  "version": "0.3.18",
   "description": "ElecKoi offline-first AI desktop client",
   "homepage": "https://github.com/eleckoi/ElecKoi",
   "author": "ElecKoi",
@@ -417,6 +417,7 @@
     "@eleckoi/dsh-client-presets": "workspace:*",
     "@eleckoi/dsh-client-roleplay": "workspace:*",
     "@eleckoi/dsh-client-shell": "workspace:*",
+    "@eleckoi/dsh-client-mobile": "workspace:*",
     "@eleckoi/dsh-client-trajectory": "workspace:*",
     "@eleckoi/dsh-client-web-search": "workspace:*",
     "@eleckoi/dsh-product-api": "workspace:*",

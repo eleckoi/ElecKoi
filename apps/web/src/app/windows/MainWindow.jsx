@@ -86,7 +86,7 @@ export class MainPageErrorBoundary extends Component {
   }
 }
 
-export function MainWindow({ nativeFrame, onStartupReady, conversations, characters, characterConfiguration, models, persona, presets, creatorStudio, renderCreatorStudioConversation, settingsSections = [], navigation, renderSettingsSection, renderLanguageSettings, renderTypographySettings, renderUserProfileEditor, renderCharacterPageSection, renderConversationList, renderPresetEditorSection, renderRoleplay }) {
+export function MainWindow({ nativeFrame, onStartupReady, conversations, characters, characterConfiguration, models, persona, presets, creatorStudio, renderCreatorStudioConversation, localConnection, settingsSections = [], navigation, renderSettingsSection, renderLanguageSettings, renderTypographySettings, renderUserProfileEditor, renderCharacterPageSection, renderConversationList, renderPresetEditorSection, renderRoleplay }) {
   const tUi = useProductTranslation();
   const chat = useChatClient({ conversations, characters, models, persona, navigation });
   const appearance = useWindowAppearance({ notify: chat.notify });
@@ -210,7 +210,7 @@ export function MainWindow({ nativeFrame, onStartupReady, conversations, charact
     characterConfiguration,
     models,
     presets,
-    settingsSections,
+    localConnection, settingsSections,
     renderSettingsSection,
     renderLanguageSettings,
     renderTypographySettings,

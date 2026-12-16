@@ -1,7 +1,6 @@
 import { useProductTranslation } from "../../../i18n/ProductLocaleContext.jsx";
 import { Suspense, useSyncExternalStore } from "react";
-import { IconSettingsOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives';
-import { PluginNavIcon } from "../../../../ui/icons/index.jsx";
+import { PluginNavIcon, SettingsIcon } from "../../../../ui/icons/index.jsx";
 import { Avatar } from "../../../../ui/ui/Avatar.jsx";
 import logoIcon from "../../../../assets/eleckoi-app-icon.png";
 import { DshPanelLeftIcon } from "../../../../ui/icons/dshComposerIcons.jsx";
@@ -70,8 +69,8 @@ function RailSettingsButton({ active, onOpenSettings, expanded }) {
       aria-current={active ? "page" : undefined}
       onClick={onOpenSettings}
     >
-      <span className="rail-icon-layer base"><IconSettingsOutlineMedium size={24} /></span>
-      <span className="rail-icon-layer active-fill" aria-hidden="true"><NavigationFill glyph="settings-outline" weight="medium" /></span>
+      <span className="rail-icon-layer base"><SettingsIcon /></span>
+      <span className="rail-icon-layer active-fill" aria-hidden="true"><NavigationFill glyph="settings-outline" /></span>
       {expanded && <span>{tUi("设置")}</span>}
     </button>
   );
@@ -80,7 +79,7 @@ function RailSettingsButton({ active, onOpenSettings, expanded }) {
 const subscribeEmpty = () => () => {};
 const readClosed = () => false;
 
-export function SidebarRail({ activeSection: section, navigationItems = [], renderEntryActions, renderSidebarSlot, profileActive: providedProfileActive, panelState, onSectionChange, onNavigationAction, persona, onOpenProfile, onOpenSettings, expanded = false, compactAccount = false, onCollapse, footerActions }) {
+export function SidebarRail({ activeSection: section, navigationItems = [], renderEntryActions, renderSidebarSlot, profileActive: providedProfileActive, panelState, onSectionChange, onNavigationAction, persona, onOpenProfile, onOpenSettings, expanded = false, compactAccount = false, leadingAction, onCollapse, footerActions }) {
   const tUi = useProductTranslation();
   const subscribe = panelState?.subscribe || subscribeEmpty;
   const readCommunityOpen = panelState?.getCommunityOpen || readClosed;
@@ -121,6 +120,7 @@ export function SidebarRail({ activeSection: section, navigationItems = [], rend
       </header>}
       {!expanded && brand}
       <div className="rail-nav-group">
+        {leadingAction}
         {navigationItems.map(renderItem)}
         {renderEntryActions ? <DshEntryActionsMenu region="sidebar" className="rail-nav-button is-plugin-icon" showLabel={expanded} renderActions={renderEntryActions} /> : null}
       </div>

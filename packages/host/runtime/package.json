@@ -32,6 +32,16 @@
         "default": "./dist/host-diagnostics.cjs"
       }
     },
+    "./profile-recovery": {
+      "import": {
+        "types": "./dist/profile-recovery.d.mts",
+        "default": "./dist/profile-recovery.mjs"
+      },
+      "require": {
+        "types": "./dist/profile-recovery.d.cts",
+        "default": "./dist/profile-recovery.cjs"
+      }
+    },
     "./session-edit-plugin": "./dist/session-edit-plugin.mjs",
     "./host-log-plugin": "./dist/host-log-plugin.mjs",
     "./locale/*.json": "./locale/*.json",
@@ -440,6 +450,7 @@
     "@eleckoi/dsh-client-presets": "workspace:*",
     "@eleckoi/dsh-client-roleplay": "workspace:*",
     "@eleckoi/dsh-client-shell": "workspace:*",
+    "@eleckoi/dsh-client-mobile": "workspace:*",
     "@eleckoi/dsh-client-web-search": "workspace:*",
     "@eleckoi/dsh-product-api": "workspace:*",
     "@eleckoi/dsh-product-data": "workspace:*",

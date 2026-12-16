@@ -174,6 +174,36 @@ app.whenReady().then(async () => {
       }
     }
     const agentEdits = await run(`roleplayStyleFixture.edits.map(({ role, content }) => ({ role, complete: content === ${JSON.stringify(longDraft)} }))`);
+    const mobileEdits = [];
+    for (const [width, index] of [[390, 10], [320, 11], [390, 18]]) {
+      win.setContentSize(width, 800);
+      await run(`roleplayStyleFixture.setMessages(roleplayStyleFixture.initialMessages.slice(0,19).map((m,i) =>
+        i === ${index} ? {...m, content: ${JSON.stringify(longDraft)}} : m))`);
+      await settle();
+      const row = `[data-chat-flow-key="style-${index}"]`;
+      await run(`document.querySelector('${row} [aria-label="编辑"]').scrollIntoView({block:'center'})`);
+      await settle();
+      const pencil = await run(`(() => {
+        const button=document.querySelector('${row} [aria-label="编辑"]');
+        const y=button.getBoundingClientRect().bottom;
+        button.click();
+        return y;
+      })()`);
+      await settle();
+      const opened = await run(`(() => {
+        const editor=document.querySelector('${row} .message-inline-editor');
+        const field=editor.querySelector('textarea');
+        return {save:editor.querySelector('.primary').getBoundingClientRect().bottom,
+          composer:document.querySelector('[data-composer-seat]').getBoundingClientRect().top,
+          hiddenTail:field.scrollHeight-field.scrollTop-field.clientHeight, focused:document.activeElement===field};
+      })()`);
+      await run(`document.querySelector('${row} .message-inline-editor button').click()`);
+      await settle();
+      const closed = await run(`document.querySelector('${row} [aria-label="编辑"]').getBoundingClientRect().bottom`);
+      mobileEdits.push({width,index,pencil,...opened,closed});
+    }
+    await run('roleplayStyleFixture.setMessages(roleplayStyleFixture.initialMessages)');
+    await settle();
     win.setContentSize(1760, 1090);
     await run("delete document.documentElement.dataset.eleckoiMobile; roleplayStyleFixture.setMobileChat(false)");
     await settle();
@@ -199,7 +229,7 @@ app.whenReady().then(async () => {
       mobile.push(await run(`({theme:'${theme}',width:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.ec-field,.ec-style-tint-row')].filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.textContent)})`));
       if (width === 320) await capture(`mobile-${theme}`);
     }
-    writeFileSync(report, JSON.stringify({ initial, widthDrags, layouts, plainBubbleContrast, tintInputs, materials, authoredWallpaper, custom, customGap, gallery, agent, agentEditors, agentEdits, disabled, restored, settings, mobile, errors }, null, 2));
+    writeFileSync(report, JSON.stringify({ initial, widthDrags, layouts, plainBubbleContrast, tintInputs, materials, authoredWallpaper, custom, customGap, gallery, agent, agentEditors, agentEdits, mobileEdits, disabled, restored, settings, mobile, errors }, null, 2));
     win.destroy(); app.quit();
   } catch (error) { console.error(error); win.destroy(); app.exit(1); }
 });

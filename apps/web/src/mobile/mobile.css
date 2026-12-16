@@ -107,6 +107,25 @@
 .mobile-drawer .rail-nav-button { display: flex; align-items: center; justify-content: flex-start; width: 100%; height: 48px; min-height: 48px; padding: 0 12px 0 50px; border: 0; background: transparent; text-align: left; }
 .mobile-drawer .rail-nav-button[data-plugin-entry-more] { padding: 0 12px 0 50px; }
 .mobile-drawer .rail-icon-layer { left: 12px; right: auto; width: 24px; }
+.mobile-header .mobile-computer-indicator svg { color: var(--blue); }
+.mobile-drawer .mobile-computer-action .rail-icon-layer svg { fill: currentColor; stroke: none; }
+.mobile-computer-status {
+  margin-inline-start: auto;
+  border-radius: 12px;
+  padding: 3px 9px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 10%, transparent);
+}
+.mobile-computer-details { display: flex; align-items: flex-start; gap: 14px; }
+.mobile-computer-details > span {
+  display: grid; place-items: center; flex: none; width: 48px; height: 48px;
+  border-radius: 14px; color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 10%, transparent);
+}
+.mobile-computer-details strong { font-size: 16px; line-height: 24px; }
+.mobile-computer-details p { margin: 5px 0 0; font-size: 14px; line-height: 22px; color: var(--muted); }
 .mobile-drawer .rail-navigation-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
 .mobile-drawer .rail-bottom-zone { align-items: stretch; justify-items: stretch; gap: 4px; padding-top: 8px; }
 .mobile-drawer .rail-account-row { display: flex; align-items: center; width: 100%; min-width: 0; }

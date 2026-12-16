@@ -1952,6 +1952,17 @@ button.agent-process-inline:is(:hover, :focus-visible) .agent-process-inline-che
   font-variant-numeric: tabular-nums;
 }
 
+/* Until EJS and all cards settle, the returning flow row takes exactly the
+   space of its placeholder, including margins. WindowedFlow releases it before
+   paint when the real content, an error or deferred controls are ready. */
+[data-roleplay-reserved] {
+  box-sizing: border-box;
+  height: var(--roleplay-reserved-height);
+  margin-block: 0 !important;
+  overflow: clip;
+  flex-shrink: 0;
+}
+
 .rich-message-presentation {
   display: grid;
   min-width: 0;
@@ -1964,7 +1975,13 @@ button.agent-process-inline:is(:hover, :focus-visible) .agent-process-inline-che
 
 .rich-message-container.is-managed {
   content-visibility: auto;
-  contain-intrinsic-size: auto 80px;
+  contain-intrinsic-block-size: auto var(--rich-card-height, 80px);
+}
+
+/* A hidden staging iframe still needs real layout to measure its body. If the
+   browser skips it during preloading, a tall card can report 1px even at ready. */
+.rich-message-staging[aria-hidden="true"] .rich-message-container.is-managed {
+  content-visibility: visible;
 }
 
 .rich-message-placeholder {

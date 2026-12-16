@@ -7,9 +7,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import { imageOffloadProjection } from '@deepseek-ai/dsh-compaction-image-offload/projection'
-import { Session, SessionId, SessionLogOffset, SessionSeq, SessionStore } from '@deepseek-ai/dsh-session'
+import { buildForkSeed, SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import { compactCheckpointSource, CompactionId } from '@deepseek-ai/dsh-compaction'
-import { buildForkSeed } from '@deepseek-ai/dsh-session/fork'
+import SessionStore, { type Session } from '@deepseek-ai/dsh-session-store'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
+import { detachedSession } from '../../../../tests/helpers/dshSessionData.js'
+// @ts-expect-error The installed browser bundle fixture does not publish declarations.
+import { officialChatFixture } from '../../../../tests/helpers/officialTrajectory.js'
 import { createAssistantMessage, createToolResultMessage, createUserMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { DELEGATED_ROLEPLAY_REPLY_EVENT, isDelegatedRoleplayReply, roleplayReplyMessages, ROLEPLAY_OUTPUT_EVENT, ROLEPLAY_REPLY_SOURCE } from '@eleckoi/dsh-product-api'
@@ -18,15 +22,16 @@ import { deleteDshSessionMessagesFrom, editDshSessionMessage, readDshSessionLog,
 const cleanups: Array<() => void | Promise<void>> = []
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup() })
 
-async function fixture(mode: 'plain' | 'multipart' | 'mixed' | 'delegated' | 'offloaded' | 'long-numbered' = 'plain', seeded = false, compacted = false) {
+async function fixture(mode: 'plain' | 'multipart' | 'mixed' | 'delegated' | 'offloaded' | 'long-numbered' = 'plain', seeded: boolean | 'after-first' = false, compacted = false) {
   const root = mkdtempSync(join(tmpdir(), 'eleckoi-message-edit-'))
   cleanups.push(() => rmSync(root, { recursive: true, force: true }))
   const ctx = new Context()
   cleanups.push(() => ctx.fiber.dispose())
   await ctx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionData)
   if (mode === 'offloaded') ctx.sessions.registerMessageProjection(imageOffloadProjection)
-  let session = Session.create(SessionId('session-edit'), undefined, undefined, undefined, ctx.sessions.messageProjections)
+  let session = detachedSession(ctx, SessionId('session-edit'), undefined, undefined, undefined, ctx.sessions.messageProjections)
   session.append('turn/start', { turn: 1 })
   session.append('step/start', { turn: 1, step: 1 })
   const user = createUserMessage({ content: [{ type: 'text', text: '你好' }, ...(mode === 'offloaded' ? [{
@@ -41,6 +46,13 @@ async function fixture(mode: 'plain' | 'multipart' | 'mixed' | 'delegated' | 'of
   const assistantEvent = session.append('assistant/message', { turn: 1, step: 1, message: assistant, stream: [] }, { surfaceOp: 'append' })
   session.append('step/end', { turn: 1, step: 1 })
   session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  function fork() {
+    const events = session.snapshotEvents()
+    const id = SessionId('session-branch')
+    session = detachedSession(ctx, id, buildForkSeed(events, SessionSeq(events.length - 1)), { ...session.header, id, isSeeded: true },
+      SessionLogOffset(events.length), ctx.sessions.messageProjections)
+  }
+  if (seeded === 'after-first') fork()
   session.append('turn/start', { turn: 2 })
   session.append('step/start', { turn: 2, step: 1 })
   session.append('user/message', createUserMessage({
@@ -113,11 +125,7 @@ async function fixture(mode: 'plain' | 'multipart' | 'mixed' | 'delegated' | 'of
     compact('已经压缩过的旧正文')
     compact('合并了旧压缩的摘要')
   }
-  if (seeded) {
-    const events = session.snapshotEvents()
-    session = Session.create(session.id, buildForkSeed(events, SessionSeq(events.length - 1)), { ...session.header, isSeeded: true },
-      SessionLogOffset(events.length), ctx.sessions.messageProjections)
-  }
+  if (seeded === true) fork()
   const writer = await ctx.sessionPersistence.create(session.header, { inheritedEventCount: session.inheritedEventCount })
   try {
     await writer.append(session.snapshotEvents())
@@ -132,22 +140,51 @@ async function fixture(mode: 'plain' | 'multipart' | 'mixed' | 'delegated' | 'of
 }
 
 describe('DSH message edit', { timeout: 30_000 }, () => {
+  it('keeps the original fork divider through edits, deletion and repeated regeneration in the branch', async () => {
+    const { ctx, root, sessionId, readSession, assistantEvent } = await fixture('plain', 'after-first')
+    const before = await readSession()
+    const cut = before.inheritedEventCount
+    const marker = before.events[cut]
+    expect(marker).toMatchObject({ type: 'session/end-seed', data: { inherited: true } })
+    const input = before.events.find(event => event.type === 'user/message' && event.seq > cut)!
+    const reply = before.events.find(event => event.type === 'assistant/message' && event.seq > cut)!
+    const chat = officialChatFixture()
+    async function checkBoundary() {
+      const log = await readSession()
+      expect(log.inheritedEventCount).toBe(cut)
+      expect(log.events.filter(event => event.type === 'session/end-seed' && event.data.inherited)).toEqual([marker])
+      const dividers = [...chat.replace(log.events).nodes.values()].filter(node => node.kind === 'inherited-history')
+      expect(dividers.map(node => node.anchorSeq)).toEqual([cut])
+      expect(log.events[input.seq]).toEqual(input)
+      return log
+    }
+    for (const seq of [reply.seq, assistantEvent.seq]) {
+      editDshSessionMessage(root, sessionId, seq, 'assistant', '编辑回复')
+      expect((await checkBoundary()).events).toHaveLength(before.events.length)
+    }
+    deleteDshSessionMessagesFrom(root, sessionId, reply.seq, 'assistant')
+    await checkBoundary()
+    for (let attempt = 0; attempt < 2; attempt++) {
+      rewindDshSession(root, sessionId, 2, input.seq, true)
+      const log = await checkBoundary()
+      expect(detachedSession(ctx, sessionId, log.events, log.header, log.inheritedEventCount).deriveMessages().at(-1)).toMatchObject({ content: [{ text: '之后的问题' }] })
+    }
+  })
+
   it.each([false, true])('replays an offloaded image after editing and rewinding a stored Session (seeded=%s)', async seeded => {
     const { ctx, root, sessionId, readSession, assistantEvent } = await fixture('offloaded', seeded)
     vi.stubEnv('DSH_SESSION_ROOT', root)
     cleanups.push(() => { vi.unstubAllEnvs() })
-    const hydrate = vi.fn()
     const write = vi.fn(async (_session: Session) => {})
     const provide = vi.fn()
     const entry = pathToFileURL(createRequire(import.meta.url).resolve('@eleckoi/dsh-runtime/session-edit-plugin')).href
     const { apply: installSessionEditor }: typeof import('@eleckoi/dsh-runtime/session-edit-plugin') = await import(entry)
     installSessionEditor({
-      sessions: ctx.sessions,
+      sessions: ctx.sessions, sessionData: ctx.sessionData,
       sessionPersistence: {
         open: ctx.sessionPersistence.open.bind(ctx.sessionPersistence),
         list: async () => [...await ctx.sessionPersistence.list()],
       },
-      sessionProjections: { hydrate },
       sessionProjectionCache: { write },
       storageDomain: { get: vi.fn() },
       eleckoiSessionHandles: { withClosed: async <T>(_id: string, action: () => T | Promise<T>) => action() },
@@ -175,17 +212,16 @@ describe('DSH message edit', { timeout: 30_000 }, () => {
     const rewound = await readSession()
     expect(rewound.events.find(event => event.type === 'image/offload')).toEqual(offload)
     expect(rewound.events.some(event => event.type === 'turn/start' && event.data.turn === 2)).toBe(false)
-    expect(hydrate).toHaveBeenCalledTimes(2)
     expect(write).toHaveBeenCalledTimes(2)
     for (const [session] of write.mock.calls) {
       expect(session.deriveMessages()[0]?.content[1]).toMatchObject({ type: 'image', offloaded: true })
     }
-    const reopened = Session.create(sessionId, rewound.events, rewound.header, rewound.inheritedEventCount, ctx.sessions.messageProjections)
+    const reopened = detachedSession(ctx, sessionId, rewound.events, rewound.header, rewound.inheritedEventCount, ctx.sessions.messageProjections)
     expect(reopened.deriveMessages()[0]?.content[1]).toEqual(write.mock.lastCall?.[0].deriveMessages()[0]?.content[1])
   })
 
   it.each([0, 1])('deletes assistant reply %s and its suffix while keeping its user input and earlier answers', async answerIndex => {
-    const { root, sessionId, readSession } = await fixture()
+    const { ctx, root, sessionId, readSession } = await fixture()
     const original = await readSession()
     const target = original.events.filter(event => event.type === 'assistant/message')[answerIndex]!
     const index = original.events.findIndex(event => event.seq === target.seq)
@@ -194,16 +230,16 @@ describe('DSH message edit', { timeout: 30_000 }, () => {
     expect(log.events.slice(0, index)).toEqual(original.events.slice(0, index))
     expect(log.events.filter(event => event.type === 'user/message')).toHaveLength(answerIndex + 1)
     expect(log.events.filter(event => event.type === 'assistant/message')).toHaveLength(answerIndex)
-    const resumed = Session.create(sessionId, log.events, log.header, log.inheritedEventCount)
+    const resumed = detachedSession(ctx, sessionId, log.events, log.header, log.inheritedEventCount)
     expect(resumed.deriveMessages().at(-1)?.role).toBe('user')
     expect(log.events.at(-1)).toMatchObject({ type: 'turn/end', data: { turn: answerIndex + 1, reason: { kind: 'aborted', reason: { kind: 'user' } } } })
   })
   it('edits only the selected assistant message without changing the user input or turn count', async () => {
-    const { root, sessionId, readSession, assistantEvent } = await fixture()
+    const { ctx, root, sessionId, readSession, assistantEvent } = await fixture()
     editDshSessionMessage(root, sessionId, assistantEvent.seq, 'assistant', '改过的回复')
     const log = await readSession()
     expect(log.events).toHaveLength(12)
-    const resumed = Session.create(sessionId, log.events, log.header, log.inheritedEventCount)
+    const resumed = detachedSession(ctx, sessionId, log.events, log.header, log.inheritedEventCount)
     expect(resumed.deriveMessages().map((message) => message.content)).toEqual([
       [{ type: 'text', text: '你好' }], [{ type: 'text', text: '改过的回复' }],
       [{ type: 'text', text: '之后的问题' }], [{ type: 'text', text: '之后的回答' }]
@@ -211,10 +247,10 @@ describe('DSH message edit', { timeout: 30_000 }, () => {
   })
 
   it('edits only the selected user message', async () => {
-    const { root, sessionId, readSession, userEvent } = await fixture()
+    const { ctx, root, sessionId, readSession, userEvent } = await fixture()
     editDshSessionMessage(root, sessionId, userEvent.seq, 'user', '新的提问')
     const log = await readSession()
-    const resumed = Session.create(sessionId, log.events, log.header, log.inheritedEventCount)
+    const resumed = detachedSession(ctx, sessionId, log.events, log.header, log.inheritedEventCount)
     expect(resumed.deriveMessages().map((message) => message.content)).toEqual([
       [{ type: 'text', text: '新的提问' }], [{ type: 'text', text: '你好，欢迎。' }],
       [{ type: 'text', text: '之后的问题' }], [{ type: 'text', text: '之后的回答' }]
@@ -267,7 +303,7 @@ describe('DSH message edit', { timeout: 30_000 }, () => {
   })
 
   it('edits original fields and rewinds a long stored history with both reply formats', async () => {
-    const { root, sessionId, readSession } = await fixture('long-numbered')
+    const { ctx, root, sessionId, readSession } = await fixture('long-numbered')
     const before = await readSession()
     const replies = roleplayReplyMessages(before.events)
     expect(replies).toHaveLength(120)
@@ -295,20 +331,20 @@ describe('DSH message edit', { timeout: 30_000 }, () => {
     const rewound = await readSession()
     const savedBoundary = edited.events.findIndex(event => event.type === 'turn/start' && event.data.turn === newReply.event.data.turn)
     expect(rewound.events).toEqual(edited.events.slice(0, savedBoundary))
-    const reopened = Session.create(sessionId, rewound.events, rewound.header, rewound.inheritedEventCount)
+    const reopened = detachedSession(ctx, sessionId, rewound.events, rewound.header, rewound.inheritedEventCount)
     expect(roleplayReplyMessages(reopened.snapshotEvents())).toEqual(editedReplies.slice(0, -1))
   })
 
   it.each([false, true])('reopens the original pair after editing under nested checkpoints (seeded=%s)', async seeded => {
-    const { root, sessionId, readSession } = await fixture('mixed', seeded, true)
+    const { ctx, root, sessionId, readSession } = await fixture('mixed', seeded, true)
     const before = await readSession()
     const target = roleplayReplyMessages(before.events).at(-1)!
-    const projected = Session.create(sessionId, before.events, before.header, before.inheritedEventCount).deriveMessages()
+    const projected = detachedSession(ctx, sessionId, before.events, before.header, before.inheritedEventCount).deriveMessages()
     expect(projected.map(message => message.content)).toEqual([[{ type: 'text', text: '合并了旧压缩的摘要' }]])
     const edits = target.blocks.map(block => ({ id: block.id, text: `压缩后修改的${block.speakerName}正文` }))
     editDshSessionMessage(root, sessionId, target.addressSeq, 'assistant', edits)
     const after = await readSession()
-    const messages = Session.create(sessionId, after.events, after.header, after.inheritedEventCount).deriveMessages()
+    const messages = detachedSession(ctx, sessionId, after.events, after.header, after.inheritedEventCount).deriveMessages()
     expect(messages.some(message => message.source.kind === 'compact-checkpoint')).toBe(false)
     const call = messages.filter(message => message.role === 'assistant').flatMap(message => message.content)
       .findLast(block => block.type === 'tool-call')!

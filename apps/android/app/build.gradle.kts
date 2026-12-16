@@ -31,8 +31,8 @@ android {
         applicationId = "com.eleckoi.app"
         minSdk = 27
         targetSdk = 35
-        versionCode = 35
-        versionName = "0.3.17"
+        versionCode = 36
+        versionName = "0.3.18"
         ndk { abiFilters += "arm64-v8a" }
     }
     flavorDimensions += "browser"
@@ -82,6 +82,7 @@ android {
 }
 dependencies {
     implementation("androidx.core:core:1.13.1")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     "standardImplementation"("androidx.webkit:webkit:1.12.1")
     "compatImplementation"("${gecko["group"]}:${gecko["artifact"]}:${gecko["version"]}")

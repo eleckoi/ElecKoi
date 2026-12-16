@@ -1,16 +1,29 @@
-.app-update-notes-section { min-height:0; overflow-wrap:anywhere; }
+/* The modal is portaled to body, outside the product root's theme bridge. */
+.app-update-modal {
+  --text: var(--dsw-alias-label-primary);
+  --muted: var(--dsw-alias-label-secondary);
+  --surface-muted: var(--dsw-alias-interactive-bg-hover);
+  --blue: var(--dsw-alias-link);
+}
+.app-update-content { min-height: 0; overflow: hidden; }
+/* DSH Modal puts the body after the header. Let only the notes use the remaining height. */
+.app-update-content > :last-child { min-height: 0; gap: 12px; }
+.app-update-modal .product-dialog-actions > button { min-height: 48px; }
+.app-update-notes-section { min-height: 0; overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .app-update-notes { margin: 0; color: var(--text); font-size: 15px; line-height: 1.8; overflow-wrap: anywhere; }
-.app-update-footer { padding-top:16px; }
-.app-update-download-progress { margin-bottom: 14px; }
-.app-update-progress { height: 7px; overflow: hidden; background: var(--surface-muted); border-radius: 999px; }
-.app-update-progress i { display: block; height: 100%; background: var(--blue); border-radius: inherit; transition: width 180ms ease; }
-.app-update-download-progress > span { display: block; margin-top: 6px; color: var(--muted); text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.app-update-summary { flex: none; max-height: 22dvh; overflow: auto; }
+.app-update-download-progress { display: flex; flex: none; align-items: center; gap: 12px; }
+.app-update-progress { flex: 1; height: 7px; overflow: hidden; background: var(--surface-muted); border-radius: 999px; }
+.app-update-progress i { display: block; height: 100%; background: var(--blue); border-radius: inherit; transform-origin: left; transition: transform 180ms ease; }
+.app-update-download-progress > span { min-width: 6ch; color: var(--text); text-align: end; font-size: 13px; font-variant-numeric: tabular-nums; }
 .app-update-status { margin: 0 0 6px; color: var(--muted); font-size: 13px; line-height: 1.5; }
-.app-update-footer > span { display: block; color: var(--soft-text); font-size: 12px; line-height: 1.5; }
-.app-update-error, .app-update-status[role="alert"] { color: var(--danger, #cf3737); }
+.app-update-summary > span { display: block; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.app-update-error, .app-update-status[role="alert"] { color: var(--dsw-alias-state-error-primary); }
 .app-update-error { margin: 10px 0 0; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .app-update-notes-section:focus-visible { outline-offset: -3px; }
-@media (max-width: 560px), (max-height: 620px) {
-  .app-update-footer { padding-top:12px; }
+@media (max-height: 420px) {
+  .product-dialog.app-update-modal { gap: 8px; padding-bottom: 8px; }
+  .app-update-content > :last-child { gap: 6px; }
+  .app-update-summary { max-height: 16dvh; }
 }
 @media (prefers-reduced-motion: reduce) { .app-update-progress i { transition: none; } }

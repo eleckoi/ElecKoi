@@ -6,8 +6,7 @@ import { delegatedRoleplayReplyBlocks, ELECKOI_FAILURE_CODES, productFailure, is
 import type { ConversationMessageEdit } from '@eleckoi/dsh-product-api/types'
 import { readDshSessionLog } from './trajectory'
 import { retainSessionModelPreferences } from './sessionModelPreferences'
-import { buildForkSeed, checkSessionLog, interruptedTurnClosers, SessionId, SessionLogOffset, SessionSeq, type SessionEvent, type SessionHeader, type SessionMessageProjection } from '@deepseek-ai/dsh-session'
-import { appendInheritedSeedMarker } from '@deepseek-ai/dsh-session-data'
+import { interruptedTurnClosers, SessionLogOffset, SessionSeq, type SessionEvent, type SessionHeader, type SessionMessageProjection } from '@deepseek-ai/dsh-session'
 import { validateSessionLog } from '@deepseek-ai/dsh-session-store'
 import { rewriteRoleplayReplyBody, invalidateEditedCompactions, rewriteAssistantTextStream } from './sessionRoleplayReplyEdit'
 
@@ -44,13 +43,14 @@ export function deleteDshSessionMessagesFrom(
   if (toolBacked && (firstBatch < 0 || firstBatch >= index)) throw productFailure(ELECKOI_FAILURE_CODES.stateMismatch,
     '角色正文缺少对应的回复工具记录，未修改对话。', { what: '角色正文的回复工具记录' })
   const cut = isDelegatedRoleplayReply(selected) ? selected.data.anchorSeq ?? index : toolBacked ? firstBatch : index
-  const events = log.events.slice(0, cut)
+  const prefix = retainedSessionPrefix(log, cut)
+  const events = prefix.events
   // This is an explicit user edit, not recovery from a crashed Host.
   events.push(...interruptedTurnClosers(events).map(event => event.type === 'turn/end'
     ? { ...event, data: { ...event.data, reason: { kind: 'aborted', reason: { kind: 'user' } } } } as SessionEvent
     : event))
   retainSessionModelPreferences(events, log.events)
-  rewriteDshSessionEvents(sessionRoot, log, events, projections)
+  rewriteDshSessionEvents(sessionRoot, prefix, events, projections)
 }
 
 /** Edit the selected persisted message while preserving every other Session event. */
@@ -137,7 +137,11 @@ export function readEditableDshSessionLog(sessionRoot: string, sessionId: string
     || basename(log.path) !== `session.v${sessionFormatCatalog.currentVersion}.jsonl`) {
     throw productFailure(ELECKOI_FAILURE_CODES.dataLegacyMismatch, 'DSH 会话必须先迁移到当前格式，才能编辑消息。', { what: 'DSH 会话的格式', expected: '当前格式' })
   }
-  // The official catalog returns transport JSON; the current version check above narrows it to current Session events.
+  return currentSessionLog(log)
+}
+
+/** Call only after checking the catalog version and physical file for the current format. */
+export function currentSessionLog(log: StoredSessionLog): EditableSessionLog {
   return { ...log, events: log.events as unknown as readonly SessionEvent[] }
 }
 
@@ -192,24 +196,31 @@ export function rewriteDshSessionEvents(
   }
 }
 
-/** Rebuild a root's inherited cut after an edit while retaining receipt ownership. */
+/** Only shorten the inherited prefix when its own history was truncated.
+ * Insert its marker before local turn closers and restored model preferences. */
+export function retainedSessionPrefix(log: EditableSessionLog, cut: number) {
+  const events = log.events.slice(0, cut)
+  const inheritedEventCount = Math.min(log.inheritedEventCount, cut)
+  if (log.header.isSeeded && cut <= log.inheritedEventCount) {
+    const marker = log.events[log.inheritedEventCount]
+    if (marker?.type !== 'session/end-seed' || !marker.data.inherited) {
+      throw productFailure(ELECKOI_FAILURE_CODES.dataShapeInvalid, '会话缺少继承历史分界，原聊天记录未修改。', { what: '继承历史分界' })
+    }
+    events.push({ ...marker, seq: SessionSeq(cut) })
+  }
+  return { ...log, events, inheritedEventCount }
+}
+
+/** Editing an existing branch must never fork it again. DSH displays the last inherited marker. */
 export function encodeEditedSessionRows(
   log: Pick<StoredSessionLog, 'header' | 'inheritedEventCount'>, events: SessionEvent[],
   projections: readonly SessionMessageProjection[] | undefined
 ) {
-  if (!log.header.isSeeded && log.inheritedEventCount === 0) {
-    return { rows: [sessionFormatCatalog.encodeCurrentHeader(log.header, log.inheritedEventCount),
-      ...events.map(event => sessionFormatCatalog.encodeCurrentEvent(event as unknown as Parameters<typeof sessionFormatCatalog.encodeCurrentEvent>[0]))], eventCount: events.length }
+  if (log.header.isSeeded || log.inheritedEventCount !== 0) {
+    validateSessionLog(log.header as unknown as SessionHeader, events, SessionLogOffset(log.inheritedEventCount), undefined, projections)
   }
-  const seed = events.length ? buildForkSeed(events, SessionSeq(events.length - 1)) : []
-  const session = checkSessionLog(SessionId(log.header.id),
-    { ...log.header, isSeeded: true } as unknown as SessionHeader, seed, SessionLogOffset(events.length), 'snapshot')
-  appendInheritedSeedMarker(session)
-  const retained = session.events
-  validateSessionLog(session.header, retained, session.inheritedEventCount, undefined, projections)
-  return { rows: [sessionFormatCatalog.encodeCurrentHeader(
-    { ...session.header, delegationDepth: session.header.delegationDepth ?? 0 } as unknown as Parameters<typeof sessionFormatCatalog.encodeCurrentHeader>[0], session.inheritedEventCount),
-    ...retained.map(event => sessionFormatCatalog.encodeCurrentEvent(event as unknown as Parameters<typeof sessionFormatCatalog.encodeCurrentEvent>[0]))], eventCount: retained.length }
+  return { rows: [sessionFormatCatalog.encodeCurrentHeader(log.header, log.inheritedEventCount),
+    ...events.map(event => sessionFormatCatalog.encodeCurrentEvent(event as unknown as Parameters<typeof sessionFormatCatalog.encodeCurrentEvent>[0]))], eventCount: events.length }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -39,6 +39,7 @@ export default defineConfig({
       '@eleckoi/dsh-product-data/regex': resolve('packages/host/product-data/src/regex-ejs.ts'),
       '@eleckoi/dsh-product-data': resolve('packages/host/product-data/src/index.ts'),
       '@eleckoi/desktop-host': resolve('apps/desktop-host/src/index.ts'),
+      '@eleckoi/dsh-runtime/profile-recovery': resolve('packages/host/runtime/src/profileRecovery.ts'),
       '@eleckoi/dsh-runtime': resolve('packages/host/runtime/src/index.ts')
     }
   },

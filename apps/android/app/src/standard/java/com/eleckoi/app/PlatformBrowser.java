@@ -16,6 +16,8 @@ final class PlatformBrowser extends BrowserSurface {
     private final WebView web;
     private final Listener listener;
     private final String source;
+    private final String bridgeKey = java.util.UUID.randomUUID().toString();
+    private String documentSource;
     private final WebViewChoicePrompts choicePrompts;
     private boolean appearanceDark;
     private ScriptHandler documentScript;
@@ -36,7 +38,7 @@ final class PlatformBrowser extends BrowserSurface {
         settings.setMediaPlaybackRequiresUserGesture(false);
         CookieManager.getInstance().setAcceptCookie(true); CookieManager.getInstance().setAcceptThirdPartyCookies(web,true);
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
-        web.addJavascriptInterface(new Transport(bridge),"ElecKoiAndroidTransport");
+        web.addJavascriptInterface(new Transport(bridge),"ElecKoiNativeTransport");
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon) {
                 cancelMicrophoneRequest(); choicePrompts.dismiss(); currentUrl=url;
@@ -47,11 +49,13 @@ final class PlatformBrowser extends BrowserSurface {
                 return new WebResourceResponse(result.mime,null,result.status,result.reason,result.headers,result.body);
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                if(!request.isForMainFrame() || listener.sameHost(request.getUrl().toString())) return false;
+                if(!request.isForMainFrame()) return false;
+                if(listener.interceptNavigation(request.getUrl().toString())) return true;
+                if(listener.sameHost(request.getUrl().toString())) return false;
                 listener.external(request.getUrl().toString()); return true;
             }
             private void ready(String url) { if(listener.sameHost(url)) {
-                web.evaluateJavascript(PlatformBrowser.this.source,null); listener.documentReady();
+                web.evaluateJavascript(documentSource,null); listener.documentReady();
             } }
             @Override public void onPageFinished(WebView view,String url) { ready(url); }
             @Override public void onPageCommitVisible(WebView view,String url) { ready(url); }
@@ -103,9 +107,9 @@ final class PlatformBrowser extends BrowserSurface {
     public final class Transport {
         private final Bridge bridge;
         Transport(Bridge bridge) { this.bridge=bridge; }
-        @JavascriptInterface public String invoke(String method,String arguments) {
+        @JavascriptInterface public String invoke(String key,String method,String arguments) {
             try {
-                if(needsRecreation() || !listener.sameHost(getUrl())) throw new SecurityException("Host page not active");
+                if(!bridgeKey.equals(key) || needsRecreation() || !listener.sameHost(getUrl())) throw new SecurityException("Host page not active");
                 JSONArray input=new JSONArray(arguments);
                 Object value;
                 if("nativeChoice".equals(method)) { choicePrompts.handle(input.getString(0),input.getString(1),input.getJSONObject(2)); value=null; }
@@ -122,12 +126,26 @@ final class PlatformBrowser extends BrowserSurface {
     @Override String getUrl() { return currentUrl; }
     @Override String identity() { android.content.pm.PackageInfo info=WebView.getCurrentWebViewPackage(); return info==null?"unknown":info.packageName+" "+info.versionName; }
     @Override String userAgent() { return web.getSettings().getUserAgentString(); }
-    @Override void loadAuthenticated(String url,String cookie,BooleanSupplier current,Consumer<String> failed) {
+    private void installDocumentScript(String url) {
         if(documentScript!=null) { documentScript.remove(); documentScript=null; }
+        Uri parsed=Uri.parse(url);
+        String origin=parsed.getScheme()+"://"+parsed.getEncodedAuthority();
+        // WebView exposes Java objects to every iframe. Bind the usable transport only
+        // inside this Host's origin, including the fallback after a navigation.
+        documentSource="(()=>{if(location.origin!=="+JSONObject.quote(origin)+")return;"
+            +"window.ElecKoiAndroidTransport ??= {invoke:(method,args)=>window.ElecKoiNativeTransport.invoke('"
+            +bridgeKey+"',method,args)};\n"+source+"\n})();";
         if(WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            Uri parsed=Uri.parse(url); documentScript=WebViewCompat.addDocumentStartJavaScript(web,source,
-                java.util.Collections.singleton(parsed.getScheme()+"://"+parsed.getEncodedAuthority()));
+            documentScript=WebViewCompat.addDocumentStartJavaScript(web,documentSource,
+                java.util.Collections.singleton(origin));
         }
+    }
+    @Override void loadComputer(String address) {
+        installDocumentScript(address);
+        web.loadUrl(address);
+    }
+    @Override void loadAuthenticated(String url,String cookie,BooleanSupplier current,Consumer<String> failed) {
+        installDocumentScript(url);
         HostPageCookies.install(new HostPageCookies.Store() {
             public String get(String value) { return CookieManager.getInstance().getCookie(value); }
             public void set(String value,String header,HostPageCookies.Completion completion) { CookieManager.getInstance().setCookie(value,header,completion::complete); }
@@ -147,7 +165,7 @@ final class PlatformBrowser extends BrowserSurface {
     @Override void onPause() { if(!needsRecreation()) web.onPause(); }
     @Override void destroy() {
         currentUrl=""; cancelMicrophoneRequest(); choicePrompts.dismiss();
-        if(!needsRecreation()) { if(documentScript!=null) documentScript.remove(); web.removeJavascriptInterface("ElecKoiAndroidTransport"); }
+        if(!needsRecreation()) { if(documentScript!=null) documentScript.remove(); web.removeJavascriptInterface("ElecKoiNativeTransport"); }
         web.destroy();
     }
 }

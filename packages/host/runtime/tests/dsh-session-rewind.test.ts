@@ -1,20 +1,29 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { Session, SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { buildForkSeed, SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import { createUserMessage, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-agent'
 import { sessionFormatCatalog } from '@deepseek-ai/dsh-session-format-catalog'
 import { acceptedThrough } from '@deepseek-ai/dsh-session-log-deepseek'
-import { buildForkSeed } from '@deepseek-ai/dsh-session/fork'
+import { Context } from '@deepseek-ai/cordis'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
+import { detachedSession } from '../../../../tests/helpers/dshSessionData.js'
 import { deleteDshSessionMessagesFrom, editDshSessionMessage, readDshSessionLog, rewindDshSession } from '@eleckoi/dsh-runtime'
 // @ts-expect-error The installed browser bundle fixture does not publish declarations.
 import { officialChatFixture } from '../../../../tests/helpers/officialTrajectory.js'
 
 const temporaryDirectories: string[] = []
 
-afterEach(() => {
+let ctx: Context
+beforeEach(async () => {
+  ctx = new Context()
+  await ctx.plugin(PersistedSessionData)
+})
+
+afterEach(async () => {
+  await ctx.fiber.dispose()
   for (const root of temporaryDirectories.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
@@ -23,7 +32,7 @@ function fixture(queuedPrompts = false, trailingPrompt = false) {
   temporaryDirectories.push(root)
   const directory = join(root, 'project', 'session')
   mkdirSync(directory, { recursive: true })
-  const session = Session.create(SessionId('session-a'))
+  const session = detachedSession(ctx, SessionId('session-a'))
   for (let turn = 1; turn <= 3; turn += 1) {
     if (queuedPrompts) {
       session.append('agent/inbox/spliced', {
@@ -74,10 +83,10 @@ describe('DSH Session physical rewind', { timeout: 30_000 }, () => {
   it.each(['rewind', 'edit', 'delete'])('allows %s on an imported root and retains foreign receipt ownership', operation => {
     const { root, path } = fixture()
     const original = readDshSessionLog(root, 'session-a')!
-    const source = Session.create(SessionId('session-a'), original.events as unknown as Parameters<typeof Session.create>[1], original.header as unknown as Parameters<typeof Session.create>[2], SessionLogOffset(0))
+    const source = detachedSession(ctx, SessionId('session-a'), original.events as unknown as Parameters<typeof detachedSession>[2], original.header as unknown as Parameters<typeof detachedSession>[3], SessionLogOffset(0))
     source.append('session-log-deepseek/delivery-accepted', { sessionId: source.id, sessionFormatVersion: 4, throughSeq: 14 as any })
     const originalEvents = source.snapshotEvents(), id = SessionId('synthetic-imported-root')
-    const imported = Session.create(id, buildForkSeed(originalEvents, SessionSeq(originalEvents.length - 1)),
+    const imported = detachedSession(ctx, id, buildForkSeed(originalEvents, SessionSeq(originalEvents.length - 1)),
       { ...source.header, id, isSeeded: true }, SessionLogOffset(originalEvents.length))
     const directory = join(root, 'project', 'imported')
     mkdirSync(directory)
@@ -90,7 +99,10 @@ describe('DSH Session physical rewind', { timeout: 30_000 }, () => {
     else if (operation === 'edit') editDshSessionMessage(root, imported.id, input.seq, 'user', 'Synthetic edited imported input')
     else deleteDshSessionMessagesFrom(root, imported.id, input.seq, 'user')
     const after = readDshSessionLog(root, imported.id)!
-    const restored = Session.create(imported.id, after.events as unknown as Parameters<typeof Session.create>[1], after.header as unknown as Parameters<typeof Session.create>[2], SessionLogOffset(after.inheritedEventCount))
+    const boundary = operation === 'edit' ? originalEvents.length : input.seq + (operation === 'rewind' ? 1 : 0)
+    expect(after.inheritedEventCount).toBe(boundary)
+    expect(after.events[boundary]).toMatchObject({ type: 'session/end-seed', data: { inherited: true } })
+    const restored = detachedSession(ctx, imported.id, after.events as unknown as Parameters<typeof detachedSession>[2], after.header as unknown as Parameters<typeof detachedSession>[3], SessionLogOffset(after.inheritedEventCount))
     expect(restored.id).toBe(imported.id)
     expect(acceptedThrough(restored)).toBe(-1)
     expect(readFileSync(path)).toEqual(sourceBytes)
@@ -102,7 +114,7 @@ describe('DSH Session physical rewind', { timeout: 30_000 }, () => {
   it.each(['rewind', 'delete'])('keeps current model and whole Session parameter state through %s', operation => {
     const { root, path } = fixture()
     const original = readDshSessionLog(root, 'session-a')!
-    const session = Session.create(SessionId('session-a'), original.events as unknown as Parameters<typeof Session.create>[1], original.header as unknown as Parameters<typeof Session.create>[2], SessionLogOffset(original.inheritedEventCount))
+    const session = detachedSession(ctx, SessionId('session-a'), original.events as unknown as Parameters<typeof detachedSession>[2], original.header as unknown as Parameters<typeof detachedSession>[3], SessionLogOffset(original.inheritedEventCount))
     const selection = { provider: 'synthetic', model: 'current-model', reasoningEffort: ReasoningEffortId('high') }
     const parameters = { revision: 2, entries: { '["synthetic","current-model"]': { temperature: 0.3, maxOutputTokens: 1500 } } }
     session.append('model/selection', selection)

@@ -23,6 +23,26 @@ const props = { message: { id: 'rich-a', conversationId: 'chat-a' }, document: {
 const publish = status => act(() => { state = { ...state, status }; listeners.forEach(listener => listener()); });
 
 describe('rich message document lifecycle', () => {
+  it('skips duplicate iframe measurements and commits a real resize once', async () => {
+    const commits = vi.fn();
+    await act(() => root.render(<React.Profiler id="card" onRender={commits}>
+      <RichMessageFrame {...props} />
+    </React.Profiler>));
+    const frame = container.querySelector('iframe');
+    const measure = height => act(() => window.dispatchEvent(new MessageEvent('message', {
+      source: frame.contentWindow, data: { type: 'eleckoi:rich-height', channel: frame.name, height },
+    })));
+    await measure(800);
+    expect(frame.style.height).toBe('800px');
+    commits.mockClear();
+    for (let i = 0; i < 10; i++) await measure(800);
+    expect(commits).not.toHaveBeenCalled();
+    await measure(820);
+    expect(commits).toHaveBeenCalledOnce();
+    expect(frame.style.height).toBe('820px');
+    expect(container.querySelector('iframe')).toBe(frame);
+  });
+
   it('keeps an interactive document after a runtime diagnostic, but reports a fatal mount failure', async () => {
     const onSettled = vi.fn();
     await act(() => root.render(<RichMessageFrame {...props} onSettled={onSettled} />));

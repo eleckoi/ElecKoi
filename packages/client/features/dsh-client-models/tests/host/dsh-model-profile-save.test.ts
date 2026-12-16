@@ -13,6 +13,7 @@ import LlmRuntime from '@deepseek-ai/dsh-llm'
 import { LocalCredentialProvider } from '@deepseek-ai/dsh-credentials-local'
 import * as piAi from '@deepseek-ai/dsh-llm-pi-ai'
 import { discoverDraftModels, readModelApiKey } from '@eleckoi/dsh-product-api'
+import { recoverPluginProfile } from '@eleckoi/dsh-runtime/profile-recovery'
 import { afterEach, describe, expect, it } from 'vitest'
 import { dshClientPlugin } from '../../../../../../tests/helpers/dshClientPlugin'
 import { ELECKOI_FAILURE_CODES } from '@shared/contracts/errors/codes'
@@ -109,6 +110,26 @@ const draft = () => ({ id: 'config-synthetic', provider: 'custom', name: '', mod
   custom_headers: { 'x-model-config': 'synthetic-header' } })
 
 describe('model configuration persistence through DSH settings', () => {
+  it('keeps a custom provider and its saved key usable after disabling user plugins', async () => {
+    const { ctx, catalog, profile, start } = await fixture()
+    const saved = await catalog.save({ ...draft(), model: 'synthetic-model', model_options: [
+      { id: 'synthetic-model', isUserAdded: true, contextWindowTokens: 65536 }
+    ] })
+    await ctx.fiber.dispose()
+    const file = join(profile.dir, '.credentials.yaml')
+    const before = readFileSync(file)
+    const backup = await recoverPluginProfile(profile.dir, profile.startedBundles)
+    expect(readFileSync(backup!, 'utf8')).toContain(saved.id)
+    expect(readFileSync(profile.patchPath, 'utf8')).not.toContain(draft().api_key)
+    const reopened = await start()
+    const actual = reopened.catalog.getSnapshot().configs.find((item: any) => item.id === saved.id)
+    expect(actual).toMatchObject({ enabled: true, credentialConfigured: true, credentialRef: saved.credentialRef,
+      base_url: saved.base_url, model_options: saved.model_options })
+    expect(reopened.ctx.llm.listProviders().map(provider => provider.id)).toContain(saved.id)
+    await expect(reopened.catalog.revealApiKey(saved.id)).resolves.toBe(draft().api_key)
+    expect(readFileSync(file)).toEqual(before)
+  })
+
   it('merges concurrent menu edits into the latest model, rejects invalid values without writes, and restores after reopening', async () => {
     const { ctx, catalog, start } = await fixture()
     await catalog.save({ ...draft(), model: 'synthetic-main', model_options: [

@@ -86,8 +86,24 @@
 :is(.mobile-character-editor, .mobile-preset-editor) .tree-disclosure-button { min-height: 44px; }
 
 .mobile-character-editor :is(.setting-library-tree, .variable-tree) { overscroll-behavior-x: contain; }
-/* Let indented branches overflow into the existing list scroller instead of squeezing the rows. */
-.mobile-character-editor :is(.setting-library-tree, .variable-tree) .headless-tree-branch { min-inline-size: 300px; }
+/* Measure against the tree after the editor rail and list padding. The first level
+   always fits. Deeper branches can scroll once the title and controls need room. */
+.mobile-character-editor :is(.setting-library-tree, .variable-tree) .headless-tree-surface {
+  container-type: inline-size;
+}
+.mobile-character-editor .setting-library-tree { --tree-row-min: 220px; }
+.mobile-character-editor .variable-tree { --tree-row-min: 184px; }
+.mobile-character-editor :is(.setting-library-tree, .variable-tree) .headless-tree-branch {
+  min-inline-size: min(var(--tree-row-min), calc(100cqi - var(--tree-branch-indent)));
+}
+.mobile-character-editor .setting-library-tree .setting-library-tree-row-content:has(> .setting-rule-control) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.mobile-character-editor .setting-library-tree .setting-library-tree-row-content > .setting-library-tree-label {
+  flex-basis: 4em;
+}
+.mobile-character-editor .setting-library-tree .setting-rule-control { margin-inline-start: auto; }
 .mobile-character-editor .setting-library-tree .global-setting-library:has(.headless-tree-branch) { overflow: visible; }
 .mobile-character-editor .setting-library-tree .setting-library-tree-row { height: auto; }
 .mobile-character-editor :is(.setting-library-tree .setting-library-tree-row-content, .variable-tree .variable-tree-row) { height: auto; padding-block: 4px; }

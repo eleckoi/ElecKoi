@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
@@ -7,7 +8,12 @@ const assetHelper = fileURLToPath(new URL('./clientModuleRequire.js', import.met
 export const clientLibraries = new Set(['@deepseek-ai/dsh-client-ui-primitives', '@deepseek-ai/dsh-client-ui-slots'])
 
 export function dshTestClientSource(name, { node = false } = {}) {
-  const bundle = readFileSync(require.resolve(`${name}/client`), 'utf8')
+  const entry = require.resolve(`${name}/client`)
+  const bundle = readFileSync(entry, 'utf8')
+  // A pending user HTML card renders its fenced source through the official
+  // Markdown component. Include its lazy grammar and both nested dependencies.
+  const htmlGrammar = name.endsWith('primitives') ? ['css', 'javascript', 'html']
+    .map(language => readFileSync(join(dirname(entry), `client.${language}.js`), 'utf8')).join('\n') : ''
   const names = new Set([...bundle.matchAll(/\bexports\.([A-Za-z_$][\w$]*)\s*=/g)].map(match => match[1]))
   return [
     `import * as react from 'react';`,
@@ -32,7 +38,7 @@ export function dshTestClientSource(name, { node = false } = {}) {
       return loaded.get(key);
     });`,
     `load.async = async key => load(key);`,
-    bundle.replaceAll('window.__ModuleLoader__.load(', 'register(').replace(/^\/\/# sourceMappingURL=.*$/m, ''),
+    [bundle, htmlGrammar].join('\n').replaceAll('window.__ModuleLoader__.load(', 'register(').replace(/^\/\/# sourceMappingURL=.*$/gm, ''),
     `const api = load(${JSON.stringify(name)});`,
     ...[...names].filter(key => key !== 'default').map(key => `export const ${key} = api.${key};`)
   ].join('\n')

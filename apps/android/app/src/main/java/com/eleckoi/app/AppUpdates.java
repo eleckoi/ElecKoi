@@ -21,8 +21,7 @@ import org.json.JSONObject;
 final class AppUpdates {
     interface Listener { void changed(String snapshot); }
     static final int INSTALL_PERMISSION = 26;
-    private static final String CHANNEL="app-updates";
-    private static final int NOTIFICATION=42, JOB=42;
+    private static final int JOB=42;
     private static final long HOUR=60*60*1000L, DAY=24*HOUR;
     private final Context context;
     private final SharedPreferences preferences;
@@ -30,6 +29,7 @@ final class AppUpdates {
     private final ExecutorService executor=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
     private final DownloadManager downloads;
+    private final AppUpdateNotifications notifications;
     private final File verifiedApk;
     private final Runnable poll = this::pollDownload;
     private final Set<Listener> listeners=new CopyOnWriteArraySet<>();
@@ -39,13 +39,14 @@ final class AppUpdates {
     private volatile JSONObject state;
     private boolean checking, requestedManual;
     private Activity foreground;
-    private long downloadId = -1;
-    private boolean polling, autoInstall, awaitingPermission;
+    private AppUpdateDownload download;
+    private boolean autoInstall, awaitingPermission;
     private int installSession = -1;
     private Intent installConfirmation;
     AppUpdates(Context context) {
         this.context=context;
         downloads=context.getSystemService(DownloadManager.class);
+        notifications=new AppUpdateNotifications(context);
         verifiedApk=new File(context.getCacheDir(), "eleckoi-update.apk");
         preferences=context.getSharedPreferences("app-updates",Context.MODE_PRIVATE);
         try {
@@ -58,11 +59,12 @@ final class AppUpdates {
             state.put("currentVersion",version);
             long savedDownload=preferences.getLong("downloadId",-1);
             if(cachedUpdate && savedDownload>=0) {
-                downloadId=savedDownload;
-                state.put("phase","downloading");
+                download=new AppUpdateDownload(savedDownload,preferences.getBoolean("notifyProgress",false));
+                state.put("phase","downloading").put("downloadId",Long.toString(savedDownload));
             } else {
                 if (savedDownload>=0) {
-                    preferences.edit().remove("downloadId").apply();
+                    preferences.edit().remove("downloadId").remove("notifyProgress").apply();
+                    notifications.cancel();
                     executor.execute(() -> downloads.remove(savedDownload));
                 }
                 if (cached.optLong("versionCode",0)>installedCode && !cachedUpdate) preferences.edit().remove("checkedAt").apply();
@@ -148,13 +150,23 @@ final class AppUpdates {
         catch(Exception error) { throw new IllegalStateException(error); }
     }
     private void publish(JSONObject next) {
+        publish(next,next);
+    }
+    private void publish(JSONObject next, JSONObject event) {
         state=next;
-        String snapshot=next.toString();
+        if (listeners.isEmpty()) return;
+        String snapshot=event.toString();
         for(Listener listener:listeners) listener.changed(snapshot);
     }
     private JSONObject nextPhase(String phase, String message) {
         try {
-            JSONObject next=new JSONObject(state.toString());
+            JSONObject next=new JSONObject();
+            for (Iterator<String> keys=state.keys();keys.hasNext();) {
+                String key=keys.next();
+                next.put(key,state.get(key));
+            }
+            if ("downloading".equals(phase)) next.put("downloadId",Long.toString(download.id));
+            else next.remove("downloadId");
             next.remove("failedOperation");
             return next.put("phase",phase).put("message",message==null?JSONObject.NULL:message).put("progress",JSONObject.NULL);
         } catch (Exception error) { throw new IllegalStateException("无法生成安卓更新状态。",error); }
@@ -174,68 +186,98 @@ final class AppUpdates {
     void pause(Activity activity) {
         if (foreground!=activity) return;
         foreground=null;
-        main.removeCallbacks(poll);
+        if (download==null || !download.notifyProgress) main.removeCallbacks(poll);
     }
-    void startDownload() throws Exception {
-        if (downloadId>=0) return;
-        String phase=state.optString("phase");
+    void startDownload(String expectedId) throws Exception {
         if (BuildConfig.DEBUG || state.optLong("versionCode",0)<=installedCode || checking
-                || !("available".equals(phase) || "download".equals(state.optString("failedOperation")))) {
-            throw new IllegalStateException("没有可下载的安卓更新。");
+                || !AppUpdateDownload.canStart(state,download,expectedId)) {
+            throw new IllegalStateException("更新任务已改变，请查看当前进度。");
         }
         String url=state.getString("downloadUrl");
         if (!url.startsWith(AppUpdateRelease.REPOSITORY+"/releases/download/")) throw new IOException("安卓下载地址无效。");
         Files.deleteIfExists(verifiedApk.toPath());
+        boolean notifyProgress=notifications.canReplaceSystemNotification();
         DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url))
             .setTitle("ElecKoi v"+state.getString("availableVersion"))
             .setDescription("正在下载应用更新")
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+            .setNotificationVisibility(notifyProgress ? DownloadManager.Request.VISIBILITY_HIDDEN : DownloadManager.Request.VISIBILITY_VISIBLE)
             .setMimeType("application/vnd.android.package-archive");
-        // DownloadManager owns the transfer and its network retries even when no Activity is visible.
-        downloadId=downloads.enqueue(request);
-        preferences.edit().putLong("downloadId",downloadId).apply();
-        publish(nextPhase("downloading",null));
+        // Keep the old task and its controls intact if the replacement cannot be enqueued.
+        AppUpdateDownload old=download;
+        long id=downloads.enqueue(request);
+        if (id<0) throw new IOException("系统未能创建下载任务。");
+        download=new AppUpdateDownload(id,notifyProgress);
+        preferences.edit().putLong("downloadId",id).putBoolean("notifyProgress",notifyProgress).apply();
+        if (old!=null) removeDownload(old.id);
+        JSONObject next=nextPhase("downloading",null);
+        JSONObject initial=AppUpdateDownload.progress(next,0,null);
+        if (notifyProgress) notifications.progress(next.optString("availableVersion"),initial,null);
+        else notifications.cancel();
+        publish(next.put("progress",initial));
         pollDownload();
     }
-    private void pollDownload() {
-        if (foreground==null || polling || downloadId<0 || !"downloading".equals(state.optString("phase"))) return;
-        polling=true;
-        long id=downloadId;
+    void downloadCompleted(long id, Runnable finish) {
+        // The broadcast is a wake-up signal only. Verify the actual status with DownloadManager.
+        if (download==null || download.id!=id || foreground!=null || !download.notifyProgress) {
+            finish.run();
+            return;
+        }
+        pollDownload(finish);
+    }
+    private void pollDownload() { pollDownload(() -> {}); }
+    private void pollDownload(Runnable finish) {
+        AppUpdateDownload task=download;
+        if (task==null || task.polling || (foreground==null && !task.notifyProgress)
+                || !"downloading".equals(state.optString("phase"))) {
+            finish.run();
+            return;
+        }
+        main.removeCallbacks(poll);
+        task.polling=true;
         executor.execute(() -> {
-            try (Cursor row=downloads.query(new DownloadManager.Query().setFilterById(id))) {
+            try (Cursor row=downloads.query(new DownloadManager.Query().setFilterById(task.id))) {
                 if (row==null || !row.moveToFirst()) throw new IOException("系统下载任务已不存在。");
                 int status=row.getInt(row.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
                 int reason=row.getInt(row.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
                 long bytes=row.getLong(row.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
-                main.post(() -> downloadProgress(id,status,reason,bytes));
+                main.post(() -> {
+                    try { if (download==task) downloadProgress(task,status,reason,bytes); }
+                    finally { finish.run(); }
+                });
             } catch (RuntimeException | IOException error) {
-                main.post(() -> { polling=false; downloadFailed(id,error); });
+                main.post(() -> {
+                    try { if (download==task) downloadFailed(task.id,error); }
+                    finally { finish.run(); }
+                });
             }
         });
     }
-    private void downloadProgress(long id, int status, int reason, long bytes) {
-        polling=false;
-        if (downloadId!=id) return;
+    private void downloadProgress(AppUpdateDownload task, int status, int reason, long bytes) {
+        task.polling=false;
         if (status==DownloadManager.STATUS_FAILED) {
-            downloadFailed(id,new IOException("DownloadManager failure: "+reason));
+            downloadFailed(task.id,new IOException("DownloadManager failure: "+reason));
         } else if (status==DownloadManager.STATUS_SUCCESSFUL) {
-            verifyDownload(id);
+            if (foreground==null) {
+                if (task.notifyProgress) notifications.result(state.optString("availableVersion"),"下载完成，点击校验安装包。");
+                return;
+            }
+            notifications.cancel();
+            verifyDownload(task.id);
         } else {
-            long total=state.optLong("downloadSizeBytes");
-            int percent=(int)Math.max(0,Math.min(100,bytes*100.0/total));
-            String message=null;
-            if (status==DownloadManager.STATUS_PAUSED) {
-                message=reason==DownloadManager.PAUSED_WAITING_FOR_NETWORK || reason==DownloadManager.PAUSED_QUEUED_FOR_WIFI
-                    ? "等待网络连接，下载将自动继续。" : "下载暂时中断，系统会重试。";
-            }
-            JSONObject previous=state.optJSONObject("progress");
-            if (previous==null || previous.optInt("percent")!=percent || !Objects.equals(message,state.optString("message",null))) {
-                try {
-                    publish(nextPhase("downloading",message).put("progress",new JSONObject().put("percent",percent)
-                        .put("transferredBytes",Math.max(0,bytes)).put("totalBytes",total).put("bytesPerSecond",0)));
-                } catch (Exception error) { downloadFailed(id,error); return; }
-            }
-            if (foreground!=null) main.postDelayed(poll,1000);
+            String message=AppUpdateDownload.pauseMessage(status,reason);
+            try {
+                JSONObject progress=AppUpdateDownload.progress(state,bytes,message);
+                if (progress!=null) {
+                    if (task.notifyProgress) notifications.progress(state.optString("availableVersion"),progress,message);
+                    JSONObject next=nextPhase("downloading",message).put("progress",progress);
+                    // Avoid serializing the complete Markdown release notes for every percentage tick.
+                    if (Objects.equals(message,state.isNull("message")?null:state.optString("message"))) {
+                        publish(next,new JSONObject().put("type","downloadProgress")
+                            .put("downloadId",Long.toString(task.id)).put("progress",progress));
+                    } else publish(next);
+                }
+            } catch (org.json.JSONException error) { downloadFailed(task.id,error); return; }
+            if (foreground!=null || task.notifyProgress) main.postDelayed(poll,foreground!=null ? 1000 : message==null ? 2000 : 10000);
         }
     }
     private void verifyDownload(long id) {
@@ -250,28 +292,36 @@ final class AppUpdates {
                 }
                 AppUpdateInstaller.verifyIdentity(context,verifiedApk,expectedVersion);
                 main.post(() -> {
+                    if (download==null || download.id!=id) return;
                     finishDownload(id);
                     autoInstall=true;
                     publish(nextPhase("ready",null));
+                    if (foreground==null) notifications.result(state.optString("availableVersion"),"校验完成，点击安装更新。");
                     continueInstall();
                 });
             } catch (Exception error) { main.post(() -> downloadFailed(id,error)); }
         });
     }
     private void finishDownload(long id) {
-        downloadId=-1;
-        preferences.edit().remove("downloadId").apply();
+        main.removeCallbacks(poll);
+        download=null;
+        preferences.edit().remove("downloadId").remove("notifyProgress").apply();
+        removeDownload(id);
+    }
+    private void removeDownload(long id) {
         executor.execute(() -> {
             try { downloads.remove(id); }
             catch (RuntimeException error) { Log.w("ElecKoiUpdates","Could not remove completed system download",error); }
         });
     }
     private void downloadFailed(long id, Exception error) {
+        if (download==null || download.id!=id) return;
         finishDownload(id);
         try { Files.deleteIfExists(verifiedApk.toPath()); }
         catch (IOException failure) { error.addSuppressed(failure); }
         String message="verifying".equals(state.optString("phase")) ? "安装包校验失败，请重新下载。" : "下载更新失败，请重新下载。";
         deliveryFailed("download",error,message);
+        notifications.result(state.optString("availableVersion"),message);
     }
     boolean requestInstall() {
         if (foreground==null || awaitingPermission
@@ -291,6 +341,7 @@ final class AppUpdates {
         }
         if (!autoInstall) return;
         autoInstall=false;
+        notifications.cancel();
         if (!verifiedApk.isFile()) {
             deliveryFailed("download",new FileNotFoundException("Verified APK cache was removed"),"安装包已被清理，请重新下载。");
             return;
@@ -351,15 +402,6 @@ final class AppUpdates {
     }
     private void notifyRelease(AppUpdateRelease release) {
         if(preferences.getLong("notifiedCode",0)==release.versionCode) return;
-        NotificationManager manager=context.getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel(CHANNEL,"版本更新",NotificationManager.IMPORTANCE_DEFAULT));
-        if(!manager.areNotificationsEnabled() || manager.getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE) return;
-        if(Build.VERSION.SDK_INT>=33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) return;
-        Intent open=new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent intent=PendingIntent.getActivity(context,NOTIFICATION,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        manager.notify(NOTIFICATION,new Notification.Builder(context,CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("ElecKoi 有新版本").setContentText("v"+release.versionName+"，点击查看并下载")
-            .setContentIntent(intent).setAutoCancel(true).build());
-        preferences.edit().putLong("notifiedCode",release.versionCode).apply();
+        if (notifications.release(release.versionName)) preferences.edit().putLong("notifiedCode",release.versionCode).apply();
     }
 }

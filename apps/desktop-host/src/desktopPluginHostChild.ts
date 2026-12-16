@@ -5,7 +5,8 @@ import { loadLayeredEnv, loadProfileDirectory, reportSkippedBundles } from '@dee
 import { runProfile } from '@deepseek-ai/dsh/profile-boot'
 import { retireDeepSeekExtensionSelection } from '@eleckoi/dsh-client-web-search/profile'
 import { ELECKOI_INSTALL_ANCHOR } from './desktopPluginBundles'
-import { installWebClientAssets, formatHostDiagnostic } from '@eleckoi/dsh-runtime'
+import { DesktopLink, lanAddresses } from './desktopLink'
+import { installProductMediaAssets, WEBVIEW_BOOT_COMPATIBILITY_SCRIPT, installWebClientAssets, formatHostDiagnostic } from '@eleckoi/dsh-runtime'
 import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-jobs'
 import { Peer } from '@deepseek-ai/dsh-client-connection'
@@ -33,12 +34,13 @@ async function main(): Promise<void> {
   await retireDeepSeekExtensionSelection(profileDirectory)
   const profile = loadProfileDirectory('dsh', profileDirectory, ELECKOI_INSTALL_ANCHOR)
   reportSkippedBundles('dsh', profile)
+  const addresses = [...new Set(lanAddresses().map(item => item.address))]
   const application = runProfile({
     environment: loadLayeredEnv('dsh'),
     profile: 'desktop',
     resolvedProfile: { profile, installAnchor: ELECKOI_INSTALL_ANCHOR },
     patchFiles: [process.argv[3], process.argv[6]].filter((value): value is string => Boolean(value)),
-    args: ['--no-open', '--port', '0'],
+    args: ['--no-open', '--port', '0', ...addresses.flatMap(ip => ['--trusted-host', ip])],
     ...!process.argv[4] ? {} : {
       packageManager: {
         command: process.execPath,
@@ -72,6 +74,15 @@ async function main(): Promise<void> {
     catch (cleanupError) { throw new AggregateError([error, cleanupError], 'ElecKoi client assets and Host shutdown failed') }
     throw error
   }
+  const link = new DesktopLink(ctx.webServer.port!, addresses)
+  ctx.provide('eleckoiLink', link)
+  ctx.effect(() => () => link.dispose(), 'eleckoi: close desktop sharing')
+  installProductMediaAssets(ctx)
+  ctx.on('webserver/index-inject', (table, peer) => {
+    if (peer === ctx.connection.browserPeer || !link.url) return
+    table.push({ kind: 'script', placement: 'head', text: WEBVIEW_BOOT_COMPATIBILITY_SCRIPT })
+    table.push({ kind: 'global', name: '__ELECKOI_CLIENT_PLATFORM__', value: { kind: 'android', remote: true } })
+  })
   const updateTasks = installUpdateTaskControl(ctx)
   const startupPeer = new Peer(ctx[Context.root], { principal: { kind: 'owner' } })
   const remoteStatus = await ctx.typertGateway.invoke({
@@ -132,7 +143,7 @@ async function main(): Promise<void> {
   const injections = [...ctx.webServer.collectIndexInjections(ctx.connection.browserPeer), {
     kind: 'global',
     name: '__ELECKOI_DESKTOP_PRODUCT_PROTOCOL__',
-    value: { architecture: remoteStatus.architecture, protocolVersion: remoteStatus.protocolVersion }
+    value: { architecture: remoteStatus.architecture, protocolVersion: remoteStatus.protocolVersion, linkKey: link.key }
   }]
   await send({ type: 'ready', url, injections })
 }

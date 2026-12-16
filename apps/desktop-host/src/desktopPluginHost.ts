@@ -3,8 +3,9 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { initProfile, readProfileManifest, sanitizeProfile, writeProfileBundles } from '@deepseek-ai/dsh-app-boot'
-import { OPTIONAL_BUNDLES, PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
+import { initProfile, readProfileManifest, writeProfileBundles } from '@deepseek-ai/dsh-app-boot'
+import { PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
+import { recoverPluginProfile } from '@eleckoi/dsh-runtime/profile-recovery'
 import { ELECKOI_DESKTOP_BUNDLES, registerDesktopBundles } from './desktopPluginBundles'
 import { ELECKOI_FAILURE_CODES } from '@shared/contracts/errors/codes';
 import { DesktopError } from '@shared/foundation/DesktopError'
@@ -127,6 +128,9 @@ export class DshDesktopPluginHost {
       '  disabled: true',
       '- id: ui-sidebar',
       '  disabled: true',
+      '- insert:',
+      '    - id: eleckoi-client-mobile',
+      '      name: "@eleckoi/dsh-client-mobile"',
       '- id: ui-settings-models',
       '  disabled: true',
       ''
@@ -276,10 +280,7 @@ export class DshDesktopPluginHost {
   async disableUserPlugins(): Promise<string | undefined> {
     await this.close()
     const profile = join(this.options.runtimeDataRoot, 'home', 'profiles', 'desktop')
-    const selected = existsSync(join(profile, 'package.json')) ? readProfileManifest('eleckoi', profile).dsh?.profile?.bundles ?? [] : []
-    return sanitizeProfile('eleckoi', profile, [
-      ...ELECKOI_DESKTOP_RECOVERY_BUNDLES, ...selected.filter(name => OPTIONAL_BUNDLES.includes(name))
-    ])
+    return recoverPluginProfile(profile, ELECKOI_DESKTOP_RECOVERY_BUNDLES)
   }
 
   close(requireClean = false): Promise<void> {

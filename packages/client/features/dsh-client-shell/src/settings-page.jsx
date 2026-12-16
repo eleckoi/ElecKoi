@@ -19,6 +19,7 @@ export function SettingsPage() {
     sidebarCharacterArtwork={appearance.sidebarCharacterArtwork}
     onSidebarCharacterArtworkChange={appearance.changeSidebarCharacterArtwork}
     appUpdates={appUpdates}
+    localConnection={view.localConnection}
     settingsSections={settingsSections}
     renderSettingsSection={renderSettingsSection}
     renderLanguageSettings={renderLanguageSettings}

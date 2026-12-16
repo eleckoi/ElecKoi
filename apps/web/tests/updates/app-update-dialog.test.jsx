@@ -122,6 +122,69 @@ it('keeps a background download hidden and reopens it with its latest network st
   expect(bridge.service.download).toHaveBeenCalledOnce()
 })
 
+it('restarts a stalled download at zero, recovers from a rejected request and uses the new task next time', async () => {
+  const stalled = { phase: 'downloading', downloadId: '18', currentVersion: '1', availableVersion: '2', message: '等待网络连接。' }
+  const bridge = connectUpdateService(stalled)
+  await act(async () => root.render(<UpdateSettings />))
+  const retry = () => document.querySelector('.product-dialog-actions button:last-child')
+  expect(retry().textContent).toBe('重新下载')
+  expect(document.querySelector('[role="progressbar"]').getAttribute('aria-valuenow')).toBe('0')
+  let rejectStart
+  bridge.service.download.mockImplementationOnce(() => new Promise((resolve, reject) => { rejectStart = reject }))
+  await act(async () => retry().click())
+  expect(retry().disabled).toBe(true)
+  await act(async () => rejectStart(new Error('系统拒绝下载')))
+  expect(retry().disabled).toBe(false)
+  expect(document.querySelector('.app-update-error')).not.toBeNull()
+  const restarted = { ...stalled, downloadId: '19', message: null }
+  let finish
+  bridge.service.download.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  await act(async () => retry().click())
+  expect(bridge.service.download).toHaveBeenLastCalledWith('18')
+  await act(async () => bridge.publish(restarted))
+  expect(retry().disabled).toBe(false)
+  expect(document.querySelector('.app-update-error')).toBeNull()
+  bridge.service.download.mockResolvedValue({ ...restarted, downloadId: '20' })
+  await act(async () => retry().click())
+  expect(bridge.service.download).toHaveBeenLastCalledWith('19')
+  await act(async () => finish(restarted))
+  await act(async () => retry().click())
+  expect(bridge.service.download).toHaveBeenLastCalledWith('20')
+  await act(async () => bridge.publish({ ...stalled, phase: 'verifying' }))
+  expect(document.querySelector('.product-dialog-actions').textContent).toBe('隐藏')
+})
+
+it('updates only the Android progress bar and opens the hidden dialog on notification tap', async () => {
+  const status = { phase: 'downloading', downloadId: '77', currentVersion: '1', availableVersion: '2', releaseNotes: '## 更新说明' }
+  const bridge = connectUpdateService(status)
+  let renders = 0
+  function Shell() {
+    renders++
+    return <AppUpdateController updates={useAppUpdates()} />
+  }
+  await act(async () => root.render(<Shell />))
+  const notes = document.querySelector('.app-update-notes-section')
+  const bar = document.querySelector('[role="progressbar"]')
+  expect(bar.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  notes.scrollTop = 75
+  notes.focus()
+  const initial = renders
+  for (let i = 1; i <= 20; i++) {
+    await act(async () => bridge.publish({ type: 'downloadProgress', downloadId: '77', progress: { percent: i / 10 } }))
+  }
+  expect(renders).toBe(initial)
+  await act(async () => bridge.publish({ type: 'downloadProgress', downloadId: '76', progress: { percent: 88 } }))
+  expect(bar.getAttribute('aria-valuenow')).toBe('2')
+  expect(document.activeElement).toBe(notes)
+  expect(notes.scrollTop).toBe(75)
+  await act(async () => document.querySelector('.product-dialog-actions button').click())
+  await act(async () => bridge.publish({ type: 'downloadProgress', downloadId: '77', progress: { percent: 33 } }))
+  expect(document.querySelector('[role="dialog"]')).toBeNull()
+  await act(async () => bridge.publish({ ...status, progress: { percent: 34 }, openDialog: true }))
+  expect(document.querySelector('[role="progressbar"]').getAttribute('aria-valuenow')).toBe('34')
+  expect(bridge.service.download).not.toHaveBeenCalled()
+})
+
 it('keeps complete Android notes and reading focus during download, then hides on request', async () => {
   const releaseNotes = Array.from({ length: 100 }, (_, index) => `合成更新条目 ${index}`).join('\n')
   const updates = { status: { phase: 'available', availableVersion: '0.2.8', currentVersion: '0.2.7',

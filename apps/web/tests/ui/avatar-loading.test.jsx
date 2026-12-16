@@ -5,11 +5,23 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { Avatar } from '../../src/ui/ui/Avatar.jsx';
 import { CharacterContactRow } from '../../src/modules/persona/components/CharacterContactRow.jsx';
 import { usePersonaCharacters } from '../../src/modules/persona/hooks/usePersonaCharacters.js';
-import { coverSources } from '../../src/app/services/assets.js';
+import { assetSrc, avatarSources, coverSources } from '../../src/app/services/assets.js';
 globalThis.React = React; globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let root;
 afterEach(async () => { if (root) await act(async () => root.unmount()); root = null; document.body.replaceChildren(); delete document.documentElement.dataset.eleckoiMobile; vi.restoreAllMocks(); });
 const source = `eleckoi-media://asset/v1/${'a'.repeat(64)}/portrait/${'b'.repeat(64)}.png`;
+it('resolves PC originals and renditions on the first Android render before MobileWindow mounts', () => {
+  vi.stubGlobal('__ELECKOI_CLIENT_PLATFORM__', { kind: 'android', remote: true });
+  try {
+    for (const [url, suffix] of [[assetSrc(source), ''], [avatarSources(source).src, '?thumbnail=256'], [coverSources(source, 190, 0.68).src, '?thumbnail=512']]) {
+      const parsed = new URL(url);
+      expect(parsed.origin).toBe(location.origin);
+      expect(parsed.pathname).toBe('/eleckoi/media/asset');
+      expect(parsed.searchParams.get('reference')).toBe(source + suffix);
+    }
+    for (const value of ['data:image/png;base64,AAAA', 'blob:https://example.test/x', '/eleckoi/character-assets/a/b']) expect(assetSrc(value)).toBe(value);
+  } finally { vi.unstubAllGlobals(); }
+});
 it.each([false, true])('selects cover resolutions by long edge and pixel density on mobile=%s', mobile => {
   if (mobile) document.documentElement.dataset.eleckoiMobile = 'true';
   const sources = coverSources(source, 190, 0.68);

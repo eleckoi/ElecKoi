@@ -35,6 +35,36 @@ async function openEditor(onEdit) {
 }
 
 describe('mobile message edit actions', () => {
+  it('anchors the mobile footer once per swap without remeasuring or scrolling on input', async () => {
+    const onEdit = vi.fn(async () => true);
+    await act(async () => root.render(<MobileConversationPage>
+      <div data-conversation-scroll=""><MessageBubble layoutMode="agent" message={message} onEdit={onEdit} /></div>
+    </MobileConversationPage>));
+    const scroller = container.querySelector('[data-conversation-scroll]');
+    const measure = vi.spyOn(HTMLButtonElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+      return { bottom: this.matches('.primary') ? 380 : 460 };
+    });
+    try {
+      scroller.scrollTop = 500;
+      await act(async () => container.querySelector('[aria-label="编辑"]').click());
+      expect(scroller.scrollTop).toBe(420);
+      expect(measure).toHaveBeenCalledTimes(2);
+      const field = container.querySelector('.message-inline-editor textarea');
+      field.scrollTop = 16;
+      for (let i = 0; i < 10; i++) await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, '修改正文' + i);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(measure).toHaveBeenCalledTimes(2);
+      expect(field.scrollTop).toBe(16);
+      expect(scroller.scrollTop).toBe(420);
+      await act(async () => container.querySelector('.message-inline-editor .primary').click());
+      expect(onEdit).toHaveBeenCalledExactlyOnceWith(message, '修改正文9');
+      expect(scroller.scrollTop).toBe(500);
+      expect(measure).toHaveBeenCalledTimes(4);
+    } finally { measure.mockRestore(); }
+  });
+
   it.each(['取消', '保存'])('leaves pointer defaults available and commits only when %s is clicked', async label => {
     const onEdit = vi.fn(async () => true), input = await openEditor(onEdit);
     const button = [...container.querySelectorAll('.message-inline-editor button')].find(node => node.textContent === label);

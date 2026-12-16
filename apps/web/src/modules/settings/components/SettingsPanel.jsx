@@ -1,7 +1,7 @@
 import { localizeUiCopy } from "../../../app/i18n/productCopy.js";
 import { useProductTranslation } from "../../../app/i18n/ProductLocaleContext.jsx";
 import { useEffect, useState } from "react";
-import { ChatText, Info, Palette, SlidersHorizontal } from "../../../ui/icons/interfaceIcons.jsx";
+import { ChatText, Info, Monitor, Palette, SlidersHorizontal } from "../../../ui/icons/interfaceIcons.jsx";
 import { ProfileIcon } from "../../../ui/icons/index.jsx";
 import { avatarSetFromPersona, AvatarManagerEditor } from "../../../ui/ui/AvatarSlotsEditor.jsx";
 import { ProfileSettingsView } from './ProfileSettingsView.jsx';
@@ -9,6 +9,7 @@ import { ProfileAvatarDialog } from './ProfileAvatarDialog.jsx';
 import { ThemeSettings } from './ThemeSettings.jsx';
 import { ChatDisplaySettings } from "./ChatDisplaySettings.jsx";
 export { ChatDisplayPreview } from "./ChatDisplaySettings.jsx";
+import { DesktopConnection } from "./DesktopConnection.jsx";
 import { AboutSettings } from "./AboutSettings.jsx";
 import { LOG_ACTIONS, runLoggedAction } from "../../../utils/logAction.js";
 import { useProfileAutosave } from '../model/useProfileAutosave.js';
@@ -140,6 +141,7 @@ export function SettingsPanel({
   sidebarCharacterArtwork,
   onSidebarCharacterArtworkChange,
   appUpdates,
+  localConnection,
   settingsSections = [],
   renderSettingsSection,
   renderLanguageSettings,
@@ -154,7 +156,10 @@ export function SettingsPanel({
   const page = requestedPluginSection ? `dsh:${requestedPluginSection.id}` : activePage;
   const navigationPages = [
     ...localizeUiCopy(pages, tUi),
-    ...settingsSections.map((section) => ({ id: `dsh:${section.id}`, label: section.label, icon: SlidersHorizontal })),
+    ...settingsSections.map((section) => ({
+      id: `dsh:${section.id}`, label: section.label,
+      icon: section.id === "remote-connection" ? Monitor : SlidersHorizontal,
+    })),
   ];
 
   const sidePanel = (
@@ -190,7 +195,9 @@ export function SettingsPanel({
         <AboutSettings updates={appUpdates} />
       ) : requestedPluginSection ? (
         <div className="dsh-settings-section">
-          {renderSettingsSection?.(requestedPluginSection, onClosePluginSection)}
+          {requestedPluginSection.id === 'remote-connection' && localConnection
+            ? <DesktopConnection connect={localConnection}>{renderSettingsSection?.(requestedPluginSection, onClosePluginSection)}</DesktopConnection>
+            : renderSettingsSection?.(requestedPluginSection, onClosePluginSection)}
         </div>
       ) : page === "theme" ? (
         <ThemeSettings persona={persona} appearanceMode={appearanceMode} onAppearanceModeChange={onAppearanceModeChange}

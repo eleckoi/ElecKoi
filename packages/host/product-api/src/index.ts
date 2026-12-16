@@ -149,6 +149,11 @@ export type {
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
+    eleckoiLink: {
+      readonly url?: string
+      readonly key: string
+      configure(address: string | undefined): Promise<{ addresses: { name: string; address: string }[]; active: string }>
+    }
     eleckoiSystemApi: ElecKoiSystemApi
     eleckoiModelsApi: ElecKoiModelsApi
     eleckoiPersonaApi: ElecKoiPersonaApi
@@ -1930,6 +1935,21 @@ export class ElecKoiSystemApi extends TypertRemoteService {
   @Remote
   status(): ElecKoiHostStatus {
     return { architecture: 'dsh-remote', protocolVersion: 1 }
+  }
+
+  /**
+   * 在当前设备管理局域网连接。只有原生本机窗口持有控制凭据。
+   * @param key 本机窗口凭据。
+   * @param address 省略时查询，空串关闭；桌面选择网卡，安卓提供扫码连接信息。
+   * @returns 可用地址和当前连接。
+   */
+  @Remote
+  async localConnection(key: string, address?: string): Promise<{ addresses: { name: string; address: string }[]; active: string }> {
+    const link = this.ctx.get('eleckoiLink', false)
+    if (!link || this.ctx.invocation?.peer.principal.kind !== 'owner' || key !== link.key) {
+      throw productFailure(ELECKOI_FAILURE_CODES.statePrecondition, 'Local application window required', { what: '本机应用窗口' })
+    }
+    return link.configure(address)
   }
 }
 

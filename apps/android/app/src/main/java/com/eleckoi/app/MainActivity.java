@@ -29,9 +29,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
 
 /** Platform UI only. The real Host owns pages, accounts, products and conversations. */
-public final class MainActivity extends Activity implements HostRuntimeService.Listener {
+public class MainActivity extends Activity implements HostRuntimeService.Listener {
+    // Only the non-exported Activity may open a QR session. Never trust extras on the launcher.
+    private final boolean computerSession = this instanceof ComputerActivity;
     private static final int PICK_FILES = 20, SAVE_FILE = 21, NOTIFICATIONS = 22, SAVE_DIAGNOSTICS = 23;
     private static final int PICK_PLUGIN_ARCHIVE = 24, MICROPHONE = 25;
+    private static final int SCAN_COMPUTER = 26, OPEN_COMPUTER = 27;
+    private volatile String scanRequest, computerCode, computerRequest;
     private Consumer<Boolean> microphonePermissionResult;
     private AndroidDiagnostics diagnostics;
     private File pendingDiagnosticExport;
@@ -99,7 +103,8 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
         super.onCreate(state);
         diagnostics=((ElecKoiApplication)getApplication()).diagnostics();
         updates=((ElecKoiApplication)getApplication()).updates();
-        updates.observe(updateListener); updates.startup();
+        updates.observe(updateListener);
+        if (!computerSession) updates.startup();
         systemSpeech = new SystemSpeech(this, this::platformResult);
         page = new FrameLayout(this);
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
@@ -151,6 +156,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
         } catch (IOException error) { throw new IllegalStateException("Packaged platform facade missing", error); }
         web = new PlatformBrowser(this, platformSource, new PlatformBridge(), new BrowserSurface.Listener() {
             public boolean sameHost(String url) { return MainActivity.this.sameHost(url); }
+            public boolean interceptNavigation(String url) { return MainActivity.this.interceptNavigation(url); }
             public void requestMicrophone(Consumer<Boolean> completion) { MainActivity.this.requestMicrophone(completion); }
             public void diagnostic(JSONObject event) { diagnostics.record(event); }
             public void external(String url) { MainActivity.this.openExternal(url); }
@@ -180,9 +186,20 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
         page.addView(startupScreen, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         page.addView(runtimePanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
         setContentView(page);
+        page.requestApplyInsets();
+        if (computerSession) {
+            String address = getIntent().getStringExtra("address");
+            getIntent().removeExtra("address");
+            if (!ComputerActivity.valid(address)) { finish(); return; }
+            // DSH redeems the ticket in the browser. Keep it out of Host diagnostics and cookies.
+            loadedUrl = address.substring(0, address.indexOf('?'));
+            pageStartedAt = SystemClock.elapsedRealtime();
+            hideStartupProgress();
+            web.loadComputer(address);
+            return;
+        }
         if(getIntent().getBooleanExtra("eleckoi.diagnostics",false)) ui.post(this::showDiagnostics);
         if(BackgroundRunSettings.OPEN.equals(getIntent().getAction())) ui.post(this::showBackgroundSettings);
-        page.requestApplyInsets();
         // UI development uses the same Android WebView and platform bridge,
         // connected to a local shared Host via adb reverse. It does not claim
         // that the emulator ran the phone-local ARM64 runtime.
@@ -328,7 +345,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
     }
     private void confirmPluginRecovery() {
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("停用用户插件并重启")
-            .setMessage("保留 ElecKoi 内置插件、已安装的插件包及聊天数据，并备份用户插件配置。启动后可进入插件中心卸载不兼容的插件。")
+            .setMessage("将备份当前配置，保留内置插件、已安装的插件包、聊天记录和模型密钥。可读取的模型配置会自动保留，其他自定义插件设置仅保存在备份中。")
             .setNegativeButton("取消", null)
             .setPositiveButton("停用并重启", (current, which) -> {
                 web.stopLoading();
@@ -422,7 +439,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
             }
         });
     }
-    private void showFailure(String error) { runOnUiThread(() -> {
+    void showFailure(String error) { runOnUiThread(() -> {
         diagnostics.record(RuntimeDiagnostics.event("shell-failure", "visible").with("message", error));
         diagnostics.flushSoon();
         if (pageTimeout != null) ui.removeCallbacks(pageTimeout);
@@ -520,6 +537,10 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent); setIntent(intent);
+        if (AppUpdateNotifications.OPEN.equals(intent.getAction()) && web != null && sameHost(web.getUrl())) {
+            try { emitBrowserEvent("eleckoi:updates-changed", new JSONObject(updates.status()).put("openDialog",true)); }
+            catch (Exception error) { showOperationFailure("打开更新弹窗失败：" + error); }
+        }
         if(intent.getBooleanExtra("eleckoi.diagnostics",false)) showDiagnostics();
         if(BackgroundRunSettings.OPEN.equals(intent.getAction())) {
             if (diagnosticsDialog != null) diagnosticsDialog.dismiss();
@@ -579,7 +600,8 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
             catch (RuntimeException error) { showOperationFailure("无法打开系统权限设置：" + error.getMessage()); }
         });
     }
-    private boolean sameHost(String url) {
+    boolean interceptNavigation(String url) { return false; }
+    final boolean sameHost(String url) {
         if (loadedUrl.isEmpty()) return false;
         try { URI expected = URI.create(loadedUrl), actual = URI.create(url);
             return actual.getScheme().equals(expected.getScheme()) && actual.getHost().equals(expected.getHost()) && actual.getPort() == expected.getPort();
@@ -678,6 +700,25 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
     }
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent intent) {
         super.onActivityResult(requestCode, resultCode, intent);
+        if (requestCode == SCAN_COMPUTER && scanRequest != null) {
+            String id = scanRequest;
+            if (resultCode != RESULT_OK || intent == null) {
+                scanRequest = null;
+                boolean denied = intent != null && intent.getBooleanExtra("MISSING_CAMERA_PERMISSION", false);
+                platformResult(id, !denied, denied ? "Camera denied" : "cancelled");
+            } else {
+                // Never broadcast the login fragment to child frames on the platform result bus.
+                computerCode = intent.getStringExtra("SCAN_RESULT");
+                platformResult(id, true, "scanned");
+            }
+            return;
+        }
+        if (requestCode == OPEN_COMPUTER && computerRequest != null) {
+            String id = computerRequest;
+            computerRequest = null;
+            platformResult(id, resultCode == RESULT_OK, "disconnected");
+            return;
+        }
         if (requestCode == AppUpdates.INSTALL_PERMISSION) { updates.installPermissionReturned(); return; }
         if (requestCode == WebPageShare.REQUEST_CODE) { pageShare.returned(resultCode); return; }
         if (requestCode == PICK_PLUGIN_ARCHIVE) {
@@ -763,6 +804,50 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
     private final class PlatformBridge implements BrowserSurface.Bridge {
         public Object invoke(String method, JSONArray a) throws Exception {
             switch (method) {
+                case "scanComputer": {
+                    String id = a.getString(0);
+                    runOnUiThread(() -> {
+                        if (computerSession || web == null || !sameHost(web.getUrl()) || computerRequest != null || scanRequest != null) {
+                            platformResult(id, false, "Scanner unavailable"); return;
+                        }
+                        scanRequest = id;
+                        try {
+                            new com.google.zxing.integration.android.IntentIntegrator(MainActivity.this)
+                                .setCaptureActivity(ComputerScanActivity.class).setOrientationLocked(false)
+                                .setRequestCode(SCAN_COMPUTER).setDesiredBarcodeFormats("QR_CODE")
+                                .setBeepEnabled(false).initiateScan();
+                        } catch (RuntimeException failure) {
+                            scanRequest = null;
+                            platformResult(id, false, "Scanner unavailable");
+                        }
+                    });
+                    return null;
+                }
+                case "takeComputerCode": {
+                    if (!a.getString(0).equals(scanRequest)) throw new SecurityException("No scan pending");
+                    String code = computerCode;
+                    computerCode = null; scanRequest = null;
+                    if (code == null || !code.matches("eleckoi://[0-9.]+:[1-9][0-9]{0,4}/\\?login=qr#[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]{43}"))
+                        throw new IllegalArgumentException("Invalid invitation");
+                    return code;
+                }
+                case "openComputer": {
+                    String id = a.getString(0), url = a.getString(1);
+                    runOnUiThread(() -> {
+                        if (computerSession || web == null || !sameHost(web.getUrl()) || computerRequest != null || !ComputerActivity.valid(url)) {
+                            platformResult(id, false, "Invalid computer session"); return;
+                        }
+                        computerRequest = id;
+                        try {
+                            startActivityForResult(new Intent(MainActivity.this, ComputerActivity.class)
+                                .putExtra("address", url), OPEN_COMPUTER);
+                        } catch (RuntimeException failure) {
+                            computerRequest = null;
+                            platformResult(id, false, "Could not open session");
+                        }
+                    });
+                    return null;
+                }
                 case "browserDiagnostics": diagnostics.record(a.getJSONObject(0)); return null;
                 case "clientReady": clientReady(a.getString(0)); return null;
                 case "clientFailed": clientFailed(a.getString(0), a.getString(1)); return null;
@@ -806,7 +891,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
                     }); return null;
                 case "updateStatus": return updateStatus();
                 case "checkUpdates": checkUpdates(a.getString(0)); return null;
-                case "downloadUpdate": downloadUpdate(a.getString(0)); return null;
+                case "downloadUpdate": downloadUpdate(a.getString(0),a.isNull(1)?null:a.getString(1)); return null;
                 case "installUpdate": installUpdate(a.getString(0)); return null;
                 case "appearance": appearance(a.getString(0), a.getString(1), a.optString(2)); return null;
                 case "version": return version();
@@ -823,7 +908,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
             applyNavigationLayout();
             if (pageTimeout != null) ui.removeCallbacks(pageTimeout);
             runtimePanel.setVisibility(View.GONE);
-            completeStartupProgress();
+            if (!computerSession) completeStartupProgress();
             android.util.Log.i("ElecKoiStartup", "Web client rendered in " + (SystemClock.elapsedRealtime() - pageStartedAt) + " ms");
         }); }
         public void clientFailed(String url, String message) { runOnUiThread(() -> {
@@ -871,8 +956,8 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
         public void checkUpdates(String id) {
             updates.check(true,success -> { try { platformResult(id,true,new JSONObject(updates.status())); } catch(Exception error) { platformResult(id,false,error.toString()); } });
         }
-        public void downloadUpdate(String id) { runOnUiThread(() -> {
-            try { updates.startDownload(); platformResult(id,true,new JSONObject(updates.status())); }
+        public void downloadUpdate(String id, String downloadId) { runOnUiThread(() -> {
+            try { updates.startDownload(downloadId); platformResult(id,true,new JSONObject(updates.status())); }
             catch(Exception error) { platformResult(id,false,error.toString()); }
         }); }
         public void installUpdate(String id) { runOnUiThread(() -> {
@@ -894,7 +979,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
     @Override public boolean onCreateOptionsMenu(Menu menu) { menu.add("运行诊断").setOnMenuItemClickListener(item -> { showDiagnostics(); return true; }); return true; }
     @Override public void onBackPressed() {
         if (web != null && web.exitFullscreen()) return;
-        if (web == null || clientReadyUrl.isEmpty() || runtimePanel.getVisibility() == View.VISIBLE) { super.onBackPressed(); return; }
+        if (web == null || clientReadyUrl.isEmpty() || runtimePanel.getVisibility() == View.VISIBLE) { leavePage(); return; }
         if (backPending) return;
         backPending = true;
         long generation = pageLoadGeneration;
@@ -903,10 +988,11 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
             if (web == null || isFinishing() || generation != pageLoadGeneration) return;
             if ("true".equals(consumed)) return;
             if (consumed != null && !"false".equals(consumed)) { showOperationFailure("无法确认网页是否已返回，请再次按返回键。"); return; }
-            if (web.canGoBack()) web.goBack();
-            else MainActivity.super.onBackPressed();
+            if (!computerSession && web.canGoBack()) web.goBack();
+            else leavePage();
         });
     }
+    void leavePage() { super.onBackPressed(); }
     private void setWebFullscreen(boolean active) {
         if (webFullscreen == active) return;
         webFullscreen = active;
@@ -976,7 +1062,7 @@ public final class MainActivity extends Activity implements HostRuntimeService.L
     }
     @Override protected void onDestroy() {
         finishMicrophoneRequest(false);
-        if (isFinishing()) diagnostics.sessionEnd();
+        if (isFinishing() && !computerSession) diagnostics.sessionEnd();
         updates.removeObserver(updateListener);
         pageLoadGeneration++;
         hideStartupProgress();

@@ -6,6 +6,7 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
 import { browserThemeCss } from '../helpers/browserTheme.js';
+import { dshBrowserClientModules } from '../../../../tests/helpers/dshTestClientModules.mjs';
 const require = createRequire(import.meta.url);
 const { build } = createRequire(require.resolve('vite/package.json'))('esbuild');
 it('keeps roleplay surfaces flush, independent, and readable in both desktop and mobile settings', async () => {
@@ -13,7 +14,7 @@ it('keeps roleplay surfaces flush, independent, and readable in both desktop and
   try {
     await build({ entryPoints: ['apps/web/tests/browser/roleplay-style.fixture.jsx'], outfile: resolve(directory, 'fixture.js'), bundle: true,
       format: 'iife', jsx: 'automatic', alias: { '@shared': resolve('packages/shared/src') }, define: { 'process.env.DSH_CLIENT_TITLE': '"ElecKoi"', 'process.env.NODE_ENV': '"production"' },
-      loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file', '.png': 'file', '.svg': 'file' }, logLevel: 'silent' });
+      loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file', '.png': 'file', '.svg': 'file' }, logLevel: 'silent', plugins: [dshBrowserClientModules] });
     await writeFile(resolve(directory, 'theme.css'), browserThemeCss());
     const html = resolve(directory, 'fixture.html'), report = resolve(directory, 'report.json');
     await writeFile(html, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="fixture.css"><style>
@@ -26,6 +27,14 @@ it('keeps roleplay surfaces flush, independent, and readable in both desktop and
     await promisify(execFile)(require('electron'), [resolve('apps/web/tests/browser/roleplay-style.probe.cjs'), html, report, ...(output ? [output] : [])], { env, windowsHide: true, timeout: 55000 });
     if (output) await copyFile(report, resolve(output, 'verified.json'));
     const result = JSON.parse(await readFile(report, 'utf8'));
+    for (const edit of result.mobileEdits) {
+      const detail = JSON.stringify(edit);
+      expect(edit.focused, detail).toBe(false);
+      expect(edit.hiddenTail, detail).toBeLessThanOrEqual(1);
+      expect(edit.save, detail).toBeLessThanOrEqual(edit.composer);
+      expect(Math.abs(edit.save - edit.pencil), detail).toBeLessThanOrEqual(2);
+      expect(Math.abs(edit.closed - edit.pencil), detail).toBeLessThanOrEqual(2);
+    }
     expect(result.errors).toEqual([]);
     expect(result.initial).toEqual({backdrop:false,bubbles:true});
     expect(result.widthDrags).toHaveLength(8);

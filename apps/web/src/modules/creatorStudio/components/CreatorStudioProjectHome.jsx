@@ -1,3 +1,4 @@
+import { assetSrc } from '../../../app/services/assets.js';
 import { productLocaleTag } from '../../../app/i18n/productCopy.js';
 import { sourceText } from "../../../app/i18n/productCopy.js";
 import { localizeUiCopy } from "../../../app/i18n/productCopy.js";
@@ -55,7 +56,7 @@ function formatProjectTime(value, tUi = sourceText) {
 }
 
 function ProjectPreview({ project }) {
-  if (project.coverImage) return <img src={project.coverImage} alt="" draggable="false" />;
+  if (project.coverImage) return <img src={assetSrc(project.coverImage)} alt="" draggable="false" />;
   return <span className="creator-studio-project-fallback" aria-hidden="true"><Folder size={30} /></span>;
 }
 

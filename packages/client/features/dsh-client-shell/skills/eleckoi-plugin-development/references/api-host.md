@@ -1638,6 +1638,14 @@ Source: [`packages/client/features/dsh-client-roleplay/src/host/setting-selectio
  * @returns 操作结果，结构见返回类型；失败抛出错误。
  */
 @Remote status(): ElecKoiHostStatus
+
+/**
+ * 在当前设备管理局域网连接。只有原生本机窗口持有控制凭据。
+ * @param key 本机窗口凭据。
+ * @param address 省略时查询，空串关闭；桌面选择网卡，安卓提供扫码连接信息。
+ * @returns 可用地址和当前连接。
+ */
+@Remote async localConnection(key: string, address?: string): Promise<{ addresses: { name: string; address: string }[]; active: string }>
 ```
 
 Types: [ElecKoiHostStatus](types-host.md#eleckoihoststatus)
