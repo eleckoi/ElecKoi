@@ -31,7 +31,7 @@ android {
         applicationId = "com.eleckoi.app"
         minSdk = 27
         targetSdk = 35
-        versionCode = 36
+        versionCode = 37
         versionName = "0.3.18"
         ndk { abiFilters += "arm64-v8a" }
     }

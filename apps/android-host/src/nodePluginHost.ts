@@ -2,6 +2,7 @@ import { createInterface } from 'node:readline'
 import { startPluginHostApplication, type PluginHostApplication } from './pluginHostApplication'
 import { loadNodeHostConfiguration, nodeHostPackageManager, preparePluginHost } from './pluginHostConfiguration'
 import { disableAndroidUserPlugins } from './androidPluginRecovery'
+import { claimAndroidHome } from './androidCredentialLock'
 import {
   HOST_CONTROL_PROTOCOL_VERSION, HOST_CONTROL_STDOUT_PREFIX, isParentHostMessage,
   type ChildHostMessage
@@ -23,6 +24,8 @@ async function main(): Promise<void> {
     throw new DesktopError(ELECKOI_FAILURE_CODES.inputInvalid, 'Usage: node eleckoi-host.mjs --config /absolute/path/runtime-config.json [--disable-user-plugins]', { field: 'argv' })
   }
   const config = loadNodeHostConfiguration(args[1]!)
+  // Keep ownership until process exit, including profile recovery and shutdown.
+  await claimAndroidHome(config.homeRoot)
   if (args[2] === '--disable-user-plugins') {
     const backupPath = await disableAndroidUserPlugins(config.homeRoot)
     await send({ type: 'profile-recovered', ...(backupPath === undefined ? {} : { backupPath }) })

@@ -255,7 +255,10 @@ try {
     await coldPersistence.plugin(JsonlSessionPersistence, { root: join(root, 'data', 'sessions'), compression: 'none' })
     await assert.rejects(coldPersistence.sessionPersistence.open(legacySessionId, 'read'), SessionFormatUnsupportedError)
   } finally { await coldPersistence.fiber.dispose() }
+  // Simulate a previous Host exiting between exclusive create and the PID write.
+  writeFileSync(join(root, 'home', '.credentials.yaml.lock'), '', { flag: 'wx' })
   const second = await connect()
+  assert.equal((await second.call('credentials/describe', { refs: [credentialRef] }))[credentialRef].configured, true)
   assert.equal(readFileSync(legacyPath, 'utf8'), legacyBytes)
   await assert.rejects(second.call('session/projections', { request: { sessionId: legacySessionId } }),
     /session\/projections/)

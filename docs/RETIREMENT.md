@@ -12,6 +12,11 @@
 
 ## 启动、打开或保存时的一次性整理
 
+### 安卓凭据空锁
+
+- [安卓 Host 启动入口](../apps/android-host/src/androidCredentialLock.ts) 在加载插件前独占应用私有 home。DSH 0.3.0-rc.2 独占创建锁后、写入进程号前中断会留下空文件，官方接管要求完整的进程号。只移除复查仍是同一份的零字节普通单链接锁，不读取凭据，不改有内容的锁。
+- **退役条件**　锁定的 DSH 可直接恢复旧空锁，并通过并发写入保护及中断后冷启动回归。一起删除本模块、nodePluginHost 调用、android-credential-lock 专项测试和 probe-host 冷启动空锁夹具。
+
 ### 数据库打开时的额外整理
 
 - **[开发 v2、v6 同版本整理](../packages/host/product-data/src/storage/sqlite/installSchema.ts)**
