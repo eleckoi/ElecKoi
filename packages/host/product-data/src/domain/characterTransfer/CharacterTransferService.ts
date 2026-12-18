@@ -261,16 +261,26 @@ export class CharacterTransferService {
   private commitItems(items: PreparedItem[]): CharacterImportResult {
     const importedCharacterIds: string[] = []
     const failedMessages: string[] = []
+    let firstFailure: unknown
     for (const item of items) {
       if (!item.decoded) continue
       try {
         const characterId = this.importOne(item.decoded)
         importedCharacterIds.push(characterId)
       } catch (error) {
+        if (!failedMessages.length) firstFailure = error
         failedMessages.push(`${item.decoded.packageData.character.name}：${error instanceof Error ? error.message : '导入失败'}`)
       }
     }
-    if (!importedCharacterIds.length) throw new DesktopError(ELECKOI_FAILURE_CODES.dataShapeInvalid, failedMessages[0] || '没有可导入的角色卡', { what: '角色卡' })
+    if (!importedCharacterIds.length) {
+      if (firstFailure && typeof firstFailure === 'object') {
+        if ('isDSHRemoteError' in firstFailure && firstFailure.isDSHRemoteError === true) throw firstFailure
+        if ('syscall' in firstFailure && 'code' in firstFailure) {
+          throw new DesktopError(ELECKOI_FAILURE_CODES.ioFailed, failedMessages[0]!, { operation: 'write' })
+        }
+      }
+      throw new DesktopError(ELECKOI_FAILURE_CODES.dataShapeInvalid, failedMessages[0] || '没有可导入的角色卡', { what: '角色卡' })
+    }
     const collection = this.characters.select(importedCharacterIds[0]!)
     return { collection, importedCharacterIds, failedMessages }
   }

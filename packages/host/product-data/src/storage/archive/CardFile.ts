@@ -5,11 +5,12 @@ export class CardFile {
   constructor(readonly path: string, readonly size: number, readonly hash?: string) {}
 
   install(destination: string) {
-    // Preview and owner normally share the same private volume. Link the verified
-    // file during the transaction; releasing the preview removes only its link.
+    // Android can deny link with EACCES even on the same private volume.
+    // Reuse the verified file where possible, otherwise copy it exclusively
+    // without buffering or hashing its contents again.
     try { linkSync(this.path, destination) }
     catch (error) {
-      if (!['EXDEV', 'EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EMLINK'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
+      if (!['EXDEV', 'EPERM', 'EACCES', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EMLINK'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
       copyFileSync(this.path, destination, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE)
     }
   }

@@ -1,6 +1,6 @@
 import { characterExportRoot } from './helpers/characterExportRoot'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { copyFileSync, linkSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, isAbsolute } from 'node:path'
 import * as Cordis from '@deepseek-ai/cordis'
@@ -13,6 +13,11 @@ import { readZipEntries } from '../src/storage/archive/readZipEntries'
 import { CURRENT_SCHEMA_VERSION } from '../src/storage/sqlite/schemaVersion'
 import { LocalMediaStore } from '@eleckoi/dsh-product-data/media'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('node:fs', async importOriginal => {
+  const fs = await importOriginal<typeof import('node:fs')>()
+  return { ...fs, linkSync: vi.fn(fs.linkSync), copyFileSync: vi.fn(fs.copyFileSync) }
+})
 
 const cleanups: Array<() => void | Promise<void>> = []
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); vi.unstubAllEnvs() })
@@ -183,6 +188,55 @@ describe('character asset library', () => {
     const imported = target.data.commitCharacterImports(preview.token).importedCharacterIds[0]!
     expect(readFileSync(target.data.characterAssets().readAsset(imported, asset.id).path).equals(Buffer.alloc(asset.size, 9))).toBe(true)
     expect(readdirSync(staging)).toHaveLength(0)
+  })
+
+  it.each(['png', 'zip'] as const)('imports %s resources and frontend when Android denies hard links', async format => {
+    const source = await host(), target = await host()
+    source.data.createCharacter({ id: 'source', name: 'Synthetic card' })
+    const asset = upload(source.data.characterAssets(), 'source', 'clip.mp4', Buffer.from('synthetic video'))
+    const html = '<main>Synthetic page</main>'
+    source.data.frontendProjects().importProject({ scope: 'character', characterId: 'source' },
+      { files: [{ path: 'index.html', content: html }] })
+    const signal = new AbortController().signal
+    const blocks: Uint8Array[] = []
+    for await (const chunk of source.data.streamCharacterExport('source', format, signal)) blocks.push(chunk)
+    const bytes = Buffer.concat(blocks)
+    const preview = async () => {
+      const transfer = target.data.startCharacterUpload('eleckoi')
+      try {
+        await transfer.receive('card.' + format, bytes.length, (async function* () { yield bytes })(), signal)
+        const result = transfer.preview()
+        expect(result.items[0]?.importable).toBe(true)
+        return result.token
+      } finally { transfer.dispose() }
+    }
+    const staging = join(target.data.characterAssets().root, 'uploads')
+    const before = target.data.readCharacters()
+    const link = vi.mocked(linkSync), copy = vi.mocked(copyFileSync)
+    const denied = (syscall: string) => Object.assign(Error('Permission denied'), { code: 'EACCES', syscall })
+    try {
+      link.mockImplementation(() => { throw denied('link') })
+      const failed = await preview()
+      copy.mockImplementationOnce(() => { throw denied('copyfile') })
+      expect(() => target.data.commitCharacterImports(failed)).toThrowError(expect.objectContaining({
+        code: 'eleckoi/io/failed', details: { operation: 'write' }
+      }))
+      expect(target.data.readCharacters()).toEqual(before)
+      expect(readdirSync(staging)).toHaveLength(0)
+
+      const token = await preview()
+      copy.mockClear()
+      const id = target.data.commitCharacterImports(token).importedCharacterIds[0]!
+      expect(copy).toHaveBeenCalledTimes(2)
+      expect(readFileSync(target.data.characterAssets().readAsset(id, asset.id).path, 'utf8')).toBe('synthetic video')
+      const owner = { scope: 'character' as const, characterId: id }
+      const frontends = target.data.frontendProjects(), project = frontends.workspace(owner).projects[0]!
+      expect(frontends.readFile(owner, project.id, 'index.html').content).toBe(html)
+      expect(readdirSync(staging)).toHaveLength(0)
+    } finally {
+      link.mockReset()
+      copy.mockReset()
+    }
   })
 
   it('removes interrupted uploads, failed confirmations and abandoned files without changing the library', async () => {
