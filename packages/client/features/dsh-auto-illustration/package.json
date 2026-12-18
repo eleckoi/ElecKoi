@@ -28,11 +28,11 @@
     }
   },
   "engines": {
-    "dsh": "0.3.0-rc.2"
+    "dsh": "0.3.0-rc.4"
   },
   "dependencies": {
-    "@deepseek-ai/dsh-credentials": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-llm": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-credentials": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.4",
     "@eleckoi/dsh-product-data": "workspace:*",
     "@eleckoi/dsh-product-api": "workspace:*",
     "zod": "4.6.6",

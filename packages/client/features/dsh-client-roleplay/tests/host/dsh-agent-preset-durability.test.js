@@ -8,7 +8,10 @@ import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import { imageOffloadProjection } from '@deepseek-ai/dsh-compaction-image-offload/projection'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import AgentPresetRegistry from '@deepseek-ai/dsh-agent-preset-registry'
-import SessionStore, { Session, SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore, { Session } from '@deepseek-ai/dsh-session-store'
+import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import { buildSessionHeader, checkSessionLog, SessionId } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { rewindDshSession } from '@eleckoi/dsh-runtime'
@@ -48,6 +51,7 @@ describe('DSH Agent preset durability', () => {
     const id = SessionId('synthetic-session')
     let dispose
     try {
+      await ctx.plugin(PersistedSessionDataService)
       await ctx.plugin(SessionStore)
       ctx.sessions.registerMessageProjection(imageOffloadProjection)
       await ctx.plugin(SessionProjectionRegistry)
@@ -55,7 +59,13 @@ describe('DSH Agent preset durability', () => {
       await ctx.plugin(Loader)
       await ctx.plugin(AgentPresetRegistry, { default: 'eleckoi-active' })
       ctx.provide('agents', { create: vi.fn(), resume: vi.fn(), get: vi.fn(), admitActivation: vi.fn(() => () => {}) })
-      const session = ctx.sessions.create(id, { meta: { cwd: directory, agentPreset: legacyId } })
+      const restore = (header, events, inheritedEventCount) => {
+        const log = checkSessionLog(id, header, events, inheritedEventCount, 'snapshot')
+        return Session.fromData(new ArraySessionData(log, ctx.sessionData), {
+          mode: 'restore', projections: ctx.sessions.messageProjections,
+        })
+      }
+      const session = restore(buildSessionHeader(id, { cwd: directory, agentPreset: legacyId }), [])
       session.append('turn/start', { turn: 1 })
       const attachment = { attachmentId: AttachmentId(`sha256:${'b'.repeat(64)}`), mediaType: 'image/png', bytes: 68, width: 1, height: 1 }
       const input = session.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'Synthetic retained input' }, { type: 'image', attachment }], source: { kind: 'user' } }), { surfaceOp: 'append' })
@@ -72,7 +82,7 @@ describe('DSH Agent preset durability', () => {
         try { return { ...(await h.read()), header: h.header, inheritedEventCount: h.inheritedEventCount } } finally { await h.close() }
       }
       const originalStored = await read()
-      const plugin = { name: 'synthetic-preset-bridge', inject: ['agents', 'agentPresets', 'sessions', 'sessionPersistence'], apply: applyAgentPresetBridge }
+      const plugin = { name: 'synthetic-preset-bridge', inject: ['agents', 'agentPresets', 'sessions', 'sessionData', 'sessionPersistence'], apply: applyAgentPresetBridge }
       const bridge = ctx.plugin(plugin)
       await bridge
       dispose = () => bridge.dispose()
@@ -82,7 +92,7 @@ describe('DSH Agent preset durability', () => {
       const migrated = await read()
       expect(migrated.header).toEqual(originalStored.header)
       expect(migrated.events.slice(0, original.length)).toEqual(original)
-      expect(Session.fromRestore(id, migrated.events, migrated.header, migrated.inheritedEventCount, migrated.eventState, ctx.sessions.messageProjections)
+      expect(restore(migrated.header, migrated.events, migrated.inheritedEventCount)
         .deriveMessages()[0].content).toContainEqual({ type: 'image', attachment, offloaded: true })
       expect(migrated.events.at(-1)).toMatchObject({ type: 'agent-preset/selected', data: { agentPreset: 'eleckoi-active' } })
       expect(JSON.parse(readFileSync(snapshotFile, 'utf8'))).toMatchObject({ conversationId: 'synthetic-conversation', mountedPresetId: 'eleckoi-active' })
@@ -99,7 +109,7 @@ describe('DSH Agent preset durability', () => {
           const writer = await ctx.sessionPersistence.open(id, 'write')
           try {
             const { events } = await writer.read()
-            const next = Session.create(id, events, writer.header, writer.inheritedEventCount)
+            const next = restore(writer.header, events, writer.inheritedEventCount)
             next.append('turn/start', { turn: 1 })
             inputSeq = next.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'Synthetic replacement input' }], source: { kind: 'user' } }), { surfaceOp: 'append' }).seq
             next.append('turn/end', { turn: 1, reason: { kind: 'completed' } })

@@ -25,23 +25,28 @@ export async function prepareCharacterImport(ready, cookie, source, displayName,
     await remote
     const unmount = await ctx.remote.$mount(productRemote)
     try {
+      const signal = AbortSignal.timeout(15000)
       const stream = ctx.remote.eleckoiCharacters.prepareImport(
-        [{ displayName, size: bytes.length }], source, AbortSignal.timeout(15000))
-      let offset = 0
+        [{ displayName, size: bytes.length }], source, signal)
+      let uploaded = false
       let ended = false
       let preview
       try {
         for await (const frame of stream) {
-          if (frame.kind === 'read') {
-            assert(!ended)
+          if (frame.kind === 'upload') {
+            assert(!uploaded && !ended && frame.ticket)
             assert.equal(frame.fileIndex, 0)
-            assert.equal(frame.offset, offset)
-            assert(frame.length > 0 && offset + frame.length <= bytes.length)
-            stream.send(bytes.subarray(offset, offset + frame.length).toString('base64'))
-            offset += frame.length
+            assert.equal(frame.url, '/api/eleckoi/character-import')
+            const result = await fetch(new URL(frame.url, origin), {
+              method: 'POST', redirect: 'error', body: bytes, signal,
+              headers: { cookie, origin, 'sec-fetch-site': 'same-origin',
+                'content-type': 'application/octet-stream', 'X-ElecKoi-Upload': frame.ticket },
+            })
+            assert.equal(result.status, 204)
+            uploaded = true
+            stream.send(frame.ticket)
           } else if (frame.kind === 'end') {
-            assert(!ended)
-            assert.equal(offset, bytes.length)
+            assert(uploaded && !ended)
             stream.end()
             ended = true
           } else {

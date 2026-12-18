@@ -1,15 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { load, dump } from 'js-yaml'
-import { entryListSchema } from '@deepseek-ai/cordis-plugin-include'
+import { parseEntryYaml, stringifyEntryYaml } from '@deepseek-ai/cordis-plugin-include'
 import { describe, expect, it } from 'vitest'
 import { creatorComposition } from '../../src/host/composition.mjs'
 import { ELECKOI_FAILURE_CODES } from '@eleckoi/dsh-product-api'
 
 const require = createRequire(import.meta.url)
-const patch = load(readFileSync(require.resolve('@deepseek-ai/dsh-web-app/presets/cordis.patch.yml'), 'utf8'), { schema: entryListSchema })
+const patch = parseEntryYaml(readFileSync(require.resolve('@deepseek-ai/dsh-web-app/presets/cordis.patch.yml'), 'utf8'))
 const official = patch[0].insert[0].config.plugins
-const document = { content: dump(official, { schema: entryListSchema, noRefs: true }) }
+const document = { content: stringifyEntryYaml(official) }
 const product = [
   { id: 'compaction', name: 'cordis:group', config: [{ id: 'compaction-basic', name: '@deepseek-ai/dsh-compaction-basic', config: { retainTokens: 0 } }] },
   { id: 'agent-instructions', name: '@deepseek-ai/dsh-agent-instructions', config: { maxBytes: Number.MAX_SAFE_INTEGER } },

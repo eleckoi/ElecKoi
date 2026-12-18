@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
+import { browserThemeCss, clientStyleStaticText } from '../helpers/browserTheme.js';
+import { dshBrowserClientModules } from '../../../../tests/helpers/dshTestClientModules.mjs';
 
 const require = createRequire(import.meta.url);
 const { build } = createRequire(require.resolve('vite/package.json'))('esbuild');
@@ -17,7 +19,7 @@ it('keeps official chat controls and extension content on their shared layout tr
       bundle: true, format: 'iife', jsx: 'automatic', logLevel: 'silent',
       alias: { '@shared': resolve('packages/shared/src') },
       loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file', '.png': 'file', '.svg': 'file' },
-      plugins: [{ name: 'official-chat-fixture', setup(build) {
+      plugins: [dshBrowserClientModules, { name: 'official-chat-fixture', setup(build) {
         build.onResolve({ filter: /^official-chat-fixture$/ }, () => ({ path: 'official-chat-fixture', namespace: 'chat-fixture' }));
         build.onLoad({ filter: /.*/, namespace: 'chat-fixture' }, () => ({ resolveDir: resolve('.'), contents: `
           import * as React from 'react'; import * as jsxRuntime from 'react/jsx-runtime'; import * as ReactDOM from 'react-dom';
@@ -27,7 +29,7 @@ it('keeps official chat controls and extension content on their shared layout tr
           ${source.replace('window.__ModuleLoader__.load(', 'captureModule(')
             .replace('return module.exports', 'return { ...module.exports, ChatView, ChatFlow };')}
           const modules = { '@tanstack/react-virtual': virtual, react: React, 'react/jsx-runtime': jsxRuntime, 'react-dom': ReactDOM,
-            '@deepseek-ai/dsh-client-store': store, '@deepseek-ai/dsh-client-ui-primitives': primitives };
+            '@deepseek-ai/dsh-client-store': store, '@deepseek-ai/dsh-client-ui-primitives/client': primitives };
           const { ChatView: OfficialChatView, ChatFlow } = registration.factory(Object.assign(name => { if (!(name in modules)) throw new Error(name); return modules[name]; }, { asset: name => name }));
           export function ChatView(props) {
             return React.createElement(OfficialChatView, { ...props, renderSlot: (name, owner, options) => {
@@ -40,7 +42,9 @@ it('keeps official chat controls and extension content on their shared layout tr
       } }],
     });
     const htmlPath = resolve(directory, 'fixture.html'), reportPath = resolve(directory, 'report.json');
-    await writeFile(htmlPath, `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="fixture.css">
+    await writeFile(htmlPath, `<!doctype html><html><head><meta charset="utf-8"><style>${browserThemeCss()}</style>
+      <style data-plugin="@deepseek-ai/dsh-client-ui-chat">${clientStyleStaticText(source, 'ChatView')}</style>
+      <link rel="stylesheet" href="fixture.css">
       <style>html,body,#root{height:100%;margin:0}*{box-sizing:border-box}.chat-panel{height:100%;--chat-window-resize-edge-inset:0px}
       .chat-conversation-body{flex:1;min-height:0;display:flex}.synthetic-message{height:96px;padding:12px}
       [data-conversation-frame]{display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);flex:1;min-height:0;

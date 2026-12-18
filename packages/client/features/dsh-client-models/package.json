@@ -27,7 +27,7 @@
   },
   "description": "通过 DSH Settings、Credentials 和 Remote 管理模型配置并提供模型选择。",
   "engines": {
-    "dsh": "0.3.0-rc.2"
+    "dsh": "0.3.0-rc.4"
   },
   "eleckoi": {
     "developerInterfaces": [
@@ -65,10 +65,10 @@
     ]
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "3.20.0",
-    "@deepseek-ai/dsh-api-remotes": "0.3.0-rc.2",
+    "@deepseek-ai/schemastery": "3.20.1",
+    "@deepseek-ai/dsh-api-remotes": "0.3.0-rc.4",
     "@eleckoi/dsh-product-api": "workspace:*",
-    "@deepseek-ai/dsh-settings": "0.3.0-rc.2",
-    "@deepseek-ai/cordis": "4.2.0"
+    "@deepseek-ai/dsh-settings": "0.3.0-rc.4",
+    "@deepseek-ai/cordis": "4.2.1"
   }
 }

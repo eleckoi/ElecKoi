@@ -450,7 +450,9 @@ describe('agent preset repository', () => {
     expect(saved.roleplayPlan.steps).toEqual(['读取当前设定', '输出最终正文'])
     expect(repository.runtimeSelection().roleplayPlan.steps).toEqual(['读取当前设定', '输出最终正文'])
     expect(repository.disabledToolGroupIds()).not.toContain('builtin:web')
-    expect(repository.disabledToolGroupIds()).toEqual(saved.toolGroups.filter(group => !group.enabled).map(group => group.id))
+    expect(repository.disabledToolGroupIds()).toEqual([
+      ...saved.toolGroups.filter(group => !group.enabled).map(group => group.id), 'plugin-tool:cua_run_code'
+    ])
     expect(repository.runtimeContext()?.entries.some((entry) => entry.kind === 'history_compaction')).toBe(false)
     expect(repository.runtimeContext()?.entries.find((entry) => entry.kind === 'hidden_tool_timeline')).toMatchObject({
       content: expect.stringContaining('eleckoi_read_setting_files')

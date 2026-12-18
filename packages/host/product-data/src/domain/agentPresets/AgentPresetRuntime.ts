@@ -35,6 +35,10 @@ export function projectAgentPresetRuntimeContext(
 
 export function disabledAgentPresetToolGroupIds(preset: AgentPreset): string[] {
   const disabled = preset.toolGroups.filter((group) => !group.enabled || (group.source === 'extension' && !group.included)).map((group) => group.id)
+  // DSH enables computer use by default. Roleplay presets must opt in explicitly.
+  if (preset.purpose === 'roleplay' && !preset.toolGroups.some(group => group.id === 'plugin-tool:cua_run_code' && group.included && group.enabled)) {
+    disabled.push('plugin-tool:cua_run_code')
+  }
   return [...new Set(disabled)]
 }
 

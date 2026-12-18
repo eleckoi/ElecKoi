@@ -106,6 +106,7 @@ export async function apply(ctx) {
     const preset = productData.readAgentPreset(catalog.activePresetIds.roleplay)
     if (preset.purpose !== 'roleplay') throw productFailure(ELECKOI_FAILURE_CODES.statePrecondition, '当前全局预设不是角色对话预设。', { what: '选择全局角色对话预设' })
     const disabledGroupIds = preset.toolGroups.filter(group => !group.included || !group.enabled).map(group => group.id)
+    if (!preset.toolGroups.some(group => group.id === 'plugin-tool:cua_run_code')) disabledGroupIds.push('plugin-tool:cua_run_code')
     materializeAgentPreset(presetRoot, templatePath, { ...preset, versionId: preset.activeVersionId }, { disabledGroupIds }, {})
   }
   if (existsSync(activePath)) await registerActivePreset()

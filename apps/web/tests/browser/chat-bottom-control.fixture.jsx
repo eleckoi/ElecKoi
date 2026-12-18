@@ -43,7 +43,7 @@ const props = {
   useChatNode: (key, select = value => value) => select(useSyncExternalStore(subscribe, snapshot).nodes.get(key)),
   useChatNodeProcess: () => undefined, useChatGroup: () => undefined,
   useConversation: select => select({ views: { grouped: () => undefined } }),
-  useSessions: select => select({ byId: { 'synthetic-scroll-session': {} } }),
+  useSessions: select => select({ projectionsBySession: {}, byId: { 'synthetic-scroll-session': {} } }),
   useProjection: key => key === 'inbox' ? { 'next-step': empty } : undefined,
   usePresentation: select => select({ foldCompletedTurns: false, stepGrouping: 'none' }),
   useStore: select => select({ turnProcess: {} }), actions: { setTurnProcessOpen() {} }, t: key => key,

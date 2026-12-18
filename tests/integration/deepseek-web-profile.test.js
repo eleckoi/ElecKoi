@@ -628,6 +628,9 @@ it.each(['desktop', 'android'])('%s replaces the edited default Creator once and
   const tools = requests[0].tools
   const names = tools.map(tool => tool.name)
   expect(names).not.toContain('run_code')
+  if (platform === 'desktop' && ['win32', 'darwin'].includes(process.platform)) {
+    expect(names).toContain('cua_run_code')
+  }
   expect(names).not.toContain('eleckoi_roleplay_reply')
   expect(names).toEqual(expect.arrayContaining([
     'eleckoi_list_toolsets', 'eleckoi_describe_toolset', 'eleckoi_call_capability',

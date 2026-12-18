@@ -20,13 +20,13 @@ PC 预设说明与更新记录的编辑复用公开 `EditorWritingBoard`，同�
 
 变量配置由角色素材库独占保存；编辑器的当前版本只表示编辑对象，开场白只提供新建会话的初始关联，之后可在当前会话的「变量查看与管理」选择或取消关联；未关联的旧会话也可直接选用本角色版本。变量工具每次调用经 `readConversationVariableContext` 读取该版本的最新目录、类型、默认值、说明、规则和校验，本轮上下文仅保存候选值，不持有生产配置副本。`defaultStateJson` 属于实时配置，聊天开局及楼层快照只用于初始记录、回看和回退。新增定义可读取默认值，未存储的当前值明确为缺失；不自动复活工具已删除的字段。补丁提交前同时核对共享候选值和最新配置，修改期间发生变化则返回可重试冲突，不覆盖新状态。关联版本缺失不阻断聊天或导入，不自动改用编辑器选中的其他版本，已有值和历史保留；恢复相同版本编号后重新使用其最新配置。
 
-当前仓库锁定 `deepseek-ai/deepseek-harness` `0.3.0-rc.2`，提交 `3c8592f5417a5cb74e52832ac656260f3a3b58ee`。核对架构和行为时使用这个**精确提交**的官方源码，而不是浮动的 `master`、旧版文档或 ElecKoi 的临时实现：
+当前仓库锁定 `deepseek-ai/deepseek-harness` `0.3.0-rc.4`，提交 `22a53e17f6b4c38096bfa655da76c46f2f9887b3`。核对架构和行为时使用这个**精确提交**的官方源码，而不是浮动的 `master`、旧版文档或 ElecKoi 的临时实现：
 
 变量存档同时保存值和来源身份：作者定义引用版本编号、条目编号及所属容器，运行时新增项保存自己的稳定身份与容器归属。工具目录由最新定义及当前状态中有明确运行时来源的项组成；不比较旧配置、不扫描未归属旧值补目录，也不保存删除黑名单。同一身份改名保留值，新身份同名不继承旧值；删除定义不清洗历史。值与身份一起提交、快照及回退，不将配置正文、规则或默认值复制进聊天。schema v17 升级及旧聊天归档 v1/v2 导入只在边界建立一次简单基线：沿会话保存的关联版本识别已声明字段（包括停用项），其他旧字段作为 runtime 保留，不追查历史来源。原始变量值及快照不重建，编辑器选中版本不参与；后续新写入才按明确来源和稳定身份处理。
 
-- [DSH 架构](https://github.com/deepseek-ai/deepseek-harness/blob/3c8592f5417a5cb74e52832ac656260f3a3b58ee/docs/architecture.zh.md)：Cordis、profile、bundle 与插件树。
-- [Web Client 架构](https://github.com/deepseek-ai/deepseek-harness/blob/3c8592f5417a5cb74e52832ac656260f3a3b58ee/docs/subsystems/web-client.zh.md)：Host、Remote、Client model、Slots 与 React。
-- [官方 Desktop](https://github.com/deepseek-ai/deepseek-harness/blob/3c8592f5417a5cb74e52832ac656260f3a3b58ee/apps/desktop/README.zh.md)：Electron 壳、受管 profile、Web Host、客户端资源及插件管理。
+- [DSH 架构](https://github.com/deepseek-ai/deepseek-harness/blob/22a53e17f6b4c38096bfa655da76c46f2f9887b3/docs/architecture.zh.md)：Cordis、profile、bundle 与插件树。
+- [Web Client 架构](https://github.com/deepseek-ai/deepseek-harness/blob/22a53e17f6b4c38096bfa655da76c46f2f9887b3/docs/subsystems/web-client.zh.md)：Host、Remote、Client model、Slots 与 React。
+- [官方 Desktop](https://github.com/deepseek-ai/deepseek-harness/blob/22a53e17f6b4c38096bfa655da76c46f2f9887b3/apps/desktop/README.zh.md)：Electron 壳、受管 profile、Web Host、客户端资源及插件管理。
 
 升级时先锁定同一上游发布批次的提交、包和构建产物，再把上述引用与本仓库的依赖一起更新。不同版本的官方文件不能混作一次架构依据。
 
@@ -161,7 +161,7 @@ PC 原生错误对话框与 Android 原生错误页面提供用户插件恢复�
 
 模型设置和插件覆写共用一份配置。恢复入口只按原顺序写回内置模型提供商、模型参数与默认模型的配置，保留条目名称约束，不重放用户插件插入、启停或注入指令。密钥引用随模型保留，恢复过程不读写 `.credentials.yaml` 或 home 级配置。若配置无法解析，保留原始备份并记录警告，不猜测旧备份。升级时对照 `dsh-base` 及产品模型设置实际写入的条目，运行 `plugin-startup-recovery.test.ts` 和 `dsh-model-profile-save.test.ts` 验证停用插件后仍能读取原密钥。
 
-桌面 Web 启动错误在进入官方 `dshDesktopBoot.failed(string)` 前保留原始说明、调用栈、错误码、自有详情、`cause` 与 `AggregateError.errors`。锁定 0.3.0-rc.2 的原入口只传 `Error.message`，对普通对象执行 `String(reason)`，会使详情变成 `[object Object]`；同版 `dsh-web-frontend` 的受管补丁只修正这一转换，不增加桥接方法或改变启动、恢复与插件启停语义。标准错误、跨窗口错误及 DOMException 保留已有的原始调用位置，缺少调用栈时不补造；重复／循环引用通过路径引用表示，诊断正文不截断。补丁在官方入口完整保留这些诊断后退役；升级须以实际发布的前端运行普通对象、标准错误与嵌套失败回归，不能仅验证格式化辅助函数。
+桌面 Web 启动错误在进入官方 `dshDesktopBoot.failed(string)` 前保留原始说明、调用栈、错误码、自有详情、`cause` 与 `AggregateError.errors`。锁定 0.3.0-rc.4 的原入口只传 `Error.message`，对普通对象执行 `String(reason)`，会使详情变成 `[object Object]`；同版 `dsh-web-frontend` 的受管补丁只修正这一转换，不增加桥接方法或改变启动、恢复与插件启停语义。标准错误、跨窗口错误及 DOMException 保留已有的原始调用位置，缺少调用栈时不补造；重复／循环引用通过路径引用表示，诊断正文不截断。补丁在官方入口完整保留这些诊断后退役；升级须以实际发布的前端运行普通对象、标准错误与嵌套失败回归，不能仅验证格式化辅助函数。
 
 Windows 安装器在应用启动前通过独立原生检查恢复随包可执行映像的正常完整性级别，覆盖主程序、锁定 Electron 运行库、卸载与更新辅助程序。检查器从安装器临时目录运行，只处理安装目录内明确列出的文件，拒绝链接文件与链接资源目录；不重设目录访问控制、不修改上级目录或用户数据，也不关闭浏览器沙箱。写入完整性标记所需的临时权限必须恢复，失败阻断安装完成。此修复不改变 DSH 的工作区授权语义，也不能阻止其他程序在安装后再次改写文件安全属性。
 
@@ -264,7 +264,7 @@ PC 工作区与角色聊天共用官方 Workspace 导航拥有的唯一前台 `m
 数据位置由它的权威所有者决定，不以“统一放数据库”为目标：
 
 - DSH 已有正式领域使用 DSH 自己的持久化合同：模型配置使用 settings/profile，密钥使用 `ctx.credentials`，聊天正文使用 Session 日志，bundle 选择使用 profile。
-- DSH 的 [`dsh-storage-sqlite`](https://github.com/deepseek-ai/deepseek-harness/blob/3c8592f5417a5cb74e52832ac656260f3a3b58ee/packages/storage/storage-sqlite/README.zh.md) 是 Host 侧的文档型 KV 后端：每个键保存一行 JSON，配合 `ctx.storageDomain` 提供 schema 校验、持久写入和进程内变更事件。简单、独立且按键读写的新增 Host 状态应优先评估这套正式合同。
+- DSH 的 [`dsh-storage-sqlite`](https://github.com/deepseek-ai/deepseek-harness/blob/22a53e17f6b4c38096bfa655da76c46f2f9887b3/packages/storage/storage-sqlite/README.zh.md) 是 Host 侧的文档型 KV 后端：每个键保存一行 JSON，配合 `ctx.storageDomain` 提供 schema 校验、持久写入和进程内变更事件。简单、独立且按键读写的新增 Host 状态应优先评估这套正式合同。
 - ElecKoi 的角色关系、聊天索引等关系型产品数据，在领域迁入 DSH Host 后由 Host Repository 独占 SQLite 写入；Client 和 Electron Main 不直接写。
 - 创作项目、导出文件和其他以目录为产品形态的数据保存在用户选择的文件目录；Host 只维护对应文件索引，不复制进 SQLite。
 - 页面加载状态、当前选择和生成中的临时状态留在 Client 内存，除非存在明确的重启恢复需求。
@@ -283,11 +283,11 @@ PC 工作区与角色聊天共用官方 Workspace 导航拥有的唯一前台 `m
 
 当前 `pnpm check:architecture` 检查目录、进程边界，并阻止已删除的 Desktop Gateway 业务桥回流；它仍不能代替真实 Host、Session 与插件生命周期验收。旧的 [桌面架构说明](history/ARCHITECTURE.md) 和私有知识库中的《ElecKoi Desktop 架构最终总纲》仅作历史索引。
 
-## 0.3.0-rc.2 当前批次
+## 0.3.0-rc.4 当前批次
 
-官方补丁以锁定提交的 `patchedDependencies` 为准，包括当前依赖图未解析的条目。`pnpm check:dsh-versions` 校验工作区和锁文件、官方原文摘要，以及 `pi-ai` 和安装器两个合并补丁中保留的官方改动。`pnpm check:dsh-runtime` 校验桌面运行依赖图及可选组合。更换版本时核对已安装文件，并通过真实 Electron Host 的旧聊天重开、重新生成和删除探针。升级范围见[官方发布说明](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.2)。
+官方补丁以锁定提交的 `patchedDependencies` 为准，包括当前依赖图未解析的条目。`pnpm check:dsh-versions` 校验工作区和锁文件、官方原文摘要，以及 `pi-ai` 和安装器两个合并补丁中保留的官方改动。`pnpm check:dsh-runtime` 校验桌面运行依赖图及可选组合。更换版本时核对已安装文件，并通过真实 Electron Host 的旧聊天重开、重新生成和删除探针。升级范围见[官方发布说明](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.4)。
 
-电脑操控由官方 `dsh-web-app` 的第二层装配，旧 `dsh-cua-bundle` 的启用状态由官方 profile 加载器迁移到设置行。Android 暂存去掉 Windows 和 macOS 提供程序，保留官方配置层及可手动启用的连接器插件。旧 `agent-loop.agents` 配置由锁定的官方运行时忽略，角色会话仍通过 `ctx.agents` 创建和恢复。聊天分支沿官方 `resolveAgent` 读取已创建会话的轮次，已分配数据的 Agent 工厂沿用产品已有的句柄协调，分支完成后可继续编辑或删除。
+电脑操控由官方 `dsh-web-app` 的第二层装配，旧 `dsh-cua-bundle` 的启用状态由官方 profile 加载器迁移到设置行。Windows 和 macOS 上的创作工作室沿用官方设置。角色对话预设须显式包含并启用 `plugin-tool:cua_run_code` 才允许操作电脑。该工具会在 Agent 自己的作用域注册，所以通过官方 `tools.setRoot` 同时约束工具列表和调用，覆盖插件延迟加载及重载。Android 暂存去掉 Windows 和 macOS 提供程序，保留官方配置层及可手动启用的连接器插件。旧 `agent-loop.agents` 配置由锁定的官方运行时忽略，角色会话仍通过 `ctx.agents` 创建和恢复。聊天分支沿官方 `resolveAgent` 读取已创建会话的轮次，已分配数据的 Agent 工厂沿用产品已有的句柄协调，分支完成后可继续编辑或删除。
 
 会话改写后由官方投影缓存从当前日志重建。角色和创作提示词随官方系统事件保存段落位置。桌面设置页复用官方 `settings.section.view` 工厂，角色聊天继续沿官方 Conversation 与 Chat 入口接入正文和输入区。
 

@@ -29,7 +29,7 @@
   },
   "description": "展示角色列表和资料，提供角色操作入口。",
   "engines": {
-    "dsh": "0.3.0-rc.2"
+    "dsh": "0.3.0-rc.4"
   },
   "eleckoi": {
     "developerInterfaces": [
@@ -276,7 +276,7 @@
     ]
   },
   "dependencies": {
-    "@deepseek-ai/cordis": "4.2.0",
+    "@deepseek-ai/cordis": "4.2.1",
     "@eleckoi/dsh-product-api": "workspace:*"
   }
 }

@@ -339,6 +339,10 @@ export function materializeAgentPreset(root, templatePath, preset, toolPolicy, m
   let plugins = parseYaml(composition)
   if (!Array.isArray(plugins)) throw productFailure(ELECKOI_FAILURE_CODES.dataShapeInvalid, 'DSH Agent 预设组合必须是插件列表。', { what: 'DSH Agent 预设组合' })
   if (mountedPresetId === ACTIVE_RUNTIME_PRESET_ID) {
+    plugins.push({
+      id: 'roleplay-tool-policy', name: '@eleckoi/dsh-client-roleplay/host/tool-policy.mjs',
+      config: { computerUse: !toolPolicy.disabledGroupIds.includes('plugin-tool:cua_run_code') }
+    })
     const compaction = plugins.find(plugin => plugin.id === 'compaction')
     if (!Array.isArray(compaction?.config)) throw productFailure(ELECKOI_FAILURE_CODES.dataShapeInvalid,
       '角色扮演预设缺少 DSH 压缩组。', { what: '角色扮演预设的压缩组' })

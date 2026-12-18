@@ -1,13 +1,27 @@
 /** Restricts preset-owned tool groups; other tools retain their DSH registration policy. */
 
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import { ROLEPLAY_REPLY_TOOL } from './roleplay-reply-tool.mjs'
 
 export const name = 'eleckoi-tool-policy'
 export const inject = ['tools']
 const activeRestrictions = new WeakMap()
 
-export function apply(ctx) {
-  return undefined
+// CUA is included in the Agent's own scope, which tools.restrict() cannot
+// mask. Use the DSH native root so both discovery and dispatch follow the
+// selected roleplay preset, even if the desktop provider loads later.
+export function apply(ctx, config) {
+  const root = new NativeToolRegistry()
+  if (config?.computerUse === true) {
+    ctx.tools.setRoot(root)
+    return
+  }
+  ctx.tools.setRoot({
+    register: root.register.bind(root),
+    include: root.include.bind(root),
+    get: (name, scope) => name === 'cua_run_code' ? undefined : root.get(name, scope),
+    getAll: scope => root.getAll(scope).filter(tool => tool.name !== 'cua_run_code')
+  })
 }
 
 export function applyDisabledPolicy(agentCtx, disabledGroupIds = [], registryTools) {

@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "upstreamCommit": "3c8592f5417a5cb74e52832ac656260f3a3b58ee",
+  "upstreamCommit": "22a53e17f6b4c38096bfa655da76c46f2f9887b3",
   "package": "@deepseek-ai/dsh-attachment-local",
-  "version": "0.3.0-rc.2",
+  "version": "0.3.0-rc.4",
   "file": "lib/index.js",
   "sourceSha256": "8eae0130e2c3f36352f3ce1aaeaed49c04886d9f77528d399612eafb06108fa9",
   "helpers": [

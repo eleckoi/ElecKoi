@@ -170,6 +170,8 @@ Vitest 默认最多两个工作进程，并保留文件隔离。一次只运行�
 
 ## 热路径人工复查
 
+- **会话工具策略**。复查基线为 DSH `0.3.0-rc.4`（`22a53e17`）。打开角色对话和创作工作室，连续生成、重新生成，并在同一会话卸载和重新加载工具。工具注册跟随 Agent 及插件生命周期，逐片段不重建注册。用 `dsh-tool-policy.test.js` 核对注册、释放及重新注册后的列表和调用权限，用 `probe-dsh-regeneration.mjs` 和 `deepseek-web-profile.test.js` 核对实际请求里的电脑操作工具，默认角色对话不提供、Windows 创作工作室按官方设置提供。
+
 - **角色卡导入导出**。复查基线为 `b5fc9eb2` 工作区修订。隔离库中用 1 GiB 不易压缩的资源、两个小资源、嵌套空目录和前端项目，分别从角色列表导出 PNG 和 ZIP，再把系统保存的文件导入空库。逐个比对大小、SHA-256、目录与前端文件。检查每个文件只发一次二进制请求，分块不重复读取资源目录、不重复生成预览，控制消息不含资源正文。通过 `character-assets.test.ts`、`dsh-client-characters.test.ts` 和 `character-import-dialog.test.jsx` 检查旧卡互读、上传中断、预览取消和写入失败，再核对暂存目录及原库。安卓系统保存窗口取消时检查没有发起文件下载。
 
 - **角色聊天富消息离屏和重载**。在 `4c1ca8de` 的工作区修订上，用 `rich-message-settling-browser.test.js` 在 400 和 1100 像素宽的窗口内双向滚动。核对离屏 iframe 已卸载、加载期间整行占位不变、卡片在 1800 与 1200 像素之间切换时下方消息位置稳定，连续小幅滚动不重建 iframe。用 `rich-message-presentation.test.jsx` 检查多卡和中断重载，用 `rich-message-frame.test.jsx` 检查十次相同高度不触发提交、一次变化只提交一次。真机复查时还要核对回看历史、跳转和跟随末尾互不干扰。

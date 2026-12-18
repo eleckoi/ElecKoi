@@ -25,15 +25,15 @@
     }
   },
   "dependencies": {
-    "@deepseek-ai/dsh-settings": "0.3.0-rc.2",
-    "@deepseek-ai/schemastery": "3.20.0",
+    "@deepseek-ai/dsh-settings": "0.3.0-rc.4",
+    "@deepseek-ai/schemastery": "3.20.1",
     "@eleckoi/dsh-product-api": "workspace:*",
     "@eleckoi/dsh-product-data": "workspace:*",
-    "@deepseek-ai/cordis": "4.2.0"
+    "@deepseek-ai/cordis": "4.2.1"
   },
   "description": "通过 DSH Settings 保存 ElecKoi 的显示偏好。",
   "engines": {
-    "dsh": "0.3.0-rc.2"
+    "dsh": "0.3.0-rc.4"
   },
   "eleckoi": {
     "developerInterfaces": [

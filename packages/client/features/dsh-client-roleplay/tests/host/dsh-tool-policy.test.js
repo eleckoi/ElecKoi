@@ -5,10 +5,28 @@ import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime, { defineTool } from '@deepseek-ai/dsh-tools'
 import { createScope } from '@deepseek-ai/dsh-scope'
-import { applyDisabledPolicy, withPluginTools } from '../../src/host/tool-policy.mjs'
+import { apply as installRoleplayPolicy, applyDisabledPolicy, withPluginTools } from '../../src/host/tool-policy.mjs'
 import { classify, filterDeclarations } from '../../../../../../apps/desktop/resources/dsh/tool-policy.mjs'
 
 describe('DSH character tool policy', () => {
+  it.each([false, true])('honors computerUse=%s for late provider registration and disposal', computerUse => {
+    let root
+    installRoleplayPolicy({ tools: { setRoot(registry) { root = registry } } }, { computerUse })
+    const output = { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] }
+    const tool = name => defineTool({ name, description: name, parameters: {}, output, execute: async () => 'ok' })
+    const reply = tool('eleckoi_roleplay_reply')
+    const cua = tool('cua_run_code')
+    root.register(reply)
+    expect(root.getAll()).toEqual([reply])
+    for (let i = 0; i < 2; i++) {
+      const dispose = root.register(cua)
+      expect(root.get(cua.name)).toBe(computerUse ? cua : undefined)
+      expect(root.getAll()).toEqual(computerUse ? [reply, cua] : [reply])
+      dispose()
+      expect(root.getAll()).toEqual([reply])
+    }
+  })
+
   it('exposes exact registration owners across scope shadows, restrictions, disposal and re-registration', async () => {
     const ctx = new Context()
     try {

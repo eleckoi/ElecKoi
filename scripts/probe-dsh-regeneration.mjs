@@ -46,9 +46,9 @@ initProfile(profile, [...PROFILE_TEMPLATES.web.bundles, ...ELECKOI_DESKTOP_BUNDL
 writeFileSync(join(profile, 'cordis.patch.yml'), JSON.stringify([
   { id: 'llm-pi-ai', config: { providers: {
     'synthetic-old': { api: 'openai-responses', baseURL: 'http://127.0.0.1:1/v1',
-      apiKeyEnv: 'ELECKOI_SYNTHETIC_PROBE_KEY', models: [{ id: 'example-old', contextWindow: 65536, maxTokens: 8192 }] },
+      apiKeyEnv: 'ELECKOI_SYNTHETIC_PROBE_KEY', models: [{ id: 'example-old', contextWindow: 131072, maxTokens: 8192 }] },
     'synthetic-current': { api: 'openai-responses', baseURL: `http://127.0.0.1:${model.address().port}/v1`,
-      apiKeyEnv: 'ELECKOI_SYNTHETIC_PROBE_KEY', models: [{ id: 'example-current', contextWindow: 65536, maxTokens: 8192 }] },
+      apiKeyEnv: 'ELECKOI_SYNTHETIC_PROBE_KEY', models: [{ id: 'example-current', contextWindow: 131072, maxTokens: 8192 }] },
   } } },
   { id: 'agent-default-model', config: { provider: 'synthetic-old', model: 'example-old' } },
 ]))
@@ -159,6 +159,12 @@ try {
   await second.call('eleckoiConversations/waitForGeneration', { conversationId: id, operationId: next.operationId })
   assert.equal(afterDelete.events.filter(event => event.type === 'user/message' && event.data.source.kind === 'user').length, 2)
   assert(!afterDelete.events.some(event => event.type === 'assistant/message' && event.data.message.content.some(block => block.text?.includes('Synthetic response 1'))))
+  assert(requests.length >= 2)
+  for (const request of requests) {
+    const tools = request.tools.map(tool => tool.name)
+    assert(tools.includes('eleckoi_roleplay_reply'))
+    assert(!tools.includes('cua_run_code'), 'Default character chats should not receive desktop computer use')
+  }
   await second.call('eleckoiConversations/delete', { conversationId: id })
   await assert.rejects(second.call('eleckoiConversations/details', { conversationId: id }))
   process.stdout.write('DSH Host passed old chat reopen, model preservation, regeneration, reply deletion, next send and conversation deletion.\n')

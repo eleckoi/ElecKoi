@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "upstream": {
     "repository": "https://github.com/deepseek-ai/deepseek-harness.git",
-    "commit": "3c8592f5417a5cb74e52832ac656260f3a3b58ee",
-    "version": "0.3.0-rc.2"
+    "commit": "22a53e17f6b4c38096bfa655da76c46f2f9887b3",
+    "version": "0.3.0-rc.4"
   },
   "transport": "authenticated-web-host",
   "entrypoint": "@deepseek-ai/dsh/package.json",
