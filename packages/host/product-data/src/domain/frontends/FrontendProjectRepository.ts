@@ -1,7 +1,8 @@
+import { CardFile, metadataBytes } from '@product-data/storage/archive/CardFile'
 import { readZipEntries } from '@product-data/storage/archive/readZipEntries'
 import type { CharacterAssetRepository, PortableCharacterAsset, CharacterAssetFolder } from '@product-data/domain/characterAssets'
 import { randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { statSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import { Zip, ZipDeflate } from 'fflate'
 import { FrontendIndex, type FrontendSection } from './FrontendIndex'
@@ -15,11 +16,11 @@ import { DesktopError } from '@shared/foundation/DesktopError'
 
 type Document = { [key: string]: FrontendValue }
 type Owner = { scope: FrontendScope; characterId?: string; settingsScope: FrontendSection; key: string }
-type Files = Record<string, Uint8Array>
+type Files = Record<string, Uint8Array | CardFile>
 // Resource paths are author data, including names such as "__proto__". The
 // convenience ZIP map functions use plain objects internally; streams preserve
 // each literal filename and also let us reject duplicate archive entries.
-function zipFiles(files: Files): Buffer {
+function zipFiles(files: Record<string, Uint8Array>): Buffer {
   const chunks: Uint8Array[] = []
   let completed = false
   const archive = new Zip((error, chunk, final) => {
@@ -90,6 +91,18 @@ export class FrontendProjectRepository {
       rmSync(path)
     }
   }
+  exportWorkspace(characterId: string): PortableFrontendWorkspace<Uint8Array | CardFile> {
+    const workspace = this.workspace({ scope: 'character', characterId })
+    return { projects: workspace.projects.map(project => {
+      const files = new Map<string, CardFile | Uint8Array>()
+      for (const name of project.files) {
+        const path = this.path(project.id, name)
+        files.set(name, new CardFile(path, statSync(path).size))
+      }
+      files.set(FRONTEND_MANIFEST_FILE, Buffer.from(JSON.stringify({ ...project.manifest, project: json(project) }), 'utf8'))
+      return { id: project.id, files: [...files].map(([path, content]) => ({ path, content, encoding: 'base64' as const })) }
+    }), selectedProjectId: workspace.selectedProjectId, messageRendererEnabled: workspace.messageRendererEnabled }
+  }
   portable(characterId: string): PortableFrontendWorkspace {
     const owner = { scope: 'character' as const, characterId }, workspace = this.workspace(owner)
     return { projects: workspace.projects.map(project => {
@@ -99,7 +112,7 @@ export class FrontendProjectRepository {
     }),
       selectedProjectId: workspace.selectedProjectId, messageRendererEnabled: workspace.messageRendererEnabled }
   }
-  withImportedCharacterOwner<T>(characterId: string, portable: PortableFrontendWorkspace | undefined, operation: (commit: () => void) => T): T {
+  withImportedCharacterOwner<T>(characterId: string, portable: PortableFrontendWorkspace<string | CardFile | Uint8Array> | undefined, operation: (commit: () => void) => T): T {
     if (!portable) return operation(() => {})
     if (!Array.isArray(portable.projects) || typeof portable.messageRendererEnabled !== 'boolean'
       || new Set(portable.projects.map(project => project.id)).size !== portable.projects.length
@@ -114,7 +127,7 @@ export class FrontendProjectRepository {
     try {
       return operation(() => {
         for (const project of portable.projects) {
-          this.importProject(owner, { files: project.files, select: project.id === portable.selectedProjectId })
+          this.execute('importProject', { ...owner, files: project.files, select: project.id === portable.selectedProjectId } as unknown as Document)
         }
         this.setMessageRenderer(owner, portable.messageRendererEnabled)
       })
@@ -268,7 +281,7 @@ export class FrontendProjectRepository {
     const value = this.index.get(PROJECTS, id)
     return value !== null && Array.isArray(object(value).files) && (object(value).files as FrontendValue[]).includes(name)
   }
-  private readFiles(project: FrontendProject): Files {
+  private readFiles(project: FrontendProject): Record<string, Uint8Array> {
     return Object.fromEntries(project.files.map(name => [name, this.readAsset(project.id, name).body]))
   }
   private fileInputs(input: FrontendValue | undefined): Files {
@@ -278,6 +291,7 @@ export class FrontendProjectRepository {
       const file = object(raw), name = this.name(file.path ?? file.name)
       if (Object.keys(files).some(path => path.toLowerCase() === name.toLowerCase())) throw new DesktopError(ELECKOI_FAILURE_CODES.lookupDuplicate, `Duplicate frontend file: ${name}`, { what: '前端文件' })
       if (file.encoding !== undefined && !['utf8', 'base64'].includes(String(file.encoding))) throw new DesktopError(ELECKOI_FAILURE_CODES.inputUnsupported, `Unknown file encoding: ${file.encoding}`, { what: '前端文件编码', expected: 'utf8、base64' })
+      if (file.content instanceof CardFile) { files[name] = file.content; continue }
       if (typeof file.content !== 'string') throw new DesktopError(ELECKOI_FAILURE_CODES.inputInvalid, `Frontend file content must be a string: ${name}`, { field: 'content' })
       files[name] = Buffer.from(file.content, file.encoding === 'base64' ? 'base64' : 'utf8')
     }
@@ -296,7 +310,7 @@ export class FrontendProjectRepository {
 
   private archiveManifest(files: Files): Document | undefined {
     if (!own(files, FRONTEND_MANIFEST_FILE)) return undefined
-    try { return object(JSON.parse(Buffer.from(files[FRONTEND_MANIFEST_FILE]!).toString('utf8'))) }
+    try { return object(JSON.parse(metadataBytes(files[FRONTEND_MANIFEST_FILE]!).toString('utf8'))) }
     catch (error) { throw new DesktopError(ELECKOI_FAILURE_CODES.dataShapeInvalid, `Invalid ${FRONTEND_MANIFEST_FILE}: ${error instanceof Error ? error.message : String(error)}`, { what: '前端清单' }) }
   }
   private manifest(raw: Document, scope: FrontendScope, files: ReadonlySet<string>, entryFile: string): FrontendManifest {
@@ -341,7 +355,9 @@ export class FrontendProjectRepository {
     try {
       for (const [name, body] of Object.entries(files)) {
         const destination = resolve(staging, 'writes', this.name(name))
-        mkdirSync(dirname(destination), { recursive: true }); writeFileSync(destination, body)
+        mkdirSync(dirname(destination), { recursive: true })
+        if (body instanceof CardFile) body.install(destination)
+        else writeFileSync(destination, body)
       }
       for (const name of [...Object.keys(files), ...deleted]) {
         const destination = this.path(project.id, name), backup = resolve(staging, 'backup', name)
@@ -398,7 +414,7 @@ export class FrontendProjectRepository {
       let portableFolders: CharacterAssetFolder[] = []
       if (own(files, ASSET_MANIFEST)) {
         if (owner.scope !== 'character' || !this.assets) throw new DesktopError(ELECKOI_FAILURE_CODES.inputUnsupported, '带角色资产的前端包必须导入角色作用域。', { what: '前端包作用域' })
-        const manifest = JSON.parse(Buffer.from(files[ASSET_MANIFEST]!).toString('utf8'))
+        const manifest = JSON.parse(metadataBytes(files[ASSET_MANIFEST]!).toString('utf8'))
         if (manifest.format !== 'eleckoi.frontend-assets' || manifest.version !== 1 || !Array.isArray(manifest.items)) throw new DesktopError(ELECKOI_FAILURE_CODES.dataShapeInvalid, '前端资产清单无效。', { what: '前端资产清单' })
         if (manifest.folders !== undefined && !Array.isArray(manifest.folders)) throw new DesktopError(ELECKOI_FAILURE_CODES.dataShapeInvalid, '前端文件夹清单无效。', { what: '前端资产清单' })
         portableFolders = manifest.folders ?? []
@@ -406,7 +422,7 @@ export class FrontendProjectRepository {
           if (typeof asset.id !== 'string' || !/^[a-f0-9-]{36}$/.test(asset.id)) throw new DesktopError(ELECKOI_FAILURE_CODES.dataShapeInvalid, '前端资产编号无效。', { what: '前端资产' })
           const path = ASSET_DIRECTORY + asset.id, bytes = files[path]
           if (!bytes) throw new DesktopError(ELECKOI_FAILURE_CODES.dataShapeInvalid, '前端包的素材文件缺失。', { what: '前端素材' })
-          delete files[path]; return { ...asset, data: Buffer.from(bytes).toString('base64') } as unknown as PortableCharacterAsset
+          delete files[path]; return { ...asset, data: metadataBytes(bytes).toString('base64') } as unknown as PortableCharacterAsset
         })
         delete files[ASSET_MANIFEST]
         if (Object.keys(files).some(path => path.startsWith(ASSET_DIRECTORY))) throw new DesktopError(ELECKOI_FAILURE_CODES.dataShapeInvalid, '前端包有未登记的素材。', { what: '前端素材' })

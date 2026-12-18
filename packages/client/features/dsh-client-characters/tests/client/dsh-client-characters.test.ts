@@ -41,145 +41,104 @@ function recordChanges() {
 }
 
 describe('DSH ElecKoi character client model', () => {
-  function exportCatalog(platform?: { saveBytes: ReturnType<typeof vi.fn> }) {
+  function exportCatalog(saveCharacterFile?: ReturnType<typeof vi.fn>) {
     let registration: any, catalog: any
-    const blobs: Blob[] = []
-    const anchors: any[] = []
-    const remoteExport = vi.fn()
-    const remotePrepare = vi.fn()
-    const revoke = vi.fn()
-    const timers: Array<() => void> = []
-    const document = {
-      body: { append: vi.fn() },
-      createElement: vi.fn(() => {
-        const anchor = { href: '', download: '', style: {}, click: vi.fn(), remove: vi.fn() }
-        anchors.push(anchor)
-        return anchor
-      }),
-    }
-    class ExportUrl extends URL {
-      static override createObjectURL(blob: Blob) { blobs.push(blob); return `blob:synthetic/${blobs.length}` }
-      static override revokeObjectURL = revoke
-    }
+    const remoteExport = vi.fn(), remotePrepare = vi.fn(), fetch = vi.fn()
+    const anchor = { href: '', download: '', style: {}, click: vi.fn(), remove: vi.fn() }
     runInNewContext(source, {
-      window: { ElecKoiPlatform: platform, __ModuleLoader__: { load: (item: any) => { registration = item } } },
-      document, URL: ExportUrl, Blob, Uint8Array, atob, btoa,
-      setTimeout: (callback: () => void) => { timers.push(callback) },
+      window: { ElecKoiPlatform: { saveCharacterFile }, __ModuleLoader__: { load: (item: any) => { registration = item } } },
+      document: { body: { append: vi.fn() }, createElement: () => anchor }, fetch,
     })
     dshClientPlugin(registration).apply({
       remote: { eleckoiCharacters: { export: remoteExport, prepareImport: remotePrepare } },
       provide: (_name: string, value: any) => { catalog = value },
       effect: () => {},
     })
-    return { catalog, remoteExport, remotePrepare, document, blobs, anchors, timers, revoke }
+    return { catalog, remoteExport, remotePrepare, fetch, anchor }
   }
 
-  it('sends only requested card slices, including the final bytes and subsequent files, before accepting a preview', async () => {
+  it('posts each original File without reading it into JS and acknowledges only completed uploads', async () => {
     const test = exportCatalog()
-    const first = new File([new Uint8Array([0, 7, 255, 3, 1])], 'first.png')
-    const second = new File(['中文'], 'second.json')
-    const slices = [vi.spyOn(first, 'slice'), vi.spyOn(second, 'slice')]
-    const preview = { token: 'synthetic-preview', items: [{ importable: true }, { importable: false }] }
+    const files = [new File(['a'], 'a.png'), new File(['bc'], 'b.zip')]
+    const signal = new AbortController().signal
+    const preview = { token: 'preview', items: [{}, {}] }
+    const url = '/api/eleckoi/character-import'
     const stream = {
       send: vi.fn(), end: vi.fn(), dispose: vi.fn(),
       async *[Symbol.asyncIterator]() {
-        yield { kind: 'read', fileIndex: 0, offset: 0, length: 4 }
-        expect(stream.send).toHaveBeenLastCalledWith('AAf/Aw==')
-        yield { kind: 'read', fileIndex: 0, offset: 4, length: 1 }
-        expect(stream.send).toHaveBeenLastCalledWith('AQ==')
-        yield { kind: 'read', fileIndex: 1, offset: 0, length: second.size }
-        expect(stream.send).toHaveBeenLastCalledWith(Buffer.from('中文').toString('base64'))
+        for (const [fileIndex, file] of files.entries()) {
+          yield { kind: 'upload', fileIndex, ticket: file.name, url }
+          expect(stream.send).toHaveBeenLastCalledWith(file.name)
+        }
         yield { kind: 'end' }
         expect(stream.end).toHaveBeenCalledOnce()
         yield { kind: 'preview', preview }
       },
     }
     test.remotePrepare.mockReturnValue(stream)
-    const { signal } = new AbortController()
-    expect(await test.catalog.prepareImport('eleckoi', [first, second], signal)).toBe(preview)
-    expect(test.remotePrepare).toHaveBeenCalledExactlyOnceWith([
-      { displayName: first.name, size: first.size }, { displayName: second.name, size: second.size },
-    ], 'eleckoi', signal)
-    expect(slices.map(slice => slice.mock.calls)).toEqual([[[0, 4], [4, 5]], [[0, second.size]]])
+    test.fetch.mockResolvedValue({ status: 204 })
+    expect(await test.catalog.prepareImport('eleckoi', files, signal)).toBe(preview)
     expect(stream.dispose).toHaveBeenCalledOnce()
+    expect(test.fetch).toHaveBeenCalledTimes(2)
+    files.forEach((file, index) => {
+      const [path, options] = test.fetch.mock.calls[index]!
+      expect(path).toBe(url)
+      expect(options.body).toBe(file)
+      expect(options.signal).toBe(signal)
+      expect(options.headers['X-ElecKoi-Upload']).toBe(file.name)
+    })
   })
 
-  it('disposes a canceled card transfer without sending the bytes that were still being read', async () => {
-    const test = exportCatalog()
-    const stop = new AbortController()
-    const file = { name: 'card.png', size: 1, slice: () => ({ async arrayBuffer() {
-      stop.abort()
-      return new Uint8Array([1]).buffer
-    } }) }
+  it('cancels an in-flight upload without acknowledging it', async () => {
+    const test = exportCatalog(), stop = new AbortController()
     const stream = {
-      send: vi.fn(), end: vi.fn(), dispose: vi.fn(),
-      async *[Symbol.asyncIterator]() { yield { kind: 'read', fileIndex: 0, offset: 0, length: 1 } },
+      send: vi.fn(), dispose: vi.fn(),
+      async *[Symbol.asyncIterator]() { yield { kind: 'upload', fileIndex: 0, ticket: 'a', url: '/api/eleckoi/character-import' } },
     }
     test.remotePrepare.mockReturnValue(stream)
-    await expect(test.catalog.prepareImport('eleckoi', [file], stop.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    test.fetch.mockImplementation(async () => { stop.abort(); return { status: 204 } })
+    await expect(test.catalog.prepareImport('eleckoi', [new File(['a'], 'a.png')], stop.signal)).rejects.toMatchObject({ name: 'AbortError' })
     expect(stream.send).not.toHaveBeenCalled()
     expect(stream.dispose).toHaveBeenCalledOnce()
   })
 
-  // 这条用例搬运 10001 条、每条 60 字符的合成二进制内容：base64 解码，再把
-  // ArrayBuffer 逐字节比回来。Windows 上跑不完默认的 5 秒（CI 实测超时），所以显式给足时间；
-  // 断言一条没放宽。
-  it.each(['png', 'zip'])('hands the actual %s bytes and filename to the desktop browser download', async format => {
+  const exported = (id: string, format: string) => ({ ok: true, value: {
+    fileName: id + '.' + format, mimeType: format === 'png' ? 'image/png' : 'application/zip',
+    url: '/api/eleckoi/character-export?id=' + id + '&format=' + format
+  } })
+
+  it.each(['png', 'zip'])('downloads a %s directly from the authenticated Host', async format => {
     const test = exportCatalog()
-    const bytes = format === 'png' ? Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 255, 0, 128])
-      : Buffer.from(Array.from({ length: 10001 }, (_, i) => `Synthetic ${i} ` + '正文'.repeat(30)).join('\n'))
-    const file = { fileName: `synthetic.${format}`, mimeType: format === 'png' ? 'image/png' : 'application/zip', base64: bytes.toString('base64') }
-    test.remoteExport.mockResolvedValue({ ok: true, value: file })
+    const file = exported('a', format)
+    test.remoteExport.mockResolvedValue(file)
     const result = await test.catalog.exportCharacters(['a', 'a'], format)
     expect(test.remoteExport).toHaveBeenCalledExactlyOnceWith('a', format)
-    expect(test.anchors).toHaveLength(1)
-    expect(test.document.body.append).toHaveBeenCalledWith(test.anchors[0])
-    expect(test.anchors[0]).toMatchObject({ href: 'blob:synthetic/1', download: file.fileName })
-    expect(test.anchors[0].click).toHaveBeenCalledOnce()
-    expect(test.anchors[0].remove).toHaveBeenCalledOnce()
-    expect(test.blobs[0]!.type).toBe(file.mimeType)
-    expect(Buffer.from(await test.blobs[0]!.arrayBuffer())).toEqual(bytes)
-    expect(result).toMatchObject({ canceled: false, written: [{ characterId: 'a', fileName: file.fileName }], failures: [] })
-    expect(test.revoke).not.toHaveBeenCalled()
-    test.timers.forEach(callback => callback())
-    expect(test.revoke).toHaveBeenCalledWith('blob:synthetic/1')
-  }, 30000)
+    expect(test.anchor).toMatchObject({ href: file.value.url, download: file.value.fileName })
+    expect(test.anchor.click).toHaveBeenCalledOnce()
+    expect(test.anchor.remove).toHaveBeenCalledOnce()
+    expect(result).toMatchObject({ canceled: false, written: [{ characterId: 'a', fileName: file.value.fileName }], failures: [] })
+  })
 
-  it('waits for Android native saving before starting another card or reporting success', async () => {
-    let finish!: (result: unknown) => void
-    const saveBytes = vi.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
-      .mockResolvedValue({ result: 'content://synthetic/second', cancelled: false })
-    const test = exportCatalog({ saveBytes })
-    const bytes = Buffer.from('Synthetic\u0000二进制\u00ff')
-    test.remoteExport.mockImplementation(async (id: string) => ({ ok: true, value: { fileName: `${id}.png`, mimeType: 'image/png', base64: bytes.toString('base64') } }))
-    let done = false
-    const pending = test.catalog.exportCharacters(['a', 'b'], 'png').then((result: unknown) => { done = true; return result })
+  it('waits for native saving and stops on cancellation without downloading another card', async () => {
+    const pending = Promise.withResolvers()
+    const save = vi.fn().mockReturnValueOnce(pending.promise).mockResolvedValue({ cancelled: true })
+    const test = exportCatalog(save)
+    test.remoteExport.mockImplementation(exported)
+    const result = test.catalog.exportCharacters(['a', 'b', 'c'], 'png')
     await settle()
-    expect(done).toBe(false)
-    expect(test.remoteExport).toHaveBeenCalledTimes(1)
-    expect(saveBytes.mock.calls[0]![0]).toBe('a.png')
-    expect(Buffer.from(saveBytes.mock.calls[0]![1])).toEqual(bytes)
-    expect(saveBytes.mock.calls[0]![2]).toBe('image/png')
-    finish({ result: 'content://synthetic/first', cancelled: false })
-    expect(await pending).toMatchObject({ canceled: false, written: [{ characterId: 'a' }, { characterId: 'b' }], failures: [] })
-    expect(test.anchors).toHaveLength(0)
+    expect(test.remoteExport).toHaveBeenCalledOnce()
+    expect(save).toHaveBeenCalledExactlyOnceWith('a.png', exported('a', 'png').value.url, 'image/png')
+    pending.resolve({ cancelled: false })
+    expect(await result).toMatchObject({ canceled: true, written: [{ characterId: 'a' }], failures: [] })
+    expect(test.remoteExport).toHaveBeenCalledTimes(2)
   })
 
-  it('stops on native cancellation without counting canceled or unattempted cards as written', async () => {
-    const saveBytes = vi.fn().mockResolvedValueOnce({ cancelled: false }).mockResolvedValueOnce({ cancelled: true })
-    const test = exportCatalog({ saveBytes })
-    test.remoteExport.mockImplementation(async (id: string) => ({ ok: true, value: { fileName: `${id}.zip`, mimeType: 'application/zip', base64: 'e30=' } }))
-    expect(await test.catalog.exportCharacters(['a', 'b', 'c'], 'zip')).toMatchObject({ canceled: true, written: [{ characterId: 'a' }], failures: [] })
-    expect(test.remoteExport.mock.calls).toEqual([['a', 'zip'], ['b', 'zip']])
-  })
-
-  it('reports remote and native write failures while still exporting the other selected cards', async () => {
-    const saveBytes = vi.fn().mockRejectedValueOnce(new Error('Synthetic write failure')).mockResolvedValue({ cancelled: false })
-    const test = exportCatalog({ saveBytes })
-    test.remoteExport.mockRejectedValueOnce(new Error('Synthetic export failure'))
-      .mockResolvedValue({ ok: true, value: { fileName: 'synthetic.zip', mimeType: 'application/zip', base64: 'e30=' } })
+  it('reports remote and native write failures while still exporting other selected cards', async () => {
+    const save = vi.fn().mockRejectedValueOnce(new Error('Synthetic write failure')).mockResolvedValue({ cancelled: false })
+    const test = exportCatalog(save)
+    test.remoteExport.mockRejectedValueOnce(new Error('Synthetic export failure')).mockImplementation(exported)
     const result = await test.catalog.exportCharacters(['a', 'b', 'c'], 'zip')
-    expect(result.written).toEqual([{ characterId: 'c', fileName: 'synthetic.zip' }])
+    expect(result.written).toEqual([{ characterId: 'c', fileName: 'c.zip' }])
     expect(result.failures).toEqual([{ characterId: 'a', message: 'Synthetic export failure' }, { characterId: 'b', message: 'Synthetic write failure' }])
   })
 

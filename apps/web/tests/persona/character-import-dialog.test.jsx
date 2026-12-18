@@ -20,9 +20,9 @@ afterEach(async () => {
 
 const testFile = () => new File(['{}'], 'synthetic-card.json', { type: 'application/json' });
 
-async function pickFiles({ onPrepare, onImported, onClose = vi.fn(), files = [testFile()] }) {
+async function pickFiles({ onDiscard = vi.fn(async () => {}), onPrepare, onImported, onClose = vi.fn(), files = [testFile()] }) {
   await act(async () => root.render(<CharacterImportDialog onClose={onClose}
-    onImported={onImported} onPrepare={onPrepare} onDiscard={vi.fn(async () => {})} />));
+    onImported={onImported} onPrepare={onPrepare} onDiscard={onDiscard} />));
   await act(async () => [...document.querySelectorAll('button')]
     .find(button => button.textContent.includes('酒馆角色卡')).click());
   const input = document.querySelector('input[type=file]');
@@ -43,6 +43,44 @@ async function prepare(importable, files = [testFile()]) {
 }
 
 describe('character import warnings', () => {
+  it('uses only the two cover slices for a large PNG preview and revokes it on close', async () => {
+    const file = new File(['headARCHIVEtail'], 'card.png', { type: 'image/png' });
+    const slice = vi.spyOn(file, 'slice');
+    const create = vi.fn(() => 'blob:cover'), revoke = vi.fn();
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = create;
+      static revokeObjectURL = revoke;
+    });
+    await pickFiles({ files: [file], onPrepare: async () => ({ token: 'preview', items: [{
+      id: 'card', imageAvailable: true, imageRanges: [{ start: 0, end: 4 }, { start: 11, end: 15 }],
+      name: 'Synthetic', importable: true,
+    }] }) });
+    expect(slice.mock.calls).toEqual([[0, 4], [11, 15]]);
+    expect(create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ size: 8, type: 'image/png' }));
+    expect(document.querySelector('.character-import-preview-image img').src).toBe('blob:cover');
+    await act(async () => root.render(null));
+    expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:cover');
+  });
+
+  it('aborts reading and discards a preview that arrived after cancellation', async () => {
+    const pending = Promise.withResolvers();
+    const onPrepare = vi.fn(() => pending.promise), onClose = vi.fn(), onDiscard = vi.fn(async () => {});
+    await pickFiles({ onPrepare, onClose, onDiscard });
+    await act(async () => document.querySelector('.transfer-waiting-dialog button').click());
+    expect(onPrepare.mock.calls[0][2].aborted).toBe(true);
+    expect(onClose).toHaveBeenCalledOnce();
+    await act(async () => pending.resolve({ token: 'late', items: [] }));
+    expect(onDiscard).toHaveBeenCalledExactlyOnceWith('late');
+  });
+
+  it.each(['cancel', 'unmount'])('releases the preview once on %s', async action => {
+    const onDiscard = vi.fn(async () => {});
+    await pickFiles({ onDiscard, onPrepare: async () => ({ token: 'preview', items: [] }) });
+    if (action === 'cancel') await act(async () => document.querySelector('.product-dialog-actions button').click());
+    await act(async () => root.render(null));
+    expect(onDiscard).toHaveBeenCalledExactlyOnceWith('preview');
+  });
+
   it('shows both waiting phases and returns to the review with the error when importing fails', async () => {
     const preparing = Promise.withResolvers();
     const importing = Promise.withResolvers();
@@ -54,7 +92,7 @@ describe('character import warnings', () => {
     expect(waiting().textContent).toContain('正在读取文件');
     expect(waiting().textContent).toContain('synthetic-card.json');
     expect(waiting().querySelector('[role=progressbar]').hasAttribute('aria-valuenow')).toBe(false);
-    expect(document.activeElement).toBe(waiting());
+    expect(document.activeElement).toBe(waiting().querySelector('button'));
     expect(onPrepare).toHaveBeenCalledOnce();
     await act(async () => preparing.resolve({ token: 'synthetic-import', items: [{ id: 'card', name: '合成角色', importable: true }] }));
     expect(waiting()).toBeNull();

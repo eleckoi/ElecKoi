@@ -135,13 +135,13 @@ window.__ModuleLoader__.load({
       async prepareImport(source, files, signal) {
         const selection = files.map(file => ({ displayName: file.name, size: file.size }))
         const stream = this.remote.eleckoiCharacters.prepareImport(selection, source, signal)
-        const offsets = files.map(() => 0)
+        let index = 0
         let ended = false
         let preview
         try {
           for await (const frame of stream) {
             signal?.throwIfAborted()
-            if (frame.kind === 'end' && !ended && files.every((file, index) => file.size === offsets[index])) {
+            if (frame.kind === 'end' && !ended && index === files.length) {
               stream.end()
               ended = true
               continue
@@ -150,19 +150,28 @@ window.__ModuleLoader__.load({
               preview = frame.preview
               continue
             }
-            const file = files[frame.fileIndex]
-            if (ended || frame.kind !== 'read' || !file || frame.offset !== offsets[frame.fileIndex] ||
-                !Number.isSafeInteger(frame.length) || frame.length <= 0 || frame.length > file.size - frame.offset) {
-              throw invalidResponseFailure('角色卡传输收到无效的文件片段请求。', 'frame')
+            if (ended || frame.kind !== 'upload' || frame.fileIndex !== index || !files[index] ||
+                !frame.ticket || frame.url !== '/api/eleckoi/character-import') {
+              throw invalidResponseFailure('角色卡传输收到无效的上传请求。', 'frame')
             }
-            const nextOffset = frame.offset + frame.length
-            const bytes = await readImportChunk(file, frame.offset, nextOffset, signal)
-            stream.send(bytes)
-            offsets[frame.fileIndex] = nextOffset
+            // Let the browser stream the selected File. Reading an ArrayBuffer here
+            // would bring the entire resource library back into the WebView heap.
+            const response = await fetch(frame.url, {
+              method: 'POST', body: files[index], signal, redirect: 'error',
+              headers: { 'Content-Type': 'application/octet-stream', 'X-ElecKoi-Upload': frame.ticket }
+            })
+            signal?.throwIfAborted()
+            if (response.status !== 204) throw productFailure(ELECKOI_FAILURE_CODES.ioFailed,
+              '角色卡上传失败 HTTP ' + response.status, { path: files[index].name, operation: 'read' })
+            index++
+            stream.send(frame.ticket)
           }
           signal?.throwIfAborted()
           if (!preview) throw invalidResponseFailure('角色卡传输结束时没有收到预览。', 'preview')
           return preview
+        } catch (error) {
+          if (preview) await this.discardImport(preview.token)
+          throw error
         } finally { stream.dispose() }
       }
 
@@ -184,6 +193,7 @@ window.__ModuleLoader__.load({
         for (const characterId of [...new Set(characterIds || [])]) {
           try {
             const value = unwrapOrFail(await this.remote.eleckoiCharacters.export(characterId, format), '导出失败。')
+            if (!value.url?.startsWith('/api/eleckoi/character-export?')) throw invalidResponseFailure('无效的角色卡下载地址', 'url')
             const saved = await downloadExport(value)
             if (saved?.cancelled) return { canceled: true, directory: '所选保存位置', written, failures }
             written.push({ characterId, fileName: value.fileName })
@@ -202,25 +212,6 @@ window.__ModuleLoader__.load({
         this.changeAbort = null
         this.listeners.clear()
       }
-    }
-
-    async function readImportChunk(file, start, end, signal) {
-      let bytes
-      try { bytes = new Uint8Array(await file.slice(start, end).arrayBuffer()) }
-      catch (error) {
-        signal?.throwIfAborted()
-        throw productFailure(ELECKOI_FAILURE_CODES.ioFailed, `角色卡片段读取失败：${String(error)}`, { path: file.name, operation: 'read' })
-      }
-      signal?.throwIfAborted()
-      if (bytes.length !== end - start) {
-        throw productFailure(ELECKOI_FAILURE_CODES.ioFailed, '角色卡片段读取长度不符。', { path: file.name, operation: 'read' })
-      }
-      if (typeof bytes.toBase64 === 'function') return bytes.toBase64()
-      let binary = ''
-      for (let offset = 0; offset < bytes.length; offset += 8192) {
-        binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192))
-      }
-      return btoa(binary)
     }
 
     function apply(ctx) {
@@ -248,20 +239,15 @@ window.__ModuleLoader__.load({
 })
 
 async function downloadExport(file) {
-  const bytes = Uint8Array.from(atob(file.base64), character => character.charCodeAt(0))
-  if (window.ElecKoiPlatform?.saveBytes) {
-    return window.ElecKoiPlatform.saveBytes(file.fileName, bytes, file.mimeType)
+  if (window.ElecKoiPlatform?.saveCharacterFile) {
+    return window.ElecKoiPlatform.saveCharacterFile(file.fileName, file.url, file.mimeType)
   }
-  const url = URL.createObjectURL(new Blob([bytes], { type: file.mimeType }))
   const link = document.createElement('a')
-  link.href = url
+  link.href = file.url
   link.download = file.fileName
   link.style.display = 'none'
   try {
     document.body.append(link)
     link.click()
-  } finally {
-    link.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 0)
-  }
+  } finally { link.remove() }
 }

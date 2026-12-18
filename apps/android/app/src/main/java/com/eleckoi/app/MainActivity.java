@@ -775,8 +775,12 @@ public class MainActivity extends Activity implements HostRuntimeService.Listene
     private void download(String url, OutputStream output) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         connection.setConnectTimeout(30_000); connection.setReadTimeout(60_000);
-        String cookies = sameHost(url) ? web.cookies(url) : null; if (cookies != null) connection.setRequestProperty("Cookie", cookies);
         try {
+            if (sameHost(url)) {
+                if ("/api/eleckoi/character-export".equals(connection.getURL().getPath())) connection.setInstanceFollowRedirects(false);
+                String cookies = web.cookies(url);
+                if (cookies != null) connection.setRequestProperty("Cookie", cookies);
+            }
             if (connection.getResponseCode() != 200) throw new IOException("下载 HTTP " + connection.getResponseCode());
             try (InputStream input = connection.getInputStream()) { copy(input, output); }
         } finally { connection.disconnect(); }
@@ -854,6 +858,7 @@ public class MainActivity extends Activity implements HostRuntimeService.Listene
                 case "tts": tts(a.getString(0), a.getString(1), a.getString(2)); return null;
                 case "readTtsAudio": return readTtsAudio(a.getString(0), a.getLong(1), a.getInt(2));
                 case "releaseTtsAudio": return releaseTtsAudio(a.getString(0));
+                case "saveCharacterFile": saveCharacterFile(a.getString(0), a.getString(1), a.getString(2), a.getString(3)); return null;
                 case "saveText": saveText(a.getString(0), a.getString(1), a.getString(2), a.getString(3)); return null;
                 case "pickPluginArchive": pickPluginArchive(a.getString(0)); return null;
                 case "beginFile": return beginFile(a.getString(0), a.getString(1), a.getString(2));
@@ -917,6 +922,22 @@ public class MainActivity extends Activity implements HostRuntimeService.Listene
         public void tts(String id, String method, String json) { runOnUiThread(() -> systemSpeech.invoke(id,method,json)); }
         public String readTtsAudio(String token, long offset, int count) { return systemSpeech.read(token,offset,count); }
         public String releaseTtsAudio(String token) { return systemSpeech.release(token); }
+        private void saveCharacterFile(String id, String name, String path, String mime) {
+            runOnUiThread(() -> {
+                // The page supplies only a relative card route. Never pass a Host cookie to an arbitrary URL.
+                if (web == null || !sameHost(web.getUrl()) || !path.startsWith("/api/eleckoi/character-export?")
+                    || !("image/png".equals(mime) || "application/zip".equals(mime))) {
+                    platformResult(id, false, "Invalid Host character download");
+                    return;
+                }
+                try {
+                    URI target = URI.create(loadedUrl).resolve(path);
+                    if (!sameHost(target.toString()) || target.getRawFragment() != null)
+                        throw new IllegalArgumentException("Invalid character download URL");
+                    beginSave(new PendingSave(id, name, mime, null, target.toString(), null));
+                } catch (IllegalArgumentException error) { platformResult(id, false, error.getMessage()); }
+            });
+        }
         public void saveText(String id, String name, String mime, String text) {
             runOnUiThread(() -> { if (sameHost(web.getUrl())) beginSave(new PendingSave(id, name, mime, text, null, null)); else platformResult(id, false, "Host page not active"); });
         }

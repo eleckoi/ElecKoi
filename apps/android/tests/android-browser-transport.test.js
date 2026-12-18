@@ -34,6 +34,19 @@ function pageWithTransport(asyncTransport, url = 'http://127.0.0.1:31001/') {
 }
 
 describe.each([false, true])('shared Android facade with asynchronous transport=%s', asyncTransport => {
+  it('sends only the Host route to the system picker and waits for cancellation', async () => {
+    const { dom, window, calls } = pageWithTransport(asyncTransport)
+    try {
+      const path = '/api/eleckoi/character-export?id=test&format=png'
+      const saving = window.ElecKoiPlatform.saveCharacterFile('test.png', path, 'image/png')
+      await Promise.resolve()
+      expect(calls).toEqual([{ method: 'saveCharacterFile', args: [expect.any(String), 'test.png', path, 'image/png'] }])
+      window.dispatchEvent(new window.CustomEvent('eleckoi:platform-result', {
+        detail: { id: calls[0].args[0], success: true, result: 'cancelled' }
+      }))
+      await expect(saving).resolves.toMatchObject({ cancelled: true })
+    } finally { dom.window.close() }
+  })
   it('passes the exact task id only when restarting an Android update', async () => {
     const { dom, window, calls } = pageWithTransport(asyncTransport)
     try {

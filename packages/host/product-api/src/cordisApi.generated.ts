@@ -708,16 +708,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: '操作结果，结构见返回类型；失败抛出错误。',
       },
       {
-        signature: '@Remote export(characterId: string, format: CharacterExportFormat): CharacterExportResult',
-        description: '返回导出文件名、格式和文件内容。',
+        signature: '@Remote export(characterId: string, format: CharacterExportFormat): CharacterDownload',
+        description: '返回文件名、格式和当前 Host 的二进制下载地址。',
         parameters: [{ name: 'characterId', description: '角色编号。' }, { name: 'format', description: '支持的导出格式。' }],
         returns: '操作结果，结构见返回类型；失败抛出错误。',
       },
       {
         signature: '@Remote({ mode: \'stream\' }) async *prepareImport(files: CharacterImportSelection[], source: CharacterImportSource, signal: AbortSignal): RemoteStream<CharacterImportFrame, string>',
-        description: '分段接收角色卡并生成等待确认的预览，不立即保存角色。',
+        description: '通过二进制上传接收角色卡并生成等待确认的预览，不立即保存角色。',
         parameters: [{ name: 'files', description: '待导入文件的名称和字节数。' }, { name: 'source', description: '支持的导入格式。' }, { name: 'signal', description: '取消本次传输。' }],
-        returns: '片段读取请求及最终导入预览。',
+        returns: '上传请求及最终导入预览。',
       },
       {
         signature: '@Remote commitImport(token: string): CharacterImportResult',
@@ -1415,12 +1415,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type CharacterConfigurationChange = {\n    kind: \'snapshot\';\n} | {\n    kind: \'agentPresetDetails\';\n    presetId: string;\n    catalogChanged: boolean;\n} | {\n    kind: \'configuration\';\n    domain: \'openings\' | \'settingLibraries\' | \'globalSettingLibraries\' | \'variables\' | \'regexRules\' | \'agentPresets\' | \'scripts\';\n    characterId?: string;\n};',
   },
   {
-    name: 'CharacterExportFormat',
-    declaration: 'export type CharacterExportFormat = \'png\' | \'zip\';',
+    name: 'CharacterDownload',
+    declaration: 'export interface CharacterDownload {\n    fileName: string;\n    mimeType: \'image/png\' | \'application/zip\';\n    url: string;\n}',
   },
   {
-    name: 'CharacterExportResult',
-    declaration: 'export interface CharacterExportResult {\n    fileName: string;\n    mimeType: \'image/png\' | \'application/zip\';\n    base64: string;\n}',
+    name: 'CharacterExportFormat',
+    declaration: 'export type CharacterExportFormat = \'png\' | \'zip\';',
   },
   {
     name: 'CharacterGroupAssignment',
@@ -1428,7 +1428,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CharacterImportFrame',
-    declaration: 'export type CharacterImportFrame = {\n    kind: \'read\';\n    fileIndex: number;\n    offset: number;\n    length: number;\n} | {\n    kind: \'end\';\n} | {\n    kind: \'preview\';\n    preview: CharacterImportPreview;\n};',
+    declaration: 'export type CharacterImportFrame = {\n    kind: \'upload\';\n    fileIndex: number;\n    ticket: string;\n    url: string;\n} | {\n    kind: \'end\';\n} | {\n    kind: \'preview\';\n    preview: CharacterImportPreview;\n};',
   },
   {
     name: 'CharacterImportPreview',
@@ -1436,7 +1436,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CharacterImportPreviewItem',
-    declaration: 'export interface CharacterImportPreviewItem {\n    id: string;\n    name: string;\n    summary: string;\n    warnings: string[];\n    imageAvailable: boolean;\n    errorMessage: string;\n    importable: boolean;\n}',
+    declaration: 'export interface CharacterImportPreviewItem {\n    id: string;\n    name: string;\n    summary: string;\n    warnings: string[];\n    imageAvailable: boolean;\n    imageRanges?: {\n        start: number;\n        end: number;\n    }[];\n    errorMessage: string;\n    importable: boolean;\n}',
   },
   {
     name: 'CharacterImportResult',

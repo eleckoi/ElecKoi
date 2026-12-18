@@ -25,7 +25,7 @@
       return reply.result;
     };
     const methods = ['clientReady', 'clientFailed', 'tts', 'readTtsAudio', 'releaseTtsAudio', 'saveText', 'pickPluginArchive',
-      'beginFile', 'writeFile', 'finishFile', 'abortFile', 'reportError', 'openExternal',
+      'saveCharacterFile', 'beginFile', 'writeFile', 'finishFile', 'abortFile', 'reportError', 'openExternal',
       'notificationSettings', 'replyNotificationStatus', 'setReplyNotifications', 'backgroundRunStatus',
       'systemPermissionStatus', 'openSystemPermission',
       'setEnhancedBackground', 'backgroundRunSettings', 'updateStatus', 'checkUpdates', 'downloadUpdate', 'installUpdate',
@@ -116,6 +116,7 @@
       }
       throw new Error(`Unsupported browser command: ${type}`);
     },
+    saveCharacterFile: (name, path, mime) => request(id => ElecKoiAndroid.saveCharacterFile(id, name, path, mime)),
     saveText: (name, text, mime = 'text/plain') => request(id => ElecKoiAndroid.saveText(id, name, mime, String(text))),
     pickPluginArchive: () => request(id => ElecKoiAndroid.pickPluginArchive(id)).then(reply => reply.cancelled ? null : reply.result),
     saveBlob,

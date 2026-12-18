@@ -3,7 +3,9 @@ import { CharacterOpeningRepository } from '@product-data/domain/characterOpenin
 import { characterOpeningMessageSchema, characterOpeningsSchema } from '@shared/contracts/characterOpenings/schemas'
 import { decodeLegacyOpeningSnapshot } from './legacyOpeningSnapshot'
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { streamBundle, streamPng } from './streamCardExport'
+import { receiveCard } from './streamCardImport'
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { mkdir, open, unlink, type FileHandle } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type {
@@ -53,10 +55,11 @@ interface PreparedItem {
   decoded?: DecodedCharacterCard
   errorMessage: string
   imageAvailable: boolean
+  imageRanges?: CharacterImportPreview['items'][number]['imageRanges']
 }
 
 export class CharacterTransferService {
-  private prepared = new Map<string, PreparedItem[]>()
+  private prepared = new Map<string, { items: PreparedItem[]; release(): void }>()
 
   constructor(
     store: ElecKoiSqliteStore,
@@ -71,9 +74,20 @@ export class CharacterTransferService {
     private readonly frontends?: FrontendProjectRepository,
   ) {}
 
-  export(characterId: string, format: CharacterExportFormat): CharacterExportResult {
+  private character(characterId: string) {
     const character = this.characters.get().items.find((item) => item.id === characterId)
     if (!character) throw new DesktopError(ELECKOI_FAILURE_CODES.characterNotFound, '找不到对应的角色卡。', { what: '角色卡' })
+    return character
+  }
+
+  describe(characterId: string, format: CharacterExportFormat) {
+    const character = this.character(characterId)
+    const name = string(character.name, string(record(character.persona).assistant_name, '未命名角色'))
+    return { fileName: safeExportFileStem(name) + '.' + format, mimeType: format === 'zip' ? 'application/zip' as const : 'image/png' as const }
+  }
+
+  private card(characterId: string, binary: boolean) {
+    const character = this.character(characterId)
     const persona = record(character.persona)
     const assets = [
       this.portableAsset('avatar.circle', string(persona.assistant_avatar, string(character.avatar))),
@@ -81,7 +95,7 @@ export class CharacterTransferService {
       this.portableAsset('avatar.portrait', string(persona.assistant_cover)),
       this.portableAsset('author.avatar', string(character.authorAvatar))
     ].filter((asset): asset is PortableAsset => !!asset)
-    const library = this.libraryAssets?.portableCatalog(characterId)
+    const library = binary ? this.libraryAssets?.exportCatalog(characterId) : this.libraryAssets?.portableCatalog(characterId)
     const packageData = {
       character: {
         name: string(character.name, string(persona.assistant_name, '未命名角色')),
@@ -100,7 +114,7 @@ export class CharacterTransferService {
       cast: character.cast ?? [],
       libraryAssets: library?.items ?? [],
       libraryFolders: library?.folders ?? [],
-      frontends: this.frontends?.portable(characterId),
+      frontends: binary ? this.frontends?.exportWorkspace(characterId) : this.frontends?.portable(characterId),
       scriptLibrary: this.scripts.portable('character', characterId),
       regexEnabled: this.regexRules.scopeEnabled('character', characterId),
       characterOpeningsJson: JSON.stringify(this.openings.get(characterId)),
@@ -109,20 +123,31 @@ export class CharacterTransferService {
       regexRules: this.regexRules.get(characterId).characterRules
         .slice().sort((left, right) => left.order - right.order)
     }
-    const safeName = safeExportFileStem(packageData.character.name)
-    if (format === 'zip') return { fileName: `${safeName}.zip`, mimeType: 'application/zip', base64: Buffer.from(encodeCharacterBundle(packageData)).toString('base64') }
     const baseImage = assets.find((asset) => asset.key === 'avatar.portrait' && asset.mediaType === 'image/png')
       ?? assets.find((asset) => asset.key === 'avatar.square' && asset.mediaType === 'image/png')
       ?? assets.find((asset) => asset.key === 'avatar.circle' && asset.mediaType === 'image/png')
     const hasResources = packageData.libraryAssets.length > 0 || packageData.libraryFolders.length > 0 || !!packageData.frontends?.projects.length
-    const png = hasResources
-      ? writePngArchive(writePngText(removePngText(baseImage?.bytes ?? fallbackPng(), new Set([...CARD_PAYLOAD_KEYWORDS, 'eleckoi-bundle'])), new Map([['eleckoi-bundle', '1']])), encodeCharacterBundle(packageData))
+    const cover = () => hasResources
+      ? writePngText(removePngText(baseImage?.bytes ?? fallbackPng(), CARD_PAYLOAD_KEYWORDS), new Map([['eleckoi-bundle', '1']]))
       : writePngText(baseImage?.bytes ?? fallbackPng(), new Map([['eleckoi-card', encodePortableCharacterPayload(packageData)]]))
-    return {
-      fileName: `${safeName}.png`,
-      mimeType: 'image/png',
-      base64: Buffer.from(png).toString('base64')
-    }
+    return { packageData, hasResources, cover }
+  }
+
+  stream(characterId: string, format: CharacterExportFormat, signal: AbortSignal): AsyncIterable<Uint8Array> {
+    const { packageData, hasResources, cover } = this.card(characterId, true)
+    const archive = streamBundle(packageData, signal)
+    if (format === 'zip') return archive
+    const image = cover()
+    if (hasResources) return streamPng(image, archive)
+    return (async function* () { yield image })()
+  }
+
+  // Synchronous in-process SDK contract. Interactive transfers use stream().
+  export(characterId: string, format: CharacterExportFormat): CharacterExportResult {
+    const { packageData, hasResources, cover } = this.card(characterId, false)
+    const bytes = format === 'zip' ? encodeCharacterBundle(packageData)
+      : hasResources ? writePngArchive(cover(), encodeCharacterBundle(packageData)) : cover()
+    return { ...this.describe(characterId, format), base64: Buffer.from(bytes).toString('base64') }
   }
 
   /** 批量导出到指定目录：一次选目录，逐个写盘；单个失败不打断其余。 */
@@ -141,14 +166,47 @@ export class CharacterTransferService {
     }
     for (const characterId of new Set(characterIds)) {
       try {
-        const exported = this.export(characterId, format)
-        const fileName = await writeUniqueExportFile(directory, exported.fileName, Buffer.from(exported.base64, 'base64'))
+        const exported = this.describe(characterId, format)
+        const fileName = await writeUniqueExportFile(directory, exported.fileName, this.stream(characterId, format, new AbortController().signal))
         written.push({ characterId, fileName })
       } catch (cause) {
         failures.push({ characterId, message: exportFailureMessage(cause, '导出失败。') })
       }
     }
     return { written, failures }
+  }
+
+  startUpload(source: CharacterImportSource) {
+    if (!this.libraryAssets) throw new DesktopError(ELECKOI_FAILURE_CODES.lifecycleNotReady, '角色资产库尚未启动。', { what: '角色资产库' })
+    const root = mkdtempSync(join(this.libraryAssets.root, 'uploads', 'card-'))
+    const release = () => rmSync(root, { recursive: true, force: true })
+    const items: PreparedItem[] = []
+    let handedOff = false
+    return {
+      receive: async (displayName: string, size: number, bytes: AsyncIterable<Uint8Array>, signal: AbortSignal) => {
+        const item: PreparedItem = { id: 'card-' + (items.length + 1), displayName, imageAvailable: false, errorMessage: '' }
+        try {
+          item.decoded = await receiveCard(root, bytes, size, source, signal, ranges => {
+            item.imageAvailable = true
+            if (ranges) item.imageRanges = ranges
+          })
+        } catch (error) {
+          signal.throwIfAborted()
+          item.errorMessage = error instanceof Error ? error.message : '无法读取这张角色卡'
+        }
+        items.push(item)
+      },
+      preview: () => {
+        const result = this.preview(items, release)
+        handedOff = true
+        return result
+      },
+      dispose: () => { if (!handedOff) release() }
+    }
+  }
+
+  close() {
+    for (const token of this.prepared.keys()) this.discard(token)
   }
 
   prepare(files: CharacterImportFile[], source: CharacterImportSource): CharacterImportPreview {
@@ -170,9 +228,13 @@ export class CharacterTransferService {
         }
       }
     })
+    return this.preview(items, () => {})
+  }
+
+  private preview(items: PreparedItem[], release: () => void): CharacterImportPreview {
     const token = randomUUID()
-    this.prepared.clear()
-    this.prepared.set(token, items)
+    this.close()
+    this.prepared.set(token, { items, release })
     return {
       token,
       items: items.map((item, index) => ({
@@ -181,6 +243,7 @@ export class CharacterTransferService {
         summary: item.decoded?.summary || '',
         warnings: item.decoded?.warnings ?? [],
         imageAvailable: item.imageAvailable,
+        ...(item.imageRanges ? { imageRanges: item.imageRanges } : {}),
         errorMessage: item.errorMessage,
         importable: !!item.decoded && !item.errorMessage
       }))
@@ -188,9 +251,14 @@ export class CharacterTransferService {
   }
 
   commit(token: string): CharacterImportResult {
-    const items = this.prepared.get(token)
+    const batch = this.prepared.get(token)
     this.prepared.delete(token)
-    if (!items) throw new DesktopError(ELECKOI_FAILURE_CODES.statePrecondition, '角色卡已失效，请重新选择', { what: '重新选择角色卡' })
+    if (!batch) throw new DesktopError(ELECKOI_FAILURE_CODES.statePrecondition, '角色卡已失效，请重新选择', { what: '重新选择角色卡' })
+    try { return this.commitItems(batch.items) }
+    finally { batch.release() }
+  }
+
+  private commitItems(items: PreparedItem[]): CharacterImportResult {
     const importedCharacterIds: string[] = []
     const failedMessages: string[] = []
     for (const item of items) {
@@ -208,6 +276,7 @@ export class CharacterTransferService {
   }
 
   discard(token: string): void {
+    this.prepared.get(token)?.release()
     this.prepared.delete(token)
   }
 
@@ -414,7 +483,7 @@ function safeExportFileStem(name: string): string {
 }
 
 /** 独占创建文件，防止两次导出同时选择同一目录时覆盖已有文件。 */
-async function writeUniqueExportFile(directory: string, fileName: string, bytes: Buffer): Promise<string> {
+async function writeUniqueExportFile(directory: string, fileName: string, bytes: AsyncIterable<Uint8Array>): Promise<string> {
   const extension = extname(fileName)
   const stem = extension.length > 0 ? fileName.slice(0, -extension.length) : fileName
   for (let index = 1; ; index += 1) {

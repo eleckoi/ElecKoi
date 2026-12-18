@@ -65,8 +65,8 @@ export interface FrontendReplaceFiles {
 export interface FrontendFile { path: string; content: string; mimeType: string }
 export interface FrontendFileQuery { path?: string; encoding?: 'utf8' | 'base64' }
 export interface FrontendExport { filename: string; data: string; project: FrontendProject }
-export interface PortableFrontendWorkspace {
-  projects: Array<{ id: string; files: FrontendFileInput[] }>
+export interface PortableFrontendWorkspace<Content = string> {
+  projects: Array<{ id: string; files: (Omit<FrontendFileInput, 'content'> & { content: Content })[] }>
   selectedProjectId: string | null
   messageRendererEnabled: boolean
 }

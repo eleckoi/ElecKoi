@@ -52,6 +52,7 @@
     "build": "node scripts/clean.mjs && pnpm build:host && pnpm build:client"
   },
   "dependencies": {
+    "@deepseek-ai/dsh-client-connection": "0.3.0-rc.2",
     "@deepseek-ai/dsh-api-workspace-files": "0.3.0-rc.2",
     "@deepseek-ai/dsh-session-data": "0.3.0-rc.2",
     "@deepseek-ai/dsh-session-store": "0.3.0-rc.2",

@@ -4,7 +4,8 @@ import type { RegexRule } from '@shared/contracts/regex/schemas'
 import type { SettingLibrary } from '@shared/contracts/settingLibrary/schemas'
 import type { VariableConfig } from '@shared/contracts/variables/schemas'
 import type { PortableScriptLibrary } from '@product-data/domain/scripts'
-import type { PortableCharacterAsset, CharacterAssetFolder } from '@shared/contracts/characterAssets'
+import type { CardFile } from '@product-data/storage/archive/CardFile'
+import type { CharacterAsset, CharacterAssetFolder } from '@shared/contracts/characterAssets'
 import type { PortableFrontendWorkspace } from '@product-data/domain/frontends'
 
 export interface PortableCharacter {
@@ -37,9 +38,9 @@ export interface PortableCharacterPackage {
   regexRules: RegexRule[]
   regexEnabled?: boolean
   scriptLibrary?: PortableScriptLibrary
-  libraryAssets?: PortableCharacterAsset[]
+  libraryAssets?: (CharacterAsset & { data: string | CardFile })[]
   libraryFolders?: CharacterAssetFolder[]
-  frontends?: PortableFrontendWorkspace | undefined
+  frontends?: PortableFrontendWorkspace<string | CardFile | Uint8Array> | undefined
 }
 
 export interface DecodedCharacterCard {

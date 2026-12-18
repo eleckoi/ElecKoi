@@ -1,3 +1,4 @@
+import { CardFile, metadataBytes } from '@product-data/storage/archive/CardFile'
 import { createCharacterOpenings, characterOpeningsSchema } from '@shared/contracts/characterOpenings/schemas'
 import { tavernEntryScanDepth, tavernEntryTriggerRule } from '@shared/foundation/tavernWorldBook'
 import { gzipSync, gunzipSync } from 'node:zlib'
@@ -240,23 +241,23 @@ export function decodePortablePackage(encoded: string): PortableCharacterPackage
   return decodePortableRoot(root)
 }
 
-function decodePortableRoot(root: JsonObject): PortableCharacterPackage {
+export function decodePortableRoot(root: JsonObject): PortableCharacterPackage {
   if (root.format !== 'eleckoi.character-card') throw new DesktopError(ELECKOI_FAILURE_CODES.inputUnsupported, '这不是 ElecKoi 角色卡', { what: '角色卡格式' })
   if (root.version !== 1 && root.version !== 2 && root.version !== 3 && root.version !== 4) throw new DesktopError(ELECKOI_FAILURE_CODES.inputUnsupported, '暂不支持这个角色卡版本', { what: '角色卡版本', expected: '1 / 2 / 3 / 4' })
   if (root.version !== 1 && (typeof root.character_openings !== 'string' || !root.character_openings)) {
     throw new DesktopError(ELECKOI_FAILURE_CODES.dataShapeInvalid, '角色卡缺少独立开场白。', { what: '角色卡的独立开场白' })
   }
-  if (root.library_assets !== undefined && (!Array.isArray(root.library_assets) || root.library_assets.some(item => !record(item) || typeof item.data !== 'string'))) throw new DesktopError(ELECKOI_FAILURE_CODES.dataShapeInvalid, '角色卡资产目录无效。', { what: '角色卡资产' })
+  if (root.library_assets !== undefined && (!Array.isArray(root.library_assets) || root.library_assets.some(item => !record(item) || (typeof item.data !== 'string' && !(item.data instanceof CardFile))))) throw new DesktopError(ELECKOI_FAILURE_CODES.dataShapeInvalid, '角色卡资产目录无效。', { what: '角色卡资产' })
   const character = portableCharacter(record(root.character) ?? {})
   if (root.regex_enabled !== undefined && typeof root.regex_enabled !== 'boolean') throw new DesktopError(ELECKOI_FAILURE_CODES.dataShapeInvalid, '角色卡正则库开关必须是布尔值。', { what: '角色卡正则库开关' })
   const assets = objectList(root.assets).map((asset) => ({
     key: string(asset.key),
     mediaType: string(asset.media_type),
-    bytes: decodeBase64(string(asset.data), '角色卡附件损坏')
+    bytes: asset.data instanceof CardFile ? metadataBytes(asset.data) : decodeBase64(string(asset.data), '角色卡附件损坏')
   }))
   const libraryAssets = root.library_assets === undefined ? undefined : objectList(root.library_assets).map(raw => {
     const { data, ...metadata } = raw
-    return { ...characterAssetSchema.parse(metadata), data: string(data) }
+    return { ...characterAssetSchema.parse(metadata), data: data instanceof CardFile ? data : string(data) }
   })
   const cast = root.version === 4 ? characterCastSchema.parse(root.cast) : undefined
   if (cast) {
@@ -281,7 +282,7 @@ function decodePortableRoot(root: JsonObject): PortableCharacterPackage {
   }
 }
 
-function portableRoot(value: PortableCharacterPackage): JsonObject {
+export function portableRoot(value: PortableCharacterPackage, binary = false): JsonObject {
   return {
     format: 'eleckoi.character-card',
     version: value.cast !== undefined ? 4 : value.libraryAssets?.length || value.libraryFolders?.length || value.frontends?.projects.length ? 3 : value.characterOpeningsJson ? 2 : 1,
@@ -306,7 +307,7 @@ function portableRoot(value: PortableCharacterPackage): JsonObject {
     assets: value.assets.map((asset) => ({
       key: asset.key,
       media_type: asset.mediaType,
-      data: Buffer.from(asset.bytes).toString('base64')
+      data: binary ? asset.bytes : Buffer.from(asset.bytes).toString('base64')
     })),
     setting_library: value.settingLibraryJson,
     variable_config: value.variableConfigJson,
@@ -342,7 +343,7 @@ function decodeFrontendWorkspace(value: unknown): NonNullable<PortableCharacterP
     if (!item || typeof item.id !== 'string' || !Array.isArray(item.files)) throw new DesktopError(ELECKOI_FAILURE_CODES.dataShapeInvalid, '角色卡前端项目无效。', { what: '角色卡前端' })
     const files = item.files.map(value => {
       const file = record(value)
-      if (!file || typeof file.path !== 'string' || typeof file.content !== 'string' || file.encoding !== 'base64') throw new DesktopError(ELECKOI_FAILURE_CODES.dataShapeInvalid, '角色卡前端文件无效。', { what: '角色卡前端文件' })
+      if (!file || typeof file.path !== 'string' || (typeof file.content !== 'string' && !(file.content instanceof CardFile)) || file.encoding !== 'base64') throw new DesktopError(ELECKOI_FAILURE_CODES.dataShapeInvalid, '角色卡前端文件无效。', { what: '角色卡前端文件' })
       return { path: file.path, content: file.content, encoding: 'base64' as const }
     })
     return { id: item.id, files }

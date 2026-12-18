@@ -46,8 +46,8 @@ import type {} from '@deepseek-ai/dsh-session-persistence'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { Remote, TypertRemoteService, type RemoteStream } from '@deepseek-ai/dsh-typert-protocol'
 import { CreatorWorkspaceFiles, type PublishWorkspaceEntry } from './creatorWorkspaceFiles.js'
-import { receiveCharacterImport } from './characterImportTransfer.js'
-import type { CharacterImportFrame, CharacterImportSelection } from './types.js'
+import { CharacterFileTransfers } from './characterImportTransfer.js'
+import type { CharacterDownload, CharacterImportFrame, CharacterImportSelection } from './types.js'
 import type { WorkspaceFileEdit, WorkspaceFileEntry, WorkspaceFileExport, WorkspaceFileImport, WorkspaceFileSelection } from './types.js'
 import type { AgentPreset, AgentPresetCatalog, AgentPresetExportFormat, AgentPresetExportResult, AgentPresetImportDocument, AgentPresetImportResult, AgentPresetImportSource, AgentPresetPurpose, AuthorConversationState, CreateCreatorProjectInput, CreatorStudioRuntime, CreatorStudioSession, CreatorStudioSessionSummary, CreatorStudioMessage, CharacterCollection, CharacterExportFormat, CharacterExportResult, CharacterGroupAssignment, CharacterImportResult, CharacterImportSource, CharacterRecord, CharacterConfigurationChange, ConversationChange, ConversationModelSelection, ConversationCreateInput, ConversationDetailsMetadata, ConversationRequestPreview, ConversationRequestPreviewSummary, ConversationMessageDisplayInput, ConversationMessageDisplayResult, ConversationSummary, CreatorProjectCollection, DisplayPreferencesSnapshot, DisplayPreferenceValue, ElecKoiHostStatus, ElecKoiProductDataStore, PersonaProfile, ProductRecordChange, RegexRule, RegexRuleCollection, RegexEditorTarget, RegexRuleEditorCollection, RegexRuleEditorImportResult, RegexRuleImportDocument, RegexRuleImportResult, RegexRuleScope, RegexRuleTarget, RegexRuleTestResult, CharacterOpenings, GlobalSettingLibraryCollection, CharacterOpeningMessage, SettingLibrary, SettingLibraryContent, SettingLibraryConversation, SettingLibraryEntry, SettingLibraryEntryUpdate, ScriptLibrary, ScriptLibraryScope, ScriptWorkspace, TavilyConnection, WebSearchMode, WebFetchMode, VariableConfig, VariableViewerTimeline, ConversationVariableConfiguration } from './types.js';
 import { testTavilyConnection } from './tavily.js'
@@ -1737,6 +1737,7 @@ export class ElecKoiWebSearchApi extends TypertRemoteService {
 
 /** 管理角色目录、分组和角色卡导入导出，通过官方 Typert Remote 公开跨端调用。 */
 export class ElecKoiCharactersApi extends TypertRemoteService {
+  private readonly transfers: CharacterFileTransfers
   static inject = [
     'typert',
     'eleckoiProductData',
@@ -1755,6 +1756,7 @@ export class ElecKoiCharactersApi extends TypertRemoteService {
     super(ctx, 'eleckoiCharactersApi', { namespace: 'eleckoiCharacters' })
     this.ownerContext = ctx
     this.productData = ctx.eleckoiProductData
+    this.transfers = new CharacterFileTransfers(ctx, this.productData)
     this.recordChanges = ctx.eleckoiProductRecordChanges
   }
 
@@ -1864,32 +1866,28 @@ export class ElecKoiCharactersApi extends TypertRemoteService {
   }
 
   /**
-   * 返回导出文件名、格式和文件内容。
+   * 返回文件名、格式和当前 Host 的二进制下载地址。
    * @param characterId - 角色编号。
    * @param format - 支持的导出格式。
    * @returns 操作结果，结构见返回类型；失败抛出错误。
    */
   @Remote
-  export(characterId: string, format: CharacterExportFormat): CharacterExportResult {
-    return this.productData.exportCharacter(characterId, format)
+  export(characterId: string, format: CharacterExportFormat): CharacterDownload {
+    return this.transfers.describe(characterId, format)
   }
 
   /**
-   * 分段接收角色卡并生成等待确认的预览，不立即保存角色。
+   * 通过二进制上传接收角色卡并生成等待确认的预览，不立即保存角色。
    * @param files - 待导入文件的名称和字节数。
    * @param source - 支持的导入格式。
    * @param signal - 取消本次传输。
-   * @returns 片段读取请求及最终导入预览。
+   * @returns 上传请求及最终导入预览。
    */
   @Remote({ mode: 'stream' })
   async *prepareImport(files: CharacterImportSelection[], source: CharacterImportSource, signal: AbortSignal): RemoteStream<CharacterImportFrame, string> {
     const invocation = this.ctx.invocation
     if (!invocation) throw productFailure(ELECKOI_FAILURE_CODES.lifecycleNotReady, '角色卡导入需要 Remote 输入流。', { what: '角色卡导入连接' })
-    const received = yield* receiveCharacterImport(files, invocation.uplink<string>(), signal, invocation.uplinkWindow)
-    signal.throwIfAborted()
-    const preview = this.productData.prepareCharacterImports(received, source)
-    try { yield { kind: 'preview', preview } }
-    finally { if (signal.aborted) this.productData.discardCharacterImports(preview.token) }
+    yield* this.transfers.prepare(files, source, invocation.uplink<string>(), signal)
   }
 
   /**

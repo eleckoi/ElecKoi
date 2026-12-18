@@ -3921,6 +3921,9 @@ importers:
       '@deepseek-ai/dsh-api-workspace-files':
         specifier: 0.3.0-rc.2
         version: 0.3.0-rc.2(@deepseek-ai/cordis@4.2.0)(@deepseek-ai/dsh-error@0.3.0-rc.2(@deepseek-ai/cordis@4.2.0))(@deepseek-ai/dsh-native-command@0.3.0-rc.2(@deepseek-ai/cordis@4.2.0))(@deepseek-ai/dsh-subprocess@0.3.0-rc.2(@deepseek-ai/cordis@4.2.0)(@deepseek-ai/dsh-error@0.3.0-rc.2(@deepseek-ai/cordis@4.2.0))(@deepseek-ai/dsh-http-proxy@0.3.0-rc.2(@deepseek-ai/cordis@4.2.0)))
+      '@deepseek-ai/dsh-client-connection':
+        specifier: 0.3.0-rc.2
+        version: 0.3.0-rc.2(patch_hash=aa93ee0fd43c57e0193e9a0a8b25d854f3bdeeccbb390a32849b261353f01163)(@deepseek-ai/cordis@4.2.0)(@deepseek-ai/dsh-scope@0.3.0-rc.2(@deepseek-ai/cordis@4.2.0))
       '@deepseek-ai/dsh-config-editor':
         specifier: 0.3.0-rc.2
         version: 0.3.0-rc.2(cebda3b7280d2fb79e91c085b547d00c)

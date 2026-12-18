@@ -1011,6 +1011,18 @@ class ProductDataStore {
     } catch (error) { characters.rollbackMediaChanges(); throw error }
   }
 
+  describeCharacterExport(characterId: string, format: CharacterExportFormat) {
+    return this.databaseRepositories().transfers.describe(characterId, format)
+  }
+
+  streamCharacterExport(characterId: string, format: CharacterExportFormat, signal: AbortSignal) {
+    return this.databaseRepositories().transfers.stream(characterId, format, signal)
+  }
+
+  startCharacterUpload(source: CharacterImportSource) {
+    return this.databaseRepositories().transfers.startUpload(source)
+  }
+
   exportCharacter(characterId: string, format: CharacterExportFormat): CharacterExportResult {
     return this.databaseRepositories().transfers.export(characterId, format)
   }
@@ -1461,6 +1473,7 @@ class ProductDataStore {
     this.connection = undefined
     this.personas = undefined
     this.characters = undefined
+    this.transfers?.close()
     this.transfers = undefined
     this.openings = undefined
     this.settingLibraries = undefined

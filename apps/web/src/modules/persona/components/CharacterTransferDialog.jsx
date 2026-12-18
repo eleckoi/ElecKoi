@@ -1,4 +1,4 @@
-import { Modal } from '@deepseek-ai/dsh-client-ui-primitives';
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives';
 import { useId } from 'react';
 import { useProductTranslation } from '../../../app/i18n/ProductLocaleContext.jsx';
 import { ExportIcon, ImportIcon, PictureFrameIcon } from '../../../ui/icons/index.jsx';
@@ -23,10 +23,10 @@ const phases = {
   },
 };
 
-// Transfer calls settle with a result and do not expose an interruption command.
+// Confirmation writes are transactional. Only file reading can be interrupted.
 const keepOpen = () => {};
 
-export function CharacterTransferDialog({ phase, names, format }) {
+export function CharacterTransferDialog({ phase, names, format, onCancel }) {
   const tUi = useProductTranslation();
   const statusId = useId();
   const detailId = useId();
@@ -37,7 +37,7 @@ export function CharacterTransferDialog({ phase, names, format }) {
     ? tUi(exporting ? '等 {value0} 张' : '等 {value0} 个文件', { value0: names.length }) : '';
 
   return (
-    <Modal open headless title={title} onClose={keepOpen} className="product-dialog transfer-waiting-dialog">
+    <Modal open headless title={title} onClose={onCancel ?? keepOpen} className="product-dialog transfer-waiting-dialog">
       <div className="product-dialog-content transfer-waiting-content">
         <h2>{title}</h2>
         <div className="transfer-waiting">
@@ -57,6 +57,7 @@ export function CharacterTransferDialog({ phase, names, format }) {
             <span aria-hidden="true" />
           </div>
         </div>
+        {onCancel && <div className="product-dialog-actions"><Button variant="outline" onClick={onCancel}>{tUi('取消')}</Button></div>}
       </div>
     </Modal>
   );

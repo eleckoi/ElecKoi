@@ -492,7 +492,7 @@ export interface CharacterImportSelection {
 }
 
 export type CharacterImportFrame =
-  | { kind: 'read'; fileIndex: number; offset: number; length: number }
+  | { kind: 'upload'; fileIndex: number; ticket: string; url: string }
   | { kind: 'end' }
   | { kind: 'preview'; preview: CharacterImportPreview }
 
@@ -502,6 +502,8 @@ export interface CharacterImportPreviewItem {
   summary: string
   warnings: string[]
   imageAvailable: boolean
+  /** 预览封面在原 PNG 中的字节范围，末尾不含。 */
+  imageRanges?: { start: number; end: number }[]
   errorMessage: string
   importable: boolean
 }
@@ -515,6 +517,12 @@ export interface CharacterImportResult {
   collection: CharacterCollection
   importedCharacterIds: string[]
   failedMessages: string[]
+}
+
+export interface CharacterDownload {
+  fileName: string
+  mimeType: 'image/png' | 'application/zip'
+  url: string
 }
 
 export interface CharacterExportResult {
@@ -1048,6 +1056,13 @@ export interface ElecKoiProductDataStore {
   selectCharacter(characterId: string): CharacterCollection
   saveCharacterGroups(groups: string[], assignments: CharacterGroupAssignment[]): CharacterCollection
   deleteCharacters(characterIds: string[]): CharacterCollection
+  describeCharacterExport(characterId: string, format: CharacterExportFormat): Omit<CharacterDownload, 'url'>
+  streamCharacterExport(characterId: string, format: CharacterExportFormat, signal: AbortSignal): AsyncIterable<Uint8Array>
+  startCharacterUpload(source: CharacterImportSource): {
+    receive(name: string, size: number, body: AsyncIterable<Uint8Array>, signal: AbortSignal): Promise<void>
+    preview(): CharacterImportPreview
+    dispose(): void
+  }
   exportCharacter(characterId: string, format: CharacterExportFormat): CharacterExportResult
   prepareCharacterImports(files: CharacterImportFile[], source: CharacterImportSource): CharacterImportPreview
   commitCharacterImports(token: string): CharacterImportResult

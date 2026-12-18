@@ -15,6 +15,7 @@ export const characterImportPreviewItemSchema = z.object({
   summary: z.string(),
   warnings: z.array(z.string()).default([]),
   imageAvailable: z.boolean(),
+  imageRanges: z.array(z.object({ start: z.number().int().nonnegative(), end: z.number().int().positive() })).optional(),
   errorMessage: z.string(),
   importable: z.boolean()
 }).strict()

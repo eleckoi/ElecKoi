@@ -136,6 +136,87 @@ describe('character asset library', () => {
     } finally { read.mockRestore() }
   })
 
+  it.each(['png', 'zip'] as const)('streams %s both ways, including previous cards, and releases every preview', async format => {
+    const source = await host(), target = await host()
+    const id = 'streamed'
+    source.data.createCharacter({ id, name: 'Synthetic stream' })
+    const asset = upload(source.data.characterAssets(), id, 'clip.mp4', Buffer.alloc(1024 * 1024 + 11, 9))
+    const signal = new AbortController().signal
+    const staging = join(target.data.characterAssets().root, 'uploads')
+    const stream = () => source.data.streamCharacterExport(id, format, signal)
+    const original = source.data.exportCharacter(id, format)
+    const old = Buffer.from(original.base64, 'base64')
+    const blocks: Uint8Array[] = []
+    for await (const block of stream()) blocks.push(block)
+    const decoded = decodeCharacterCard(Buffer.concat(blocks), 'eleckoi')
+    expect(decoded.packageData.libraryAssets?.[0]?.hash).toBe(asset.hash)
+    const read = async (bytes: Buffer) => {
+      const upload = target.data.startCharacterUpload('eleckoi')
+      async function* parts() {
+        for (let i = 0; i < bytes.length; i += 8191) yield bytes.subarray(i, i + 8191)
+      }
+      try {
+        await upload.receive(original.fileName, bytes.length, parts(), signal)
+        return upload.preview()
+      } finally { upload.dispose() }
+    }
+    const fromOld = await read(old)
+    expect(fromOld.items[0]?.importable).toBe(true)
+    expect(readdirSync(staging)).toHaveLength(1)
+    target.data.discardCharacterImports(fromOld.token)
+    expect(readdirSync(staging)).toHaveLength(0)
+    const damaged = Buffer.from(old)
+    damaged[Math.floor(old.length / 2)]! ^= 1
+    const broken = await read(damaged)
+    expect(broken.items[0]?.importable).toBe(false)
+    target.data.discardCharacterImports(broken.token)
+    expect(readdirSync(staging)).toHaveLength(0)
+    const preview = await read(Buffer.concat(blocks))
+    if (format === 'png') {
+      const ranges = preview.items[0]!.imageRanges!
+      expect(ranges).toHaveLength(2)
+      const file = Buffer.concat(blocks)
+      const cover = Buffer.concat(ranges.map(({ start, end }) => file.subarray(start, end)))
+      expect(cover.equals(Buffer.from(decoded.sourceImage!))).toBe(true)
+      expect(cover.length).toBeLessThan(file.length - asset.size)
+    } else expect(preview.items[0]?.imageRanges).toBeUndefined()
+    const imported = target.data.commitCharacterImports(preview.token).importedCharacterIds[0]!
+    expect(readFileSync(target.data.characterAssets().readAsset(imported, asset.id).path).equals(Buffer.alloc(asset.size, 9))).toBe(true)
+    expect(readdirSync(staging)).toHaveLength(0)
+  })
+
+  it('removes interrupted uploads, failed confirmations and abandoned files without changing the library', async () => {
+    const source = await host(), target = await host()
+    source.data.createCharacter({ id: 'source', name: 'Synthetic' })
+    upload(source.data.characterAssets(), 'source', 'clip.mp4', Buffer.alloc(1024, 8))
+    const original = source.data.exportCharacter('source', 'png')
+    const bytes = Buffer.from(original.base64, 'base64')
+    const repo = target.data.characterAssets(), staging = join(repo.root, 'uploads')
+    const before = target.data.readCharacters()
+    const stop = new AbortController()
+    const first = target.data.startCharacterUpload('eleckoi')
+    async function* partial() { yield bytes.subarray(0, 50); stop.abort(); yield bytes.subarray(50) }
+    await expect(first.receive('card.png', bytes.length, partial(), stop.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    first.dispose()
+    expect(readdirSync(staging)).toHaveLength(0)
+    const next = target.data.startCharacterUpload('eleckoi')
+    await next.receive('card.png', bytes.length, (async function* () { yield bytes })(), new AbortController().signal)
+    const preview = next.preview()
+    next.dispose()
+    const write = vi.spyOn(repo as any, 'write').mockImplementationOnce(() => { throw Error('Synthetic write failure') })
+    try { expect(() => target.data.commitCharacterImports(preview.token)).toThrow('Synthetic write failure') }
+    finally { write.mockRestore() }
+    expect(readdirSync(staging)).toHaveLength(0)
+    expect(target.data.readCharacters()).toEqual(before)
+    const abandoned = target.data.startCharacterUpload('eleckoi')
+    await abandoned.receive('card.png', bytes.length, (async function* () { yield bytes })(), new AbortController().signal)
+    expect(readdirSync(staging)).toHaveLength(1)
+    await target.ctx.fiber.dispose()
+    const reopened = await host(target.root)
+    expect(readdirSync(join(reopened.data.characterAssets().root, 'uploads'))).toHaveLength(0)
+    expect(reopened.data.readCharacters()).toEqual(before)
+  })
+
   it.each(['png', 'zip'] as const)('round trips assets, regex HTML, many openings and selected nested frontends through %s to another directory', async format => {
     const source = await host(), characterId = 'synthetic-source'
     const authorBytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');

@@ -871,19 +871,19 @@ Source: [`packages/host/product-api/src/index.ts`](../../packages/host/product-a
 @Remote async delete(characterIds: string[]): Promise<CharacterCollection>
 
 /**
- * 返回导出文件名、格式和文件内容。
+ * 返回文件名、格式和当前 Host 的二进制下载地址。
  * @param characterId - 角色编号。
  * @param format - 支持的导出格式。
  * @returns 操作结果，结构见返回类型；失败抛出错误。
  */
-@Remote export(characterId: string, format: CharacterExportFormat): CharacterExportResult
+@Remote export(characterId: string, format: CharacterExportFormat): CharacterDownload
 
 /**
- * 分段接收角色卡并生成等待确认的预览，不立即保存角色。
+ * 通过二进制上传接收角色卡并生成等待确认的预览，不立即保存角色。
  * @param files - 待导入文件的名称和字节数。
  * @param source - 支持的导入格式。
  * @param signal - 取消本次传输。
- * @returns 片段读取请求及最终导入预览。
+ * @returns 上传请求及最终导入预览。
  */
 @Remote({ mode: 'stream' }) async *prepareImport(files: CharacterImportSelection[], source: CharacterImportSource, signal: AbortSignal): RemoteStream<CharacterImportFrame, string>
 
@@ -902,7 +902,7 @@ Source: [`packages/host/product-api/src/index.ts`](../../packages/host/product-a
 @Remote discardImport(token: string): void
 ```
 
-Types: [CharacterCollection](types-host.md#charactercollection) · [CharacterExportFormat](types-host.md#characterexportformat) · [CharacterExportResult](types-host.md#characterexportresult) · [CharacterGroupAssignment](types-host.md#charactergroupassignment) · [CharacterImportFrame](types-host.md#characterimportframe) · [CharacterImportResult](types-host.md#characterimportresult) · [CharacterImportSelection](types-host.md#characterimportselection) · [CharacterImportSource](types-host.md#characterimportsource) · [CharacterRecord](types-host.md#characterrecord) · [ProductRecordChange](types-host.md#productrecordchange)
+Types: [CharacterCollection](types-host.md#charactercollection) · [CharacterDownload](types-host.md#characterdownload) · [CharacterExportFormat](types-host.md#characterexportformat) · [CharacterGroupAssignment](types-host.md#charactergroupassignment) · [CharacterImportFrame](types-host.md#characterimportframe) · [CharacterImportResult](types-host.md#characterimportresult) · [CharacterImportSelection](types-host.md#characterimportselection) · [CharacterImportSource](types-host.md#characterimportsource) · [CharacterRecord](types-host.md#characterrecord) · [ProductRecordChange](types-host.md#productrecordchange)
 
 Source: [`packages/host/product-api/src/index.ts`](../../packages/host/product-api/src/index.ts)
 

@@ -14,30 +14,53 @@ const SOURCES = [
   { id: "sillytavern", title: "酒馆角色卡", detail: "导入 SillyTavern 角色卡并转换" },
 ];
 
+function ImportCover({ file, ranges }) {
+  const image = useRef(null);
+  useEffect(() => {
+    // Keep the archive out of the image decoder. The Host already found these
+    // ranges when validating the PNG, so the browser never scans the file again.
+    const cover = ranges
+      ? new Blob(ranges.map(({ start, end }) => file.slice(start, end)), { type: "image/png" })
+      : file;
+    const url = URL.createObjectURL(cover);
+    image.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file, ranges]);
+  return <img ref={image} alt="" />;
+}
+
 export function CharacterImportDialog({ onClose, onImported, onPrepare, onDiscard }) {
   const tUi = useProductTranslation();
   const inputRef = useRef(null);
   const sourceRef = useRef("");
   const readAbort = useRef(null);
+  const releasePreview = useRef(null);
   const [preview, setPreview] = useState(null);
   const [files, setFiles] = useState([]);
-  const [previewUrls, setPreviewUrls] = useState([]);
   const [readingFiles, setReadingFiles] = useState(null);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState("");
 
   const close = useCallback(async () => {
-    if (preview?.token) await onDiscard(preview.token).catch(bestEffort);
+    readAbort.current?.abort();
+    const release = releasePreview.current;
+    releasePreview.current = null;
+    if (release) {
+      try { await release(); }
+      catch (caught) {
+        releasePreview.current = release;
+        setError(resolveFailure(caught, { fallback: tUi("导入失败") }).text);
+        return;
+      }
+    }
     onClose();
-  }, [onClose, onDiscard, preview?.token]);
+  }, [onClose, tUi]);
 
-  useEffect(() => {
-    const urls = files.map((file) => file.type === "image/png" || file.name.toLowerCase().endsWith(".png") ? URL.createObjectURL(file) : "");
-    setPreviewUrls(urls);
-    return () => urls.filter(Boolean).forEach(URL.revokeObjectURL);
-  }, [files]);
-
-  useEffect(() => () => readAbort.current?.abort(), []);
+  useEffect(() => () => {
+    readAbort.current?.abort();
+    void releasePreview.current?.().catch(bestEffort);
+    releasePreview.current = null;
+  }, []);
 
   function chooseSource(source) {
     sourceRef.current = source;
@@ -60,6 +83,7 @@ export function CharacterImportDialog({ onClose, onImported, onPrepare, onDiscar
         await onDiscard(next.token).catch(bestEffort);
         return;
       }
+      releasePreview.current = () => onDiscard(next.token);
       setFiles(selected);
       setPreview(next);
     } catch (caught) {
@@ -76,6 +100,7 @@ export function CharacterImportDialog({ onClose, onImported, onPrepare, onDiscar
     setError("");
     try {
       await onImported(preview.token);
+      releasePreview.current = null;
       onClose();
     } catch (caught) {
       setError(resolveFailure(caught, { fallback: tUi("导入失败") }).text);
@@ -84,7 +109,7 @@ export function CharacterImportDialog({ onClose, onImported, onPrepare, onDiscar
     }
   }
 
-  if (readingFiles) return <CharacterTransferDialog phase="reading" names={readingFiles.map(file => file.name)} />;
+  if (readingFiles) return <CharacterTransferDialog phase="reading" onCancel={close} names={readingFiles.map(file => file.name)} />;
   if (importing) return <CharacterTransferDialog phase="importing" names={preview.items.flatMap((item, index) =>
     item.importable ? [files[index]?.name || item.name] : [])} />;
 
@@ -99,7 +124,7 @@ export function CharacterImportDialog({ onClose, onImported, onPrepare, onDiscar
             {preview.items.map((item, index) => (
               <div className={`character-import-preview-item ${item.importable ? "" : "is-error"}`} key={item.id}>
                 <div className="character-import-preview-image">
-                  {item.imageAvailable && previewUrls[index] ? <img src={previewUrls[index]} alt="" /> : <ImportIcon size={20} />}
+                  {item.imageAvailable && files[index] ? <ImportCover file={files[index]} ranges={item.imageRanges} /> : <ImportIcon size={20} />}
                 </div>
                 <div className="character-import-preview-copy">
                   <strong>{item.name}</strong>

@@ -1,3 +1,4 @@
+import { CardFile } from '@product-data/storage/archive/CardFile'
 import { createHash, randomUUID } from 'node:crypto'
 import { appendFileSync, closeSync, copyFileSync, openSync, readSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
@@ -168,6 +169,12 @@ export class CharacterAssetRepository {
     }
     this.remove(removed)
   }
+  exportCatalog(characterId: string) {
+    const { items, folders } = this.list(characterId)
+    return { folders, items: items.map(item => ({
+      ...item, data: new CardFile(this.assetFile(characterId, item).path, item.size, item.hash)
+    })) }
+  }
   portableCatalog(characterId: string): { items: PortableCharacterAsset[]; folders: CharacterAssetFolder[] } {
     const catalog = this.list(characterId)
     const items = catalog.items.map(item => {
@@ -230,14 +237,31 @@ export class CharacterAssetRepository {
       throw error
     }
   }
-  withNewOwner<T>(characterId: string, assets: PortableCharacterAsset[], operation: (commit: () => void) => T, folders: CharacterAssetFolder[] = []): T {
+  withNewOwner<T>(characterId: string, assets: (CharacterAsset & { data: string | CardFile })[], operation: (commit: () => void) => T, folders: CharacterAssetFolder[] = []): T {
     if (this.characterExists(characterId) || existsSync(this.directory(characterId))) fail('导入资产需要新的所属角色。')
-    const validated = assets.map(item => { const { data, ...metadata } = item; const asset = characterAssetSchema.parse(metadata), bytes = decodeAssetBase64(data); if (bytes.length !== asset.size || hash(bytes) !== asset.hash) fail('角色卡资产内容校验失败。'); return { asset, bytes } })
+    const validated = assets.map(item => {
+      const { data, ...metadata } = item
+      const asset = characterAssetSchema.parse(metadata)
+      // Streamed files were hashed while extracting into the private preview directory.
+      if (data instanceof CardFile) {
+        if (data.size !== asset.size || data.hash !== asset.hash) fail('角色卡资产内容校验失败。')
+        return { asset, bytes: data }
+      }
+      const bytes = decodeAssetBase64(data)
+      if (bytes.length !== asset.size || hash(bytes) !== asset.hash) fail('角色卡资产内容校验失败。')
+      return { asset, bytes }
+    })
     if (new Set(validated.map(item => item.asset.id)).size !== assets.length) fail('角色卡资产编号重复。')
     folders = validateAssetFolders(validated.map(item => item.asset), folders)
     try {
       return operation(() => {
-        for (const { asset, bytes } of validated) { const path = this.blob(characterId, asset.hash); mkdirSync(join(this.directory(characterId), 'blobs'), { recursive: true }); if (!existsSync(path)) writeFileSync(path, bytes, { flag: 'wx' }) }
+        if (validated.length) mkdirSync(join(this.directory(characterId), 'blobs'), { recursive: true })
+        for (const { asset, bytes } of validated) {
+          const path = this.blob(characterId, asset.hash)
+          if (existsSync(path)) continue
+          if (bytes instanceof CardFile) bytes.install(path)
+          else writeFileSync(path, bytes, { flag: 'wx' })
+        }
         this.write({ characterId, revision: 1, items: validated.map(item => item.asset), folders }, false)
       })
     } catch (error) { if (!this.characterExists(characterId)) this.remove(this.directory(characterId)); throw error }
