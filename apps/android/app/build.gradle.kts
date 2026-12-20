@@ -52,7 +52,7 @@ android {
     packaging { jniLibs {
         useLegacyPackaging = true
         // APK verification compares the packaged runtime helpers with their prepared bytes.
-        keepDebugSymbols += listOf("**/libeleckoi_node.so", "**/libeleckoi_glibc_*.so", "**/libeleckoi_rg.so")
+        keepDebugSymbols += listOf("**/libeleckoi_archive.so", "**/libeleckoi_node.so", "**/libeleckoi_glibc_*.so", "**/libeleckoi_rg.so")
         keepDebugSymbols += (gecko["native"] as List<Map<String,Any>>).map { "**/" + (it["path"] as String).substringAfterLast('/') }
     } }
     signingConfigs {
@@ -142,7 +142,9 @@ listOf("Debug", "Release").forEach { buildType ->
 val verifyRuntimeAssets = tasks.register("verifyRuntimeAssets") {
     group = "verification"
     inputs.dir(runtimeAssets)
+    inputs.dir(runtimeLibraries)
     doLast {
+        check(runtimeLibraries.resolve("arm64-v8a/libeleckoi_archive.so").isFile) { "Missing built-in runtime extractor" }
         check(runtimeLibraries.resolve("arm64-v8a/libeleckoi_rg.so").isFile) { "Missing APK ripgrep. Prepare the Android runtime assets." }
         val manifestFile = runtimeAssets.resolve("runtime/manifest.json")
         check(manifestFile.isFile) { "Missing unified Host assets: $manifestFile. Stage ARM64 rootfs, Node and real Host before acceptance." }

@@ -16,9 +16,11 @@ final class StartupProgress {
         }
         switch (progress.stage) {
             case COPYING:
-                advance(2.0 * (progress.archiveNumber - 1) + (double) progress.copiedBytes / progress.totalBytes);
+                advance(2.0 * (progress.archiveNumber - 1) + (double) progress.completedBytes / progress.totalBytes);
                 break;
-            case EXTRACTING: advance(2.0 * progress.archiveNumber - 1); break;
+            case EXTRACTING:
+                advance(2.0 * progress.archiveNumber - 1 + (double) progress.completedBytes / progress.totalBytes);
+                break;
             case CHECKING: advance(2.0 * archiveCount); break;
             case STARTING: runtimePrepared(); break;
             default: throw new IllegalStateException("Unknown runtime installation stage");

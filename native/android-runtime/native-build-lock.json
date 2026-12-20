@@ -1,5 +1,11 @@
 {
   "schemaVersion": 1,
   "androidNdkVersion": "27.2.12479018",
-  "androidApi": 27
+  "androidApi": 27,
+  "cmakeVersion": "3.22.1",
+  "libarchive": {
+    "version": "3.8.11",
+    "url": "https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.gz",
+    "sha256": "900fe9fc7237c2b04f090f3c3648de8fe597525771f5035016537ce2d667d12b"
+  }
 }

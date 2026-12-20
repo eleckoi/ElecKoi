@@ -14,8 +14,14 @@ public final class StartupProgressTest {
                 assertEquals((2f*(archive-1)+bytes/100f)/11f,progress.fraction(),.00001f);
                 previous = progress.fraction();
             }
-            progress.installation(RuntimeInstallProgress.extracting(archive,4));
+            progress.installation(RuntimeInstallProgress.extracting(archive,4,0,100));
             assertEquals(previous,progress.fraction(),0f);
+            RuntimeInstallProgress halfway = RuntimeInstallProgress.extracting(archive,4,50,100);
+            progress.installation(halfway);
+            assertEquals(50, halfway.percent());
+            assertEquals((2f * archive - .5f)/11, progress.fraction(), .00001f);
+            progress.installation(RuntimeInstallProgress.extracting(archive,4,100,100));
+            previous = 2f * archive / 11;
             progress.installation(null);
             assertEquals(previous,progress.fraction(),0f);
         }
@@ -54,7 +60,7 @@ public final class StartupProgressTest {
         progress.installation(RuntimeInstallProgress.copying(4,4,100,100));
         assertTrue(progress.fraction()<1);
         progress.reset();
-        progress.installation(RuntimeInstallProgress.extracting(3,4));
+        progress.installation(RuntimeInstallProgress.extracting(3,4,0,100));
         assertEquals(5f/11,progress.fraction(),.00001f);
     }
 }

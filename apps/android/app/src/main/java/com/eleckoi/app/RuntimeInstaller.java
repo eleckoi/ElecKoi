@@ -30,9 +30,15 @@ final class RuntimeInstaller {
             prepareMountTargets(rootfs);
         }
     }
+    interface Assets { InputStream open(String name) throws IOException; }
+
     static synchronized Installation install(Context context, RuntimePaths paths, Consumer<RuntimeInstallProgress> progress) throws Exception {
+        return install(paths.installations, context.getAssets()::open, progress);
+    }
+
+    static Installation install(File installations, Assets source, Consumer<RuntimeInstallProgress> progress) throws Exception {
         String raw;
-        try (InputStream input = context.getAssets().open("runtime/manifest.json")) {
+        try (InputStream input = source.open("runtime/manifest.json")) {
             raw = readText(input);
         } catch (FileNotFoundException missing) {
             throw new IOException("统一 Host 离线资源未打包。请运行资源 staging 并检查 verifyRuntimeAssets。", missing);
@@ -53,7 +59,7 @@ final class RuntimeInstaller {
                 throw new IOException("Invalid runtime archive contract at index " + index);
         }
         String identity = hex(MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8)));
-        File directory = new File(paths.installations, identity.substring(0, 20));
+        File directory = new File(installations, identity.substring(0, 20));
         File marker = new File(directory, ".installed");
         if (marker.isFile()) try (InputStream saved = new FileInputStream(marker)) {
             if (readText(saved).equals(identity)) return new Installation(directory, manifest);
@@ -67,11 +73,28 @@ final class RuntimeInstaller {
             largestArchive = Math.max(largestArchive, archive.getLong("bytes"));
         }
         required = Math.addExact(required, largestArchive);
-        long available = paths.installations.getUsableSpace();
+        long available = installations.getUsableSpace();
         if (available < required) throw new IOException("运行时安装空间不足：需要 " + ((required + 1048575) / 1048576)
             + " MB，可用 " + (available / 1048576) + " MB。已有数据和运行时已保留。");
-        if (directory.exists()) deleteTree(directory);
-        Files.createDirectories(directory.toPath());
+        if (Files.exists(directory.toPath(), LinkOption.NOFOLLOW_LINKS)) deleteTree(directory);
+        Files.createDirectory(directory.toPath());
+        try {
+            extractArchives(source, directory, archives, progress);
+            progress.accept(RuntimeInstallProgress.checking());
+            Installation installation = new Installation(directory, manifest);
+            Files.write(marker.toPath(), identity.getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE_NEW);
+            return installation;
+        } catch (Exception failure) {
+            // Only this manifest's new directory is unpublished. Other installations
+            // are retired by HostRuntimeService after the replacement is healthy.
+            try { deleteTree(directory); }
+            catch (IOException cleanup) { failure.addSuppressed(cleanup); }
+            throw failure;
+        }
+    }
+
+    private static void extractArchives(Assets source, File directory, JSONArray archives,
+                                        Consumer<RuntimeInstallProgress> progress) throws Exception {
         for (int index = 0; index < archives.length(); index++) {
             JSONObject archive = archives.getJSONObject(index);
             String target = archive.getString("target");
@@ -80,26 +103,24 @@ final class RuntimeInstaller {
             final int number = index + 1, count = archives.length();
             final long bytes = archive.getLong("bytes");
             File compressed = new File(directory, "archive-" + index + ".tar.gz");
-            try (InputStream input = context.getAssets().open(asset); OutputStream output = new FileOutputStream(compressed)) {
+            try (InputStream input = source.open(asset); OutputStream output = new FileOutputStream(compressed)) {
                 RuntimeArchiveCopy.copy(input, output, bytes, archive.getString("sha256"),
                     copied -> progress.accept(RuntimeInstallProgress.copying(number, count, copied, bytes)));
             } catch (IOException error) {
                 throw new IOException("本地资源准备失败：" + asset + "：" + error.getMessage(), error);
             }
             if (compressed.length() != bytes) throw new IOException("Archive saved size mismatch: " + asset);
-            progress.accept(RuntimeInstallProgress.extracting(number, count));
-            File destination = new File(directory, target); Files.createDirectories(destination.toPath());
-            Process extraction = new ProcessBuilder("/system/bin/toybox", "tar", "--no-same-owner", "-xzf", compressed.getAbsolutePath(), "-C", destination.getAbsolutePath())
-                .redirectErrorStream(true).start();
-            String log; try (InputStream stream = extraction.getInputStream()) { log = readText(stream); }
-            int code = extraction.waitFor();
-            if (code != 0) throw new IOException("Runtime extraction failed (" + code + "): " + log);
-            Files.delete(compressed.toPath());
+            long unpacked = archive.getLong("unpackedBytes");
+            try {
+                File destination = new File(directory, target);
+                Files.createDirectories(destination.toPath());
+                RuntimeArchiveExtractor.extract(compressed, destination, unpacked,
+                    written -> progress.accept(RuntimeInstallProgress.extracting(number, count, written, unpacked)));
+                Files.delete(compressed.toPath());
+            } catch (IOException error) {
+                throw new IOException("解压本地资源失败：" + asset + "：" + error.getMessage(), error);
+            }
         }
-        progress.accept(RuntimeInstallProgress.checking());
-        Installation installation = new Installation(directory, manifest);
-        Files.write(marker.toPath(), identity.getBytes(StandardCharsets.UTF_8));
-        return installation;
     }
     /** Called only after the new child passed health and authenticated page admission. */
     static void retireUnused(File installationRoot, File activeDirectory, Consumer<String> progress) throws IOException {

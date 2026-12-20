@@ -1,29 +1,29 @@
 package com.eleckoi.app;
 
-/** Byte progress is limited to copying; tar extraction has no byte completion contract. */
+/** Copy uses compressed bytes. Extraction uses the allocation units in the manifest. */
 final class RuntimeInstallProgress {
     enum Stage { COPYING, EXTRACTING, CHECKING, STARTING }
     final Stage stage;
     final int archiveNumber, archiveCount;
-    final long copiedBytes, totalBytes;
+    final long completedBytes, totalBytes;
 
-    private RuntimeInstallProgress(Stage stage, int number, int count, long copied, long total) {
+    private RuntimeInstallProgress(Stage stage, int number, int count, long completed, long total) {
+        if ((stage == Stage.COPYING || stage == Stage.EXTRACTING)
+                && (number < 1 || number > count || total <= 0 || completed < 0 || completed > total))
+            throw new IllegalArgumentException("Invalid runtime archive progress");
         this.stage = stage; archiveNumber = number; archiveCount = count;
-        copiedBytes = copied; totalBytes = total;
+        completedBytes = completed; totalBytes = total;
     }
     static RuntimeInstallProgress copying(int number, int count, long copied, long total) {
-        if (number < 1 || number > count || total <= 0 || copied < 0 || copied > total)
-            throw new IllegalArgumentException("Invalid runtime copy progress");
         return new RuntimeInstallProgress(Stage.COPYING, number, count, copied, total);
     }
-    static RuntimeInstallProgress extracting(int number, int count) {
-        if (number < 1 || number > count) throw new IllegalArgumentException("Invalid runtime archive progress");
-        return new RuntimeInstallProgress(Stage.EXTRACTING, number, count, 0, 0);
+    static RuntimeInstallProgress extracting(int number, int count, long written, long total) {
+        return new RuntimeInstallProgress(Stage.EXTRACTING, number, count, written, total);
     }
     static RuntimeInstallProgress checking() { return new RuntimeInstallProgress(Stage.CHECKING, 0, 0, 0, 0); }
     static RuntimeInstallProgress starting() { return new RuntimeInstallProgress(Stage.STARTING, 0, 0, 0, 0); }
-    boolean indeterminate() { return stage != Stage.COPYING; }
-    int percent() { return indeterminate() ? 0 : (int) (100.0 * copiedBytes / totalBytes); }
+    boolean indeterminate() { return totalBytes == 0; }
+    int percent() { return indeterminate() ? 0 : (int) (100.0 * completedBytes / totalBytes); }
     String message() {
         switch (stage) {
             case COPYING: return "准备本地资源（" + archiveNumber + "/" + archiveCount + "）";

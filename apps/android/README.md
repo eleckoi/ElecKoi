@@ -50,7 +50,7 @@ node scripts/android-runtime/probe-reply-notifications.mjs apps/android/app/buil
 
 先完成 `pnpm build:android-host`，并设置 `JAVA_HOME`。若本机 SQLite 绑定当前 Electron ABI，使用该 Electron 的 Node 模式执行同一个脚本，不重建或替换用户正在使用的绑定。此探针只使用临时 Host、合成提供方和临时数据，不连接手机或真实模型；它检验公开协议与 Java 监听，不能代替安卓通知栏和系统后台行为验收。
 
-本机需要锁定工作区依赖、Python 3、Java 17 和 Android SDK 37.2；应用 targetSdk 仍为 35。Gradle Wrapper 已固定版本。兼容版依赖锁定在 `geckoview.lock.json`：Mozilla stable ARM64 AAR `158.0.20261007201254`，构建前核对完整 SHA-256，打包后逐项核对原生库摘要。标准包不包含该内核。
+本机需要锁定工作区依赖、Python 3.9 及以上版本、Java 17 和 Android SDK 37.2。在 SDK Manager 中安装 NDK 27.2.12479018 和 CMake 3.22.1，设置 `ANDROID_HOME`；应用 targetSdk 仍为 35。Gradle Wrapper 已固定版本。兼容版依赖锁定在 `geckoview.lock.json`：Mozilla stable ARM64 AAR `158.0.20261007201254`，构建前核对完整 SHA-256，打包后逐项核对原生库摘要。标准包不包含该内核。
 
 标准开发版日常真机更新使用 `pnpm android:dev:install`。多台设备时在命令末尾填写序列号。首次通过该入口安装、设备上的 APK 换过、Host／依赖／原生代码变化时，会生成标准开发 APK、覆盖安装并核对 SHA-256。明确要生成一份新的离线 APK 时使用 `pnpm android:dev:install --full`。
 
@@ -72,9 +72,9 @@ APK 分别位于 `app/build/outputs/apk/standard/debug/` 和 `app/build/outputs/
 
 首次安装与日常启动共用原生 `StartupScreen`。七个品牌字母依次显现，像素鲸鱼娘坐在末尾的 i 右侧。等待时只切换睁眼、双眼闭合两帧。启动页采用最近的应用明暗设置，首次打开及跟随系统时读取手机当前模式。系统关闭动画时直接显示完整字标、睁眼形象与进度，进入后台停止绘制动效。
 
-底部阶段文字和 24 格像素进度由运行环境、Host 就绪和 Client 首次绘制事件驱动。每份资源的复制和解压各占一单元，随后是环境校验、Host 就绪和 Client 绘制。复制时另外显示当前包的实际字节百分比。等待解压时保留已亮格数，资源已安装则跳过复制和解压。Client 绘制完成后亮满并淡出，失败显示原有错误和重试入口。
+底部阶段文字和 24 格像素进度由运行环境、Host 就绪和 Client 首次绘制事件驱动。每份资源的复制和解压各占一单元，随后是环境校验、Host 就绪和 Client 绘制。复制按压缩包字节数显示进度，解压按清单中以 4 KiB 为单位估算的落盘量显示进度。资源已安装则跳过复制和解压。Client 绘制完成后亮满并淡出，失败显示原有错误和重试入口。
 
-资产准备从当前工作区锁文件生成生产依赖闭包，固定并校验 Ubuntu、Node 与 Linux ARM64 SQLite，按锁文件完整性下载平台原生依赖。它只构建 JavaScript 与归档，不在 Windows 执行 ARM64 二进制，也不启动 Docker、WSL 或模拟器。日常 APK 构建直接复用准备好的三份归档。
+资产准备从当前工作区锁文件生成生产依赖闭包，固定并校验 Ubuntu、Node 与 Linux ARM64 SQLite，按锁文件完整性下载平台原生依赖。Windows 使用 NDK 交叉编译原生组件，不执行 ARM64 二进制，也不启动 Docker、WSL 或模拟器。日常 APK 构建直接复用准备好的 Ubuntu、Node、Git 和 Host 四份归档。
 
 Android 依赖闭包排除 LibreOffice 和桌面电脑操控的 Windows、macOS 提供程序。Windows 提供程序的 npm 平台声明也允许 Linux，暂存与产物校验以官方 Web 层的实际启用条件为准。
 
@@ -84,7 +84,9 @@ Android 平台辅助程序使用锁定的 NDK 在 Windows 交叉编译，具体�
 
 `build/android-runtime/assets/runtime/manifest.json` 由脚本生成，声明协议版本、Node 路径、Host 入口及每份归档的 SHA-256 与字节数。Gradle 和手机安装器都拒绝缺失或不匹配的资源。归档用 `.archive` 后缀避免 AAPT2 解压改写 gzip 资产；Ubuntu 硬链接转换为内容相同的普通文件，其余内容、权限、属主和符号链接由校验器逐项核对。
 
-手机安装器通过系统 Toybox `tar --no-same-owner` 解压，以应用身份持有实际文件，不恢复归档中的 root 属主。此参数不改变归档内容、文件执行权限、符号链接或失败检查；归档仍保留原有属主元数据供资产校验。该源码修改已通过两种变体的编译与单元回归，尚待更新安装包后的新旧设备启动验收。
+标准版和兼容版共用内置 libarchive 解压器。每包先校验长度和 SHA-256，再逐块解压，文件归应用所有。保留普通权限、目录粘滞位和安全的符号链接，去掉 setuid 和 setgid。Ubuntu 里的绝对链接改为指向私有 rootfs 内同一位置的相对链接。拒绝越界路径、沿链接写入、硬链接和特殊文件。失败时报告归档和可识别的出错条目，清理本次未完成的安装。进程被强制终止后，下次安装同一版本会先清理缺少完成标记的目录。
+
+准备好资源后，在 Windows 上用 `python apps/android/tests/runtime-archive/probe.py --serial 设备序列号` 在 ARM64 设备的独立临时目录验证安装器。探针使用 Python 3.11 及以上版本、SDK Build Tools 37.0.0、`JAVA_HOME` 和 adb，不安装 APK。
 
 工作区依赖版本变化后，旧闭包不能猜测重用。准备脚本会报告需要重新生成的依赖；删除经过确认的 `build/android-runtime/closure` 构建目录后重新准备即可。运行时目录、下载缓存、编译后的 `jniLibs` 和 APK 不属于版本控制内容；源码、来源锁定及许可证记录保留在仓库。
 

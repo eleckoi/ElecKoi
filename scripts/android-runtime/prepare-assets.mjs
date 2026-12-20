@@ -24,6 +24,7 @@ run(process.execPath, ['scripts/android-runtime/prepare-closure.mjs', ...mode])
 run(process.execPath, ['scripts/android-runtime/check-profile-bundles.mjs'])
 run(process.execPath, ['scripts/android-runtime/download-runtime.mjs'])
 run('python', ['scripts/android-runtime/prepare-glibc-probe.py', '--production'])
+run('python', ['scripts/android-runtime/build-extractor.py'])
 run('python', ['scripts/android-runtime/package-runtime.py', ...mode])
 run('python', ['scripts/android-runtime/verify-hardlink-free.py', '--source', `${build}/downloads/ubuntu-base-24.04.4-arm64.tar.gz`,
   '--archive', `${build}/archives/rootfs.tar.gz`, '--report', `${build}/rootfs-verification.json`,

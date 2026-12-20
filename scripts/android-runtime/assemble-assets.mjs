@@ -18,7 +18,7 @@ const output = join(resolve(flags.get('--output')), 'runtime')
 mkdirSync(output, { recursive: true })
 const archives = []
 // AAPT2 interprets asset names ending in .gz: it gunzips the content and strips
-// that suffix. Keep gzip bytes opaque so the manifest checksum and toybox tar
+// that suffix. Keep gzip bytes opaque so the manifest checksum and the built-in tar reader
 // input refer to the exact staged archive, rather than AAPT2's transformed file.
 for (const [flag, filename, target] of [['--rootfs', 'rootfs.archive', 'rootfs'],
   ['--node', 'node.archive', 'rootfs'], ['--git', 'git.archive', 'rootfs'], ['--app', 'app.archive', 'app']]) {

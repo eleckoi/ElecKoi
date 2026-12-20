@@ -99,7 +99,15 @@ with zipfile.ZipFile(args.apk) as apk:
         raise ValueError("APK glibc execution provenance differs from the current runtime")
     ripgrep_entry = "lib/arm64-v8a/" + packager.RIPGREP_LIBRARY
     packager.check_android_ripgrep(apk.read(ripgrep_entry))
-    native_entries = {ripgrep_entry}
+    extractor = "lib/arm64-v8a/libeleckoi_archive.so"
+    staged = repo / "build/android-runtime"
+    if apk.read(extractor) != (staged / "jniLibs/arm64-v8a/libeleckoi_archive.so").read_bytes():
+        raise ValueError("Packaged runtime extractor differs from the prepared ARM64 library")
+    for name in ("COPYING.txt", "NOTICE.txt"):
+        path = "assets/licenses/libarchive/" + name
+        if not apk.read(path) or apk.read(path) != (staged / path).read_bytes():
+            raise ValueError(f"Invalid libarchive licensing asset: {name}")
+    native_entries = {ripgrep_entry, extractor}
     for output in execution["outputs"]:
         if "/src/main/jniLibs/" not in output["path"]: continue
         entry = "lib/arm64-v8a/" + Path(output["path"]).name

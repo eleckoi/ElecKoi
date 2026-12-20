@@ -2,7 +2,9 @@
 
 正常启动由 APK 原生目录内的 `libeleckoi_node.so` 启动器，通过 Android 适配的 glibc 加载现有 ARM64 Node。共享业务包及官方子进程提供方保持原有实现；运行时装配只在 Android 的原生壳和资源构建链中进行。
 
-`glibc-lock.json` 固定 glibc 2.44 的已发布包、ELF 哈希、前缀替换数量和许可证。`auditedSourceCommit` 是审阅的 `termux-pacman/glibc-packages` 源码快照，不声明预编译包的完整构建 provenance。`native-build-lock.json` 单独固定平台辅助程序使用的 NDK 与 Android API。
+`glibc-lock.json` 固定 glibc 2.44 的已发布包、ELF 哈希、前缀替换数量和许可证。`auditedSourceCommit` 是审阅的 `termux-pacman/glibc-packages` 源码快照，不声明预编译包的完整构建 provenance。`native-build-lock.json` 固定平台辅助程序使用的 NDK、Android API、CMake 和 libarchive 源码版本与摘要。
+
+运行时解压使用 `scripts/android-runtime/build-extractor.py`。脚本核对上游源码 SHA-256，用 SDK CMake 和 NDK 构建静态 libarchive，再把 gzip 和 tar 读取器链接进 `libeleckoi_archive.so`，使用 Android 的 zlib。动态库与许可证分别暂存到 `build/android-runtime/jniLibs/arm64-v8a` 和 `build/android-runtime/assets/licenses/libarchive`，两种 APK 都逐字节校验。JNI 只处理安装器已经核验的四份内置资源。路径、链接、权限和每个包的写入量由 `runtime-archive.cpp` 检查。
 
 资源准备直接校验 APK 内收录的 glibc 许可证原文，Debug 诊断也复用这两份文件。
 

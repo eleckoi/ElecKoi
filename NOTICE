@@ -129,3 +129,15 @@ Compatibility APKs distribute the same documents at:
 - assets/licenses/geckoview/aboutLicense.xhtml
 
 The component notices are also available through Gecko's about:license page.
+
+------------------------------------------------------------------------------
+libarchive (Android runtime installation)
+------------------------------------------------------------------------------
+
+Both Android variants include libarchive 3.8.11 in libeleckoi_archive.so to
+read the bundled gzip-compressed tar archives. The release URL and SHA-256
+digest are recorded in native/android-runtime/native-build-lock.json.
+
+Upstream project: https://github.com/libarchive/libarchive
+The APKs include the upstream distribution license and source notices in
+assets/licenses/libarchive/COPYING.txt and assets/licenses/libarchive/NOTICE.txt.

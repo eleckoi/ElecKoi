@@ -99,9 +99,10 @@ jobs:
 
       - name: Install pinned Android build tools
         run: |
-          $ndk = (Get-Content native/android-runtime/native-build-lock.json -Raw | ConvertFrom-Json).androidNdkVersion
+          $native = Get-Content native/android-runtime/native-build-lock.json -Raw | ConvertFrom-Json
+          $ndk = $native.androidNdkVersion
           $sdkmanager = Join-Path $env:ANDROID_HOME 'cmdline-tools/latest/bin/sdkmanager.bat'
-          & $sdkmanager --install 'platforms;android-37.2' 'build-tools;37.0.0' "ndk;$ndk"
+          & $sdkmanager --install 'platforms;android-37.2' 'build-tools;37.0.0' "ndk;$ndk" "cmake;$($native.cmakeVersion)"
           if ($LASTEXITCODE -ne 0) { throw 'Android SDK package installation failed.' }
           "ANDROID_NDK_HOME=$(Join-Path $env:ANDROID_HOME "ndk/$ndk")" >> $env:GITHUB_ENV
 

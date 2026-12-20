@@ -49,6 +49,8 @@ for (const spec of glibcLock.elfFiles) {
     : `build/android-runtime/glibc-probe/portable/usr/glibc/lib/${spec.file}`
   assert.equal(createHash('sha256').update(readFileSync(resolve(repo, name))).digest('hex'), spec.sha256, name)
 }
+const extractor = resolve(assets, '../jniLibs/arm64-v8a/libeleckoi_archive.so')
+verifyNativeElf(readFileSync(extractor), extractor)
 const manifestPath = resolve(assets, 'runtime/manifest.json')
 assert(existsSync(manifestPath), 'Prepare verified Android runtime assets before checking the distribution')
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))

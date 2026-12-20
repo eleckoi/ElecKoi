@@ -320,7 +320,7 @@ public final class HostRuntimeService extends Service {
         RuntimeInstallProgress previous = snapshot.installationProgress;
         boolean stageChanged = previous == null || previous.stage != progress.stage || previous.archiveNumber != progress.archiveNumber;
         long now = SystemClock.elapsedRealtime();
-        if (!stageChanged && progress.copiedBytes != progress.totalBytes && now - lastInstallationProgressAt < 150) return;
+        if (!stageChanged && progress.completedBytes != progress.totalBytes && now - lastInstallationProgressAt < 150) return;
         lastInstallationProgressAt = now;
         state("installing", progress.message(), "", progress, stageChanged);
     }
