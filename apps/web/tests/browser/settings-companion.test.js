@@ -41,7 +41,8 @@ it('automatically saves profile edits and avatar changes, retries failures, and 
         expect(['round', 'superellipse(1)']).toContain(layout.circle.shape);
         expect(layout.inventory).toBeNull();
       } else {
-        expect(layout.colorSurface).toBe('rgba(0, 0, 0, 0)');
+        expect(layout.hasPalette).toBe(false);
+        expect(layout.choices).toHaveLength(5);
       }
     }
     expect(result.before).toEqual({ stored: '访客', name: '新名字' });

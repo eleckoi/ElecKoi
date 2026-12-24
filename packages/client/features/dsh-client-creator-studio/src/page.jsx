@@ -2,7 +2,7 @@ import { useProductTranslation } from '../../../../../apps/web/src/app/i18n/Prod
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useMainPageView } from '../../../../../apps/web/src/app/windows/MainPageContext.jsx';
 import { CreatorStudioConversation } from '../../../../../apps/web/src/modules/creatorStudio/components/CreatorStudioConversation.jsx';
-import { CreatorStudioCharacterDialog } from '../../../../../apps/web/src/modules/creatorStudio/components/CreatorStudioSimplePage.jsx';
+import { CreatorStudioCharacterDialog } from '../../../../../apps/web/src/modules/creatorStudio/components/CreatorStudioCharacterDialog.jsx';
 import { FailureAlert } from '../../../../../apps/web/src/ui/ui/FailureAlert.jsx';
 export { CreatorToolCall } from '../../../../../apps/web/src/modules/creatorStudio/components/CreatorToolCall.jsx';
 export { CreatorStudioUserMessageEditAction } from '../../../../../apps/web/src/modules/creatorStudio/components/CreatorStudioUserMessageEditAction.jsx';

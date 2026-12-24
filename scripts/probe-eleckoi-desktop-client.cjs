@@ -41,6 +41,7 @@ const { DesktopUpdateOverlays } = loadNativeModule('apps/desktop/src/main/platfo
 const updateOverlays = new DesktopUpdateOverlays()
 const modelBodies = []
 const nativeAuthorMode = process.argv.includes('--native-author')
+const studioRightbarMode = process.argv.includes('--studio-rightbar-check')
 const pluginCreationMode = process.argv.includes('--plugin-creation-check')
 const chatOnlyMode = process.argv.includes('--chat-only')
 const richRegenerationMode = process.argv.includes('--rich-regeneration-check')
@@ -122,9 +123,10 @@ async function main() {
       response.end(events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''))
       return
     }
-    if (workspaceIsolationSetup || nativeAuthorMode || subagentNavigationMode || agentMessageEditMode || branchMode || modelRequests > 1) {
+    if (workspaceIsolationSetup || studioRightbarMode || nativeAuthorMode || subagentNavigationMode || agentMessageEditMode || branchMode || modelRequests > 1) {
       response.writeHead(200, { 'content-type': 'text/event-stream' })
       let text = nativeAuthorMode ? 'Synthetic native reply' : modelRequests === 2 ? 'Synthetic recovered reply' : `Synthetic regenerated reply ${modelRequests}`
+      if (studioRightbarMode) text = 'Synthetic studio reply ' + modelRequests
       if (richRegenerationMode && modelRequests === 2) text += historyTemplate('Synthetic assistant template')
       if (agentMessageEditMode) text = '<FINAL>' + '这是用来检查原样编辑和自动换行的合成长消息。'.repeat(24) + '</FINAL>'
       if (chatOnlyMode && process.argv.includes('--handoff-check')) {
@@ -170,7 +172,7 @@ async function main() {
     if (errors.length) throw new Error(errors.join('\n'))
     return
   }
-  if (nativeAuthorMode || chatOnlyMode || pluginCreationMode) {
+  if (nativeAuthorMode || chatOnlyMode || pluginCreationMode || studioRightbarMode) {
     const profile = join(root, 'home', 'profiles', 'desktop')
     initProfile(profile, [...PROFILE_TEMPLATES.web.bundles, ...ELECKOI_DESKTOP_BUNDLES])
     registerDesktopBundles(profile)
@@ -272,10 +274,20 @@ async function main() {
       .map(row => row.id).join(', ')`)
     throw new Error(`${label}: ${(await window.webContents.executeJavaScript('document.body.innerText')).slice(0, 1600)}\n${errors.join('\n')}\nClient entries: ${rows}`)
   }
-  if (process.argv.includes('--studio-rightbar-check')) {
-    await window.loadURL('dsh-app://app/?view=creator-studio')
-    await waitFor(`Boolean(document.querySelector('.creator-studio-development-enter'))`, 'Creator Studio entry did not render')
-    await window.webContents.executeJavaScript(`document.querySelector('.creator-studio-development-enter').click()`)
+  if (studioRightbarMode) {
+    const run = source => window.webContents.executeJavaScript(source)
+    const openStudio = () => run(`document.querySelector('[data-navigation-id="creatorStudio"]').click()`)
+    const startConversation = async index => {
+      await waitFor(`document.querySelector('.creator-simple-conversation[data-phase="hero"] [data-composer-input]')`, 'Studio composer did not open')
+      await run(`document.querySelector('.creator-simple-conversation [data-composer-input]').focus()`)
+      await window.webContents.insertText('Synthetic studio conversation ' + index)
+      await waitFor(`document.querySelector('button[aria-label="发送消息"]')?.disabled === false`, 'Studio composer did not enable')
+      await run(`document.querySelector('button[aria-label="发送消息"]').click()`)
+      await waitFor(`document.querySelector('.creator-simple-conversation')?.innerText.includes('Synthetic studio reply ')`, 'Studio did not receive its local reply')
+    }
+    await waitFor(`document.querySelector('[data-navigation-id="creatorStudio"]')`, 'Studio navigation did not render')
+    await openStudio()
+    await startConversation(0)
     await waitFor(`Boolean(document.querySelector('.creator-simple-chat-header [role="tab"]'))`, 'Studio view row did not render')
     const tabFrames = []
     for (const theme of ['light', 'dark']) for (const width of [1440, 900, 700]) {
@@ -307,10 +319,9 @@ async function main() {
     nativeTheme.themeSource = 'light'
     window.setSize(1440, 1000)
     await new Promise(resolve => setTimeout(resolve, 250))
-    await window.webContents.executeJavaScript(`document.querySelector('.creator-simple-sidebar-toggle[aria-expanded="false"]')?.click()`)
     let previousSession
     for (let index = 0; index < 4; index += 1) {
-      await waitFor(`Boolean(document.querySelector('[data-sidebar-right-expand]')) && Boolean(document.querySelector('[data-sidebar-right-panel]')) && Boolean(document.querySelector('.creator-simple-new')) && !document.querySelector('.creator-simple-new').disabled`, 'Studio sidebar did not bind a conversation')
+      await waitFor(`Boolean(document.querySelector('[data-sidebar-right-expand]')) && Boolean(document.querySelector('[data-sidebar-right-panel]')) && Boolean(document.querySelector('.native-workspace-sidebar button[aria-label="新建会话"]')) && !document.querySelector('.native-workspace-sidebar button[aria-label="新建会话"]').disabled`, 'Studio sidebar did not bind a conversation')
       const sessionId = await window.webContents.executeJavaScript(`document.querySelector('[data-sidebar-right-panel]').dataset.sidebarRightSession`)
       if (sessionId === previousSession) throw new Error('Studio did not switch the right sidebar Session')
       await window.webContents.executeJavaScript(`document.querySelector('[data-sidebar-right-expand]').click()`)
@@ -319,7 +330,8 @@ async function main() {
       await waitFor(`!document.querySelector('[data-sidebar-right-panel][data-sidebar-right-open]')`, 'Studio right sidebar did not close')
       previousSession = sessionId
       if (index < 3) {
-        await window.webContents.executeJavaScript(`document.querySelector('.creator-simple-new').click()`)
+        await window.webContents.executeJavaScript(`document.querySelector('.native-workspace-sidebar button[aria-label="新建会话"]').click()`)
+        await startConversation(index + 1)
         await waitFor(`document.querySelector('[data-sidebar-right-panel]')?.dataset.sidebarRightSession !== ${JSON.stringify(sessionId)}`, 'Studio sidebar Session did not advance')
       }
     }
@@ -327,7 +339,7 @@ async function main() {
     await waitFor(`Array.from(document.querySelectorAll('[role="menuitem"]')).some(button => button.innerText.includes('浏览更多插件'))`, 'Studio did not render official plugin menu actions')
     await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('[role="menuitem"]')).find(button => button.innerText.includes('浏览更多插件')).click()`)
     await waitFor(`Boolean(document.querySelector('[data-plugin-panel]'))`, 'Studio menu did not open the official plugin panel')
-    await window.webContents.executeJavaScript(`document.querySelector('button[aria-label="返回工作室对话"]').click()`)
+    await openStudio()
     await waitFor(`Boolean(document.querySelector('.creator-simple-conversation [data-composer-input]'))`, 'Studio did not return to its conversation after browsing plugins')
     const failures = errors.filter(error => /Sidebar Session|Slot entry crashed|TypeError/.test(error))
     if (failures.length) throw new Error('Studio right sidebar lifecycle failed: ' + failures.join('\n'))

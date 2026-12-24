@@ -42,12 +42,5 @@ export function ThemeSettings({ persona, appearanceMode = 'system', onAppearance
         </button>)}
       </div>
     </section>
-    <section className="sd-section sd-color-section" aria-label={tUi("界面配色")}>
-      <header className="sd-section-heading"><h2>{tUi("界面配色")}</h2><span>{tUi("开发中")}</span></header>
-      <div className="sd-visual-choice sd-color-choice" aria-disabled="true">
-        <span className="sd-mini-app" aria-hidden="true"><MiniAppContents /></span>
-        <span className="sd-color-caption"><span>{tUi("默认")}</span><span className="sd-color-samples" aria-hidden="true"><i /><i /><i /></span></span>
-      </div>
-    </section>
   </div>;
 }

@@ -11,7 +11,7 @@
 .mobile-dialog-body > button { width:100%; justify-content:flex-start; }
 .product-dialog-error { margin:0; color:var(--dsw-alias-state-error-primary); font-size:13px; line-height:22px; overflow-wrap:anywhere; }
 .preset-tools-modal, .request-preview-modal, .variable-viewer-modal { width:min(920px,100%); }
-.history-modal, .chat-background-modal, .creator-project-modal, .preset-content-modal { width:min(720px,100%); }
+.history-modal, .chat-background-modal, .preset-content-modal { width:min(720px,100%); }
 .illustration-model-modal, .bug-report-modal { width:min(620px,100%); }
 .avatar-crop-modal { width:min(500px,100%); }
 .app-update-modal { width:min(620px,100%); }

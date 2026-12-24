@@ -2,7 +2,6 @@ import { MainPageErrorBoundary, MainWindow } from "./MainWindow.jsx";
 import { ChatWindow } from "./ChatWindow.jsx";
 import { CharacterEditorWindow } from "./CharacterEditorWindow.jsx";
 import { CharacterManagerWindow } from "./CharacterManagerWindow.jsx";
-import { CreatorStudioWindow } from "./CreatorStudioWindow.jsx";
 import { PresetManagerWindow } from "./PresetManagerWindow.jsx";
 import { PresetEditorWindow } from './PresetEditorWindow.jsx';
 import { WebSearchProvider } from "../../modules/agentTools/index.js";
@@ -90,12 +89,6 @@ function AppContent({ renderWindow, ...windowProps } = {}) {
     return <PresetManagerWindow presetCatalog={presets} renderPresetManager={renderPresetManager} />;
   }
   if (params.get('view') === 'preset-editor') return <PresetEditorWindow presetCatalog={presets} characterConfiguration={characterConfiguration} renderPresetEditorSection={renderPresetEditorSection} />;
-  if (params.get("view") === "creator-studio-nodes") {
-    return <CreatorStudioWindow characterCatalog={characters} projectCatalog={creatorStudio} models={models} presetCatalog={presets} rightbar={rightbar}
-      nativeFrame={windowProps.nativeFrame}
-      navigation={navigation}
-      renderCreatorStudioConversation={windowProps.renderCreatorStudioConversation} />;
-  }
 
   const fallback = <MainWindow nativeFrame={windowProps.nativeFrame} onStartupReady={windowProps.onStartupReady} conversations={conversations} characters={characters} characterConfiguration={characterConfiguration} models={models} persona={persona} presets={presets}
     creatorStudio={creatorStudio} renderCreatorStudioConversation={windowProps.renderCreatorStudioConversation}

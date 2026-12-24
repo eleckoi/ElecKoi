@@ -435,7 +435,6 @@
     "@material/material-color-utilities": "0.3.0",
     "@phosphor-icons/react": "2.1.10",
     "@tanstack/react-virtual": "3.14.11",
-    "@xyflow/react": "12.11.6",
     "better-sqlite3": "12.11.1",
     "drizzle-orm": "0.44.5",
     "electron-updater": "6.8.9",

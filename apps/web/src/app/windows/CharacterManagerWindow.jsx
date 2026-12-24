@@ -1,6 +1,5 @@
 import { useProductTranslation } from "../i18n/ProductLocaleContext.jsx";
 import { useCallback, useEffect, useState } from "react";
-import { applyAppearanceTheme } from "../../modules/appearance/index.js";
 import {
   CharacterManager,
 } from "../../modules/persona/index.js";
@@ -40,7 +39,6 @@ export function CharacterManagerWindow({ characterCatalog, personaModel, renderC
   }, [characterCatalog, personaModel]);
 
   useEffect(() => {
-    applyAppearanceTheme(null);
     document.title = tUi("角色卡管理器 - ElecKoi");
     const updateCharacters = () => {
       const snapshot = characterCatalog.getSnapshot();

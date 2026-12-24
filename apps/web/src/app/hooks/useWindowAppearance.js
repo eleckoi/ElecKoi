@@ -6,7 +6,6 @@ import { chatDisplayPreferencesSchema, DEFAULT_CHAT_DISPLAY_PREFERENCES } from "
 import {
   DEFAULT_SIDEBAR_CHARACTER_ARTWORK,
   DEFAULT_NEW_CHARACTER_BACKGROUND,
-  applyAppearanceTheme,
   normalizeAppearanceMode,
   useDshAppearance,
   normalizeGlobalChatWallpaper,
@@ -48,7 +47,6 @@ export function useWindowAppearance({ notify = () => {} } = {}) {
   const chatDisplayDirtyRef = useRef(false);
 
   useEffect(() => {
-    applyAppearanceTheme(null);
     const preferences = displaySnapshot.ui;
     if (Object.hasOwn(preferences, "global_chat_wallpaper")) {
       setGlobalChatWallpaper(normalizeGlobalChatWallpaper(preferences.global_chat_wallpaper));

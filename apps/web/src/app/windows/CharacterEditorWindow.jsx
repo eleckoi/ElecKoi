@@ -24,7 +24,6 @@ import {
   CastRosterView,
   CharacterBasicInfoPanel,
 } from "../../modules/persona/index.js";
-import { applyAppearanceTheme } from "../../modules/appearance/index.js";
 import { DynamicSettingsPanel, SettingLibraryPanel } from "../../modules/settingLibraries/index.js";
 import { VariableConfigPanel } from "../../modules/variables/index.js";
 import { RegexRulesPanel } from "../../modules/regex/index.js";
@@ -161,10 +160,6 @@ export function CharacterEditorWindow({ characterCatalog, characterConfiguration
         : activeSection === "dynamic"
           ? dynamicDirty
         : basicDirty;
-
-  useEffect(() => {
-    if (embeddedCharacterId === undefined) applyAppearanceTheme(null);
-  }, [embeddedCharacterId]);
 
   useEffect(() => {
     let active = true;

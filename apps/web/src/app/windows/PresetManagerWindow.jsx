@@ -1,6 +1,5 @@
 import { useProductTranslation } from "../i18n/ProductLocaleContext.jsx";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { applyAppearanceTheme } from "../../modules/appearance/index.js";
 import {
   downloadPresetFile,
   fileBase64,
@@ -46,7 +45,6 @@ export function PresetManagerWindow({ presetCatalog, renderPresetManager }) {
   }, [acceptCatalog, presetCatalog]);
 
   useEffect(() => {
-    applyAppearanceTheme(null);
     document.title = tUi("预设管理器 - ElecKoi");
     const update = () => {
       const snapshot = presetCatalog.getSnapshot();

@@ -8,12 +8,10 @@ import { runInNewContext } from 'node:vm'
 import { dshClientPlugin } from '../../../../tests/helpers/dshClientPlugin'
 
 const saveCharacter = vi.hoisted(() => vi.fn())
-const resetTheme = vi.hoisted(() => vi.fn())
 
 vi.mock('../../src/modules/persona/index.js', () => ({
   CharacterBasicInfoPanel: ({ character }) => <div data-testid="built-in-card">{character.name}</div>,
 }))
-vi.mock('../../src/modules/appearance/index.js', () => ({ applyAppearanceTheme: resetTheme }))
 vi.mock('../../src/modules/settingLibraries/index.js', () => ({
   DynamicSettingsPanel: () => null,
   SettingLibraryPanel: () => null,
@@ -52,7 +50,6 @@ vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 
 afterEach(() => {
   saveCharacter.mockReset()
-  resetTheme.mockReset()
   document.body.innerHTML = ''
   window.history.replaceState({}, '', '/')
 })
@@ -285,11 +282,14 @@ describe('character editor client extension', () => {
       </EditorSidebarLayout>;
     }
     const node = document.createElement('div'); document.body.append(node); const root = createRoot(node);
+    const style = document.documentElement.style;
+    const previous = style.getPropertyValue('--chat');
+    style.setProperty('--chat', '#abcdef');
     try {
       await act(async () => root.render(<CharacterEditorWindow compact embeddedCharacterId={character.id} characterCatalog={catalog} characterConfiguration={{}}
         registerBackHandler={registerBackHandler} renderCharacterEditorSection={() => <SlotEditor />}
         renderHeader={({ title }) => <header>{title}</header>} />));
-      expect(resetTheme).not.toHaveBeenCalled();
+      expect(style.getPropertyValue('--chat')).toBe('#abcdef');
       const headerTitle = () => node.querySelector('.character-editor-main-panel > header').textContent;
       expect(headerTitle()).toBe('基础资料');
       await act(async () => node.querySelector('.character-editor-navigation [aria-label="设定库"]').click());
@@ -304,7 +304,11 @@ describe('character editor client extension', () => {
       expect(node.querySelector('.editor-page-detail')).toBeNull();
       expect(headerTitle()).toBe('设定库');
       expect(backHandlers).toHaveLength(0);
-    } finally { await act(async () => root.unmount()); }
+    } finally {
+      if (previous) style.setProperty('--chat', previous);
+      else style.removeProperty('--chat');
+      await act(async () => root.unmount());
+    }
   });
   it('renders the real card editor through the DSH handoff and keeps its save action', async () => {
     window.history.replaceState({}, '', '/?view=character-editor&character=character-1')

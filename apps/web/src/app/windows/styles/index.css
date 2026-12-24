@@ -17,7 +17,6 @@
 @import "../../../modules/settings/styles/settings-panel.css";
 @import "../../../modules/models/styles/model-menu.css";
 @import "../../../modules/models/styles/model-config.css";
-@import "../../../modules/appearance/styles/theme-palette.css";
 @import "../../../modules/persona/styles/character-profile.css";
 @import "../../../modules/persona/styles/character-editor.css";
 @import "../../../ui/styles/editor-sidebar.css";
@@ -32,8 +31,6 @@
 @import "../../../modules/agentTools/styles/subagent-settings-link.css";
 @import "../../../modules/agentTools/styles/roleplay-plan-editor.css";
 @import "../../../modules/updates/styles/app-update.css";
-@import "../../../modules/creatorStudio/styles/creator-studio-shell.css";
-@import "../../../modules/creatorStudio/styles/creator-studio-canvas.css";
 @import "../../../modules/chat/styles/chat-panel.css";
 @import "../../../modules/chat/styles/trajectory.css";
 @import "../../../modules/chat/styles/variable-viewer.css";

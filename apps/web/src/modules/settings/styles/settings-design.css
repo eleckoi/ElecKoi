@@ -67,14 +67,6 @@
 .settings-design .sd-demo-avatar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 0; }
 .settings-design .sd-demo-avatar > .avatar { height: 48px; width: 48px; border-radius: 50%; box-shadow: 0 1px 3px var(--sd-shadow); }
 .settings-design .sd-demo-avatar b { font-size: 10px; font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.settings-design .sd-section-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-.settings-design .sd-section-heading > span { font-size: 12px; color: var(--sd-muted); }
-.settings-design .sd-color-choice { width: min(160px, 100%); }
-.settings-design .sd-color-caption { display: flex; align-items: center; justify-content: center; gap: 10px; }
-.settings-design .sd-color-samples { display: flex; gap: 6px; }
-.settings-design .sd-color-samples > i { height: 16px; width: 16px; border-radius: 5px; background: var(--sd-paper); box-shadow: inset 0 0 0 .5px var(--sd-line); }
-.settings-design .sd-color-samples > i:nth-child(2) { background: light-dark(#d4dce8, #758499); }
-.settings-design .sd-color-samples > i:nth-child(3) { background: var(--sd-blue); }
 .settings-design .sd-profile-avatar { position: relative; display: block; width: 92px; height: 92px; margin-bottom: 28px; border-radius: 50%; corner-shape: round; }
 .settings-design .sd-profile-avatar > .avatar { width: 92px; height: 92px; font-size: 30px; }
 .settings-design .sd-avatar-edit { position: absolute; right: -1px; bottom: 0; display: grid; place-items: center; width: 25px; height: 25px; background: var(--sd-blue); color: #fff; border: 3px solid var(--sd-paper); border-radius: 50%; corner-shape: round; }
@@ -111,6 +103,4 @@
   .settings-design .sd-demo-contact { gap: 4px; padding: 5px 3px; }
   .settings-design .sd-demo-contact > .avatar { width: 18px; height: 18px; }
   .settings-design .sd-demo-toolbar { padding-inline: 4px; gap: 4px; }
-  .settings-design .sd-color-samples { gap: 4px; }
-  .settings-design .sd-color-samples > i { height: 13px; width: 13px; }
 }

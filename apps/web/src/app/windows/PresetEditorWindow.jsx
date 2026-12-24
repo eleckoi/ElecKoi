@@ -4,7 +4,6 @@ import { ElecKoiWordmark } from '../../ui/icons/ElecKoiWordmark.jsx';
 import { EditorPresentationContext } from '../../ui/ui/EditorPresentationContext.jsx';
 import logo from '../../assets/eleckoi-app-icon.png';
 import { PresetProvider, PresetWorkspace } from '../../modules/presets/index.js';
-import { applyAppearanceTheme } from '../../modules/appearance/index.js';
 import { useProductTranslation } from '../i18n/ProductLocaleContext.jsx';
 import { EditorWindowCaption, TitleBar } from './shell/components/TitleBar.jsx';
 import { useDesktopPageTransition } from './shell/hooks/useDesktopPageTransition.js';
@@ -35,7 +34,7 @@ function PresetEditorLayout({ tab, body, onSectionChange, onClose, unavailable }
 export function PresetEditorWindow({ presetCatalog, characterConfiguration, renderPresetEditorSection }) {
   const tUi = useProductTranslation(), params = new URLSearchParams(window.location.search), id = params.get('preset') || '';
   const section = SECTIONS.some(item => item.id === params.get('section')) ? params.get('section') : 'profile';
-  useEffect(() => { applyAppearanceTheme(null); document.title = tUi('预设编辑器 - ElecKoi'); }, [tUi]);
+  useEffect(() => { document.title = tUi('预设编辑器 - ElecKoi'); }, [tUi]);
   return <EditorPresentationContext.Provider value={desktopPresentation}><PresetProvider catalogModel={presetCatalog} fixedPresetId={id}>
     <PresetWorkspace characterConfiguration={characterConfiguration} requestedTab={section} editorMode renderEditorSection={renderPresetEditorSection}
       renderDesktopEditor={props => <PresetEditorLayout {...props} />} />
