@@ -4,7 +4,6 @@ import { transformAiReplyPrompt, transformReasoningPrompt } from '@eleckoi/dsh-p
 import { createHash } from 'node:crypto'
 import { readSessionSnapshot } from './session-snapshot.mjs'
 import { requiredSettingCache } from './required-setting-cache.mjs'
-import { INPUT_CONTINUATIONS_PROJECTION } from './input-continuations-projection.mjs'
 import { isDelegatedRoleplayReply, productFailure, ELECKOI_FAILURE_CODES } from '@eleckoi/dsh-product-api'
 import { recordRuntimePluginFailure } from './runtime-plugin-failure.mjs'
 import { assertToolPairing } from './model-request-transforms.mjs'
@@ -23,7 +22,7 @@ const roleplayReplyInstructions = [
 ].join('\n')
 
 /** The root assembles roleplay context. Both root and child use the same request exit. */
-export function installConversationContext(agent, snapshotRoot, previews, runtimeContexts = agent.ctx.eleckoiRuntimeContexts, readHistory) {
+export function installConversationContext(agent, inputContinuations, snapshotRoot, previews, runtimeContexts = agent.ctx.eleckoiRuntimeContexts, readHistory) {
   const { ctx: agentCtx, id: sourceSessionId, session } = agent
   const child = session.header?.origin === 'subagent'
   let historyTurn, historyReplies
@@ -50,7 +49,8 @@ export function installConversationContext(agent, snapshotRoot, previews, runtim
     const instructions = roleplaySessionInstructions({ ...snapshot, conversationContext }, illustration)
     return {
       ...assembly,
-      sections: [{ name: 'eleckoi:session-instructions', order: 0, text: instructions, interpolate: false }]
+      // A changed preset replaces the previous system head, including after resume.
+      sections: [{ name: 'eleckoi:session-instructions', complete: true, order: 0, text: instructions, interpolate: false }]
     }
   })
   // RETIRE WHEN: DSH can price the final projected request and rebuild it after
@@ -73,7 +73,7 @@ export function installConversationContext(agent, snapshotRoot, previews, runtim
       currentPromptText: currentUser && typeof prompt === 'string' && prompt !== messageText(currentUser) ? prompt : null
     }
     const messages = projectRequestInput(options.messages, projection, transform)
-    const inputState = agentCtx.sessionProjections.stateOf(session, INPUT_CONTINUATIONS_PROJECTION)
+    const inputState = inputContinuations.stateOf(session)
     if (!inputState) throw productFailure(ELECKOI_FAILURE_CODES.dataShapeInvalid, '实际模型请求缺少正式用户输入投影。', { what: '实际模型请求的用户输入' })
     // The current turn can outlive its user message in the visible context.
     const retainedInput = inputState.links?.find(link => link.turn === executionStep.turn)

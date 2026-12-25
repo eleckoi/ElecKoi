@@ -14,12 +14,34 @@
   --dsh-scrollbar-width: 10px;
 }
 
-.side-panel-content:has(.plugin-list-panel) {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr);
+/* Only the desktop My Plugins workspace has a simultaneous list and detail.
+   Keep its nav mounted so filtering, selection and scroll survive a toggle. */
+.plugin-center-page:not(:has(nav:not([data-mobile]) > [data-plugin-scroll-list])) .side-panel-expand-button,
+.plugin-center-page:not(:has(nav:not([data-mobile]) > [data-plugin-scroll-list])) .plugin-list-extension,
+.plugin-center-page[data-list-collapsed] .plugin-list-extension {
+  display: none;
 }
 
-.side-panel-content:has(.plugin-list-panel) > * {
+.plugin-center-page:is([data-list-collapsed], [data-custom-list]) .plugin-center-surface
+  div:has(> div > nav:not([data-mobile]) > [data-plugin-scroll-list]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.plugin-center-page:is([data-list-collapsed], [data-custom-list]) .plugin-center-surface
+  div:has(> nav:not([data-mobile]) > [data-plugin-scroll-list]) {
+  display: none;
+}
+
+.plugin-center-page[data-custom-list] .main-panel-content {
+  display: flex;
+}
+
+.plugin-center-page .plugin-list-extension {
+  flex: 0 0 min(280px, 32%);
+  border-inline-end: 1px solid var(--line);
+}
+
+.plugin-list-extension > * {
   height: 100%;
   min-height: 0;
   overflow: hidden;

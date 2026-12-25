@@ -29,6 +29,17 @@ function conversationSheet(name) {
 }
 
 describe('chat layout width alignment', () => {
+  it('matches the roleplay menu circle to the official attachment button', () => {
+    const add = conversationSheet('InputBar').match(/\.[\w]+_add\{([^}]+)\}/)?.[1];
+    const menu = chatStyles.match(/\.roleplay-menu-trigger\s*\{([^}]+)\}/)?.[1];
+    for (const property of ['width', 'height']) {
+      const rule = new RegExp(`(?:^|;)\\s*${property}:\\s*([\\d.]+px)`);
+      const size = add.match(rule)?.[1];
+      expect(size).toBeDefined();
+      expect(menu.match(rule)?.[1]).toBe(size);
+    }
+  });
+
   it('keeps the Agent text column aligned with the official DSH composer inset', () => {
     expect(conversationSheet('ConversationRoot')).toMatch(
       /--dsh-composer-card-max-width:\s*calc\(var\(--dsh-chat-content-width\) \+ 32px\);/,

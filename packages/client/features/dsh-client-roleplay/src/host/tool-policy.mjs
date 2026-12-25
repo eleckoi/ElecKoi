@@ -146,7 +146,7 @@ const WORKSPACE_TOOLS = new Set([
 ])
 const WORKFLOW_TOOLS = new Set([
   'todo_write', 'get_goal', 'create_goal', 'update_goal',
-  'job_output', 'job_list', 'job_kill', 'skill', 'workflow',
+  'job_output', 'job_list', 'job_kill', 'skill',
   'schedule_create', 'schedule_list', 'schedule_view', 'schedule_edit'
 ])
 const ROLEPLAY_TOOLS = new Set(['update_roleplay_plan'])

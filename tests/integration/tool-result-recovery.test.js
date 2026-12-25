@@ -6,7 +6,9 @@ import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
 import { Context } from '@deepseek-ai/cordis'
 import LlmRuntime, { LlmAdapter, createUserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore, { Session } from '@deepseek-ai/dsh-session-store'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools, { defineTool } from '@deepseek-ai/dsh-tools'
@@ -49,7 +51,7 @@ async function fixture({ root, sessionId = 'result-owner', stream } = {}) {
   const ctx = new Context(), requests = []
   cleanups.push(() => ctx.fiber.dispose())
   ctx.provide('sessionQuery', { readSession: vi.fn() })
-  for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, Tools, NativeToolExecutor, AgentRegistry, TokenMeter]) await ctx.plugin(plugin)
+  for (const plugin of [LlmRuntime, SessionStore, PersistedSessionData, SessionProjectionRegistry, SystemPrompt, Tools, NativeToolExecutor, AgentRegistry, TokenMeter]) await ctx.plugin(plugin)
   await ctx.plugin(LocalFileSystem, { cwd: root })
   await ctx.plugin(WorkingDirectory, { defaultDirectory: root })
   await ctx.plugin(ToolResultStore, { root, cleanupPeriodDays: 0 })
@@ -237,7 +239,7 @@ it.each(['desktop', 'android'])('%s calls Studio tools directly for single and b
   expect(requests).toHaveLength(operations.length + 1)
   for (const request of requests) {
     const tools = request.tools.map(tool => tool.name)
-    expect(tools).toEqual(expect.arrayContaining([name, 'eleckoi_list_toolsets', 'read', 'workflow', 'subagent']))
+    expect(tools).toEqual(expect.arrayContaining([name, 'eleckoi_list_toolsets', 'read', 'todo_write', 'subagent']))
     expect(tools).not.toContain('run_code')
   }
   const toolResults = requests.at(-1).messages.filter(message => message.role === 'tool')
@@ -614,10 +616,15 @@ describe('Shipped Host tool-result composition', () => {
     expect(tested.isError, JSON.stringify(tested)).not.toBe(true)
     expect(JSON.parse(tested.content[0].text).value.output).toContain(`src="${reference}"`)
     const origin = `http://127.0.0.1:${ctx.webServer.port}`, assetPath = `/eleckoi/character-assets/${encodeURIComponent(characterId)}/${reference.slice('asset://'.length)}`
-    const served = await fetch(`${origin}/eleckoi/frontends/${projectId}/index.html`)
+    const entries = []
+    ctx.emit(ctx.webServer, 'webserver/entry-url', origin, entries)
+    const login = await fetch(entries.find(entry => entry.open && entry.label === 'dsh web').url, { redirect: 'manual' })
+    const cookie = login.headers.get('set-cookie')?.split(';', 1)[0]
+    expect(cookie).toBeTruthy()
+    const served = await fetch(origin + '/eleckoi/frontends/' + projectId + '/index.html', { headers: { cookie } })
     expect(served.status).toBe(200)
     expect(await served.text()).toContain(`src="${assetPath}"`)
-    const image = await fetch(origin + assetPath)
+    const image = await fetch(origin + assetPath, { headers: { cookie } })
     expect(image.status).toBe(200); expect(image.headers.get('content-type')).toBe('image/svg+xml')
     expect(Buffer.from(await image.arrayBuffer()).equals(body)).toBe(true)
     expect(data.frontendProjects().readFile(projectOwner, projectId).content).toContain(reference)
@@ -1288,13 +1295,13 @@ describe('Complete tool-result access', { timeout: 30_000 }, () => {
     f.handle.agent.followup(createUserMessage({ content: [{ type: 'text', text: '合成分叉权限测试' }], source: { kind: 'user' } }))
     await f.handle.agent.whenIdle()
     const ref = await save.mock.results[0].value
-    const child = f.ctx.sessions.fork(f.handle.agent.session, undefined, SessionId('synthetic-result-child'))
+    const child = Session.fromData(await f.handle.agent.session.readonlyView().fork(SessionId('synthetic-result-child'), { at: f.handle.agent.session.seq - 1 }), { mode: 'create' })
     const inherited = await f.ctx.spillStore.readResult({ file_path: ref.locator, limit: Buffer.byteLength(original) }, { ...f.exec, agent: { session: child } }, 'settings')
     expect(inherited.content).toBe(original)
     const firstUser = f.handle.agent.session.snapshotEvents().find(event => event.type === 'user/message')
-    const earlier = f.ctx.sessions.fork(f.handle.agent.session, firstUser.seq, SessionId('synthetic-result-earlier-child'))
+    const earlier = Session.fromData(await f.handle.agent.session.readonlyView().fork(SessionId('synthetic-result-earlier-child'), { at: firstUser.seq }), { mode: 'create' })
     await expect(f.ctx.spillStore.readResult({ file_path: ref.locator }, { ...f.exec, agent: { session: earlier } }, 'settings')).rejects.toThrow('不属于')
-    const grandchild = f.ctx.sessions.fork(child, undefined, SessionId('synthetic-result-grandchild'))
+    const grandchild = Session.fromData(await child.readonlyView().fork(SessionId('synthetic-result-grandchild'), { at: child.seq - 1 }), { mode: 'create' })
     expect((await f.ctx.spillStore.readResult({ file_path: ref.locator }, { ...f.exec, agent: { session: grandchild } }, 'settings')).content).toBeTruthy()
     save.mockRestore()
   })
@@ -1351,7 +1358,7 @@ describe('Complete tool-result access', { timeout: 30_000 }, () => {
     expect(dispatches.every(event => event.data.isError === false)).toBe(true)
     expect(JSON.parse(dispatches[1].data.content[0].text).content).toBe(original)
     expect(save).toHaveBeenCalledTimes(1)
-    const child = f.ctx.sessions.fork(f.handle.agent.session, undefined, SessionId('synthetic-ptc-child'))
+    const child = Session.fromData(await f.handle.agent.session.readonlyView().fork(SessionId('synthetic-ptc-child'), { at: f.handle.agent.session.seq - 1 }), { mode: 'create' })
     expect((await f.ctx.spillStore.readResult({ file_path: ref.locator, limit: Buffer.byteLength(original) }, { ...f.exec, agent: { session: child } }, 'settings')).content).toBe(original)
     save.mockRestore()
   })

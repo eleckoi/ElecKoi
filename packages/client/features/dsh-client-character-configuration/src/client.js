@@ -578,6 +578,6 @@ window.__ModuleLoader__.load({
       }, 'eleckoi: character configuration models')
     }
 
-    return { inject: ['remote', 'remote.session', 'remote.eleckoiCharacters', 'remote.eleckoiConversations', 'remote.eleckoiCharacterConfiguration', 'remote.eleckoiAgentPresets'], apply }
+    return { inject: ['remote', 'remote:session', 'remote:eleckoiCharacters', 'remote:eleckoiConversations', 'remote:eleckoiCharacterConfiguration', 'remote:eleckoiAgentPresets'], apply }
   }
 })

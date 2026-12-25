@@ -234,7 +234,7 @@ window.__ModuleLoader__.load({
       }, 'eleckoi: character catalog')
     }
 
-    return { inject: ['locale', 'slots', 'remote', 'remote.eleckoiCharacters'], apply }
+    return { inject: ['locale', 'slots', 'remote', 'remote:eleckoiCharacters'], apply }
   }
 })
 

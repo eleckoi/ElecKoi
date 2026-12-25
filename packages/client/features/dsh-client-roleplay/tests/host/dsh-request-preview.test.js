@@ -122,7 +122,7 @@ describe('actual request previews retained only by the running Host', { timeout:
       await ctx.plugin(SpillPolicy, { maxInlineTokens: 700, pagedTools: ['eleckoi_read_setting_files'] })
       saveSpill = vi.spyOn(ctx.spillStore, 'saveText')
     }
-    await ctx.sessionProjections.register(inputContinuationsProjection)
+    const inputContinuations = await ctx.sessionProjections.register(inputContinuationsProjection)
     await ctx.plugin(AgentLoop, { agents: [] })
     applySettingLibraryTools(ctx)
     const dispatched = []
@@ -141,9 +141,9 @@ describe('actual request previews retained only by the running Host', { timeout:
       }
     }
     ctx.llm.registerAdapter(['synthetic'], new Adapter())
-    const handle = await ctx.agentLoop.createAgent(ctx, { sessionId, agentOptions: { provider: 'synthetic', model: 'synthetic' } })
+    const handle = await ctx.agents.create({ sessionId, agentOptions: { provider: 'synthetic', model: 'synthetic' } })
     const previews = store()
-    installConversationContext(handle.agent, root, previews, contexts)
+    installConversationContext(handle.agent, inputContinuations, root, previews, contexts)
     handle.agent.followup(user('查阅骰子设定。'))
     await handle.agent.whenIdle()
 
@@ -241,7 +241,7 @@ describe('actual request previews retained only by the running Host', { timeout:
     })
     ctx.provide('eleckoiAuthorScriptsApi', { hasPromptTransforms: () => true, transformPrompt })
     for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry]) await ctx.plugin(plugin)
-    await ctx.sessionProjections.register(inputContinuationsProjection)
+    const inputContinuations = await ctx.sessionProjections.register(inputContinuationsProjection)
     await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'sessions'), compression: 'none' })
     await ctx.plugin(AgentLoop, { agents: [] })
     const previews = store()
@@ -258,8 +258,8 @@ describe('actual request previews retained only by the running Host', { timeout:
       }
     }
     ctx.llm.registerAdapter(['synthetic'], new Adapter())
-    const handle = await ctx.agentLoop.createAgent(ctx, { sessionId, agentOptions: { provider: 'synthetic', model: 'synthetic' } })
-    installConversationContext(handle.agent, root, previews, contexts)
+    const handle = await ctx.agents.create({ sessionId, agentOptions: { provider: 'synthetic', model: 'synthetic' } })
+    installConversationContext(handle.agent, inputContinuations, root, previews, contexts)
     handle.agent.followup(user('合成原始输入一'))
     await handle.agent.whenIdle()
     write('合成指令二', '合成处理后的输入二')
@@ -298,8 +298,8 @@ describe('actual request previews retained only by the running Host', { timeout:
     expect(previews.read(sessionId, catalog[1].id).items).toEqual(requestContextItems(dispatched[1]))
     rewindDshSession(sessionRoot, sessionId, 2, inputs[1].seq, true)
     write('合成重新生成指令', '合成重新生成输入')
-    const regenerated = await ctx.agentLoop.resume(ctx, { resumeSessionId: sessionId, agentOptions: { provider: 'synthetic', model: 'synthetic' } })
-    installConversationContext(regenerated.agent, root, previews, contexts)
+    const regenerated = await ctx.agents.resume({ resumeSessionId: sessionId, agentOptions: { provider: 'synthetic', model: 'synthetic' } })
+    installConversationContext(regenerated.agent, inputContinuations, root, previews, contexts)
     regenerated.agent.continueFromInput(inputs[1].data.id)
     await regenerated.agent.whenIdle()
     await regenerated.dispose()

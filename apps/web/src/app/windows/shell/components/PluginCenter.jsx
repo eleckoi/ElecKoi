@@ -1,6 +1,7 @@
 import { localizeUiCopy } from "../../../i18n/productCopy.js";
 import { useProductTranslation } from "../../../i18n/ProductLocaleContext.jsx";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { TitleBar } from "./TitleBar.jsx";
 import {
   PluginArtworkDefault,
   PluginArtworkLoop,
@@ -128,7 +129,29 @@ export function PluginListPanel({ onNotify }) {
   }, fallback);
 }
 
-export function PluginCenterSurface({ children }) {
+const noListExtension = { subscribe: () => () => {}, getSnapshot: () => false };
+
+export function PluginCenterSurface({ children, onNotify }) {
   const tUi = useProductTranslation();
-  return <div className="plugin-center-surface" data-eleckoi-plugin-panel aria-label={tUi("插件中心")}>{children}</div>;
+  const { pluginList = noListExtension } = useCatalogSlots();
+  const customList = useSyncExternalStore(pluginList.subscribe, pluginList.getSnapshot);
+  const [collapsed, setCollapsed] = useState(false);
+  const toggleRef = useRef(null);
+  useEffect(() => {
+    const toggle = () => {
+      const button = toggleRef.current;
+      if (button?.getClientRects().length) button.click();
+    };
+    window.addEventListener("eleckoi:dsh-plugins:toggle-list", toggle);
+    return () => window.removeEventListener("eleckoi:dsh-plugins:toggle-list", toggle);
+  }, []);
+  return <section className="main-panel-shell plugin-center-page" aria-label={tUi("插件中心")}
+    data-list-collapsed={collapsed || undefined} data-custom-list={customList || undefined}>
+    <TitleBar splitSurface desktopMenu showWindowControls={false} sidePanelToggleRef={toggleRef}
+      sidePanelCollapsed={collapsed} onToggleSidePanel={() => setCollapsed(value => !value)} />
+    <div className="main-panel-content" data-desktop-page-content="">
+      {customList && <div className="plugin-list-extension"><PluginListPanel onNotify={onNotify} /></div>}
+      <div className="plugin-center-surface" data-eleckoi-plugin-panel>{children}</div>
+    </div>
+  </section>;
 }

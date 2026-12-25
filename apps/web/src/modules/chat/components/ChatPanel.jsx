@@ -78,7 +78,7 @@ const ChatHeader = memo(function ChatHeader({
         <div className="chat-header-actions">
           {renderHeaderUtilities?.()}
           <Button data-dsh-control variant="ghost" className="chat-header-action chat-header-new" type="button" aria-label={tUi("新建对话")} title={tUi("新建对话")} onClick={onCreateChat}>
-            <DshNewChatIcon size={20} />
+            <DshNewChatIcon size={16} />
           </Button>
           {renderRoleplaySlot?.("eleckoi.roleplay.conversation.header.corner", {})}
         </div>

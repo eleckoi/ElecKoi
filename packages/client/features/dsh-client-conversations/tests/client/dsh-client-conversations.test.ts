@@ -303,6 +303,46 @@ function mountCatalog(
 }
 
 describe('DSH ElecKoi conversation client model', () => {
+  it('shares one cold session binding across activation, detail and list refresh', async () => {
+    const record = { id: 'cold-chat', runtimeSessionId: 'cold-session', metadata: { characterId: 'cold-character' } }
+    const r = mountCatalog(async name => name === 'query.conversations.list' ? { ok: true, data: [record] }
+      : { ok: true, data: { conversation: record, metadata: record.metadata, runtimeSessionId: record.runtimeSessionId,
+        messages: [], hasMore: false, beforeSequence: null } }, { allowOtherQueries: true })
+    const catalog = r.catalog as any
+    const subscribe = () => () => {}
+    const binding = {
+      session: { getSnapshot: () => ({ running: false }), subscribe },
+      eventSource: { getSnapshot: () => ({ entries: [], revision: 1, hasMore: false }), subscribe },
+    }
+    let finish!: () => void
+    const waiting = new Promise<void>(resolve => { finish = resolve })
+    const refresh = vi.fn(() => waiting)
+    const release = vi.fn()
+    const retain = vi.fn(() => ({ sessionId: record.runtimeSessionId, binding, ready: Promise.resolve(binding), release }))
+    const chat = officialChatFixture().replace([]), trajectory = officialTrajectoryFixture().replace([])
+    const observe = vi.fn(subscribe)
+    try {
+      await catalog.refresh()
+      catalog.sessions = { list: { getSnapshot: () => ({ byId: {} }) }, refresh, retain }
+      catalog.uiConversation = { binding: () => ({ target: (name: string) => ({
+        getSnapshot: () => name === 'chat' ? chat : trajectory, subscribe: name === 'chat' ? observe : subscribe,
+      }) }) }
+      const opening = catalog.open(record.id)
+      await settle()
+      await catalog.refresh()
+      finish()
+      expect((await opening).runtimeSessionId).toBe(record.runtimeSessionId)
+      await catalog.refreshDetails()
+      expect(catalog.getDetailsSnapshot().status).toBe('ready')
+      expect(refresh).toHaveBeenCalledTimes(1)
+      expect(retain).toHaveBeenCalledTimes(1)
+      expect(observe).toHaveBeenCalledTimes(1)
+      expect(release).not.toHaveBeenCalled()
+      catalog.activate('')
+      expect(release).toHaveBeenCalledTimes(1)
+    } finally { finish(); r.dispose() }
+  })
+
   it.each(['new input', 'continued input'])('regenerates a turn containing only delegated replies from its %s', async mode => {
     const fixture = officialChatFixture()
     const subscribe = () => () => {}

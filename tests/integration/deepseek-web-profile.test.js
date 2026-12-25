@@ -291,17 +291,19 @@ it.each(['desktop', 'android'])('%s sends preset custom positions while regenera
   const compaction = await f.ctx.commands.execute(compactingAgent, '/compact', [], new AbortController().signal)
   expect(compaction.result.kind, JSON.stringify(compactingAgent.session.snapshotEvents().findLast(event => event.type === 'compaction/end')?.data)).toBe('success')
   const compactedHistory = compactionRequests.at(-1)
-  const compactedCall = compactedHistory.flatMap(message => message.content).find(block =>
-    block.type === 'tool-call' && block.name === ROLEPLAY_REPLY_TOOL)
-  expect(JSON.parse(compactedCall.arguments)).toEqual({ speaker_1: '合成角色', content_1: compactionEdit })
-  expectFoldedReceipt(compactedHistory.find(message => message.role === 'tool' && message.toolCallId === compactedCall.id),
-    earlierProcess.find(message => message.role === 'tool'))
-  expect(JSON.stringify(compactedHistory)).not.toContain('合成回复 1')
-  expect(compactedHistory.some(message => message.source?.kind === 'plugin:eleckoi-roleplay-prompt')).toBe(false)
+  // DSH keeps the trailing tool exchange outside the checkpoint until the next assistant reply.
+  expect(compactedHistory.flatMap(message => message.content).some(block => block.name === ROLEPLAY_REPLY_TOOL)).toBe(false)
   const checkpoint = compactingAgent.session.deriveMessages().find(message => message.source.kind === 'compact-checkpoint')
   expect(checkpoint?.content).toContainEqual({ type: 'text', text: '合成的先前历史摘要' })
   const afterCompaction = '压缩后的待删除输入'
   await send(afterCompaction)
+  const compactedCall = requests.at(-1).flatMap(message => message.content).find(block =>
+    block.type === 'tool-call' && block.name === ROLEPLAY_REPLY_TOOL)
+  expect(JSON.parse(compactedCall.arguments)).toEqual({ speaker_1: '合成角色', content_1: compactionEdit })
+  expectFoldedReceipt(requests.at(-1).find(message => message.role === 'tool' && message.toolCallId === compactedCall.id),
+    earlierProcess.find(message => message.role === 'tool'))
+  expect(JSON.stringify(requests.at(-1))).not.toContain('合成回复 1')
+  expect(compactedHistory.some(message => message.source?.kind === 'plugin:eleckoi-roleplay-prompt')).toBe(false)
   expect(requests.at(-1)).toContainEqual(checkpoint)
   const target = userEvents(await inspect()).at(-1)
   expect(target.data.content).toEqual([{ type: 'text', text: afterCompaction }])
@@ -332,7 +334,9 @@ it.each(['desktop', 'android'])('%s sends preset custom positions while regenera
   await invoke('deleteMessagesFrom', { eventSeq: target.seq, role: 'user' })
   await send('删除压缩后输入，再继续')
   expect(requests.at(-1)).toContainEqual(checkpoint)
-  expectRemoved([...earlierProcess, ...processAfterCompaction])
+  expectRemoved(processAfterCompaction)
+  // The first exchange precedes the deletion boundary and remains outside the restored checkpoint.
+  expect(requests.at(-1).flatMap(message => message.content).filter(block => block.id === compactedCall.id)).toEqual([compactedCall])
   expect(requests.at(-1).some(message => message.id === target.data.id)).toBe(false)
 }, 120_000)
 
@@ -539,7 +543,8 @@ it('deletes workspace Session trees, durable membership and results, and keeps u
   cleanups.push(() => rm(root, { recursive: true, force: true, maxRetries: 3 }))
   const f = await start('desktop', root), { ctx } = f
   const workspace = await ctx.workspaceRegistry.create(join(root, 'workspace'))
-  const projectFile = join(workspace.path, 'synthetic-project.txt')
+  const mainDirectory = ctx.workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)
+  const projectFile = join(mainDirectory, 'synthetic-project.txt')
   writeFileSync(projectFile, 'Synthetic workspace file')
   const created = await ctx.eleckoiCreatorStudioRuntime.create('', workspace.id)
   const kept = await ctx.eleckoiCreatorStudioRuntime.create('', workspace.id)
@@ -547,7 +552,7 @@ it('deletes workspace Session trees, durable membership and results, and keeps u
   await ctx.eleckoiCreatorStudioSessionsApi.delete(ordinary.sessionId)
   expect((await ctx.sessionController.list({})).items.some(item => item.sessionId === ordinary.sessionId)).toBe(false)
   const childId = SessionId('synthetic-deleted-child')
-  const child = detachedSession(ctx, childId, [], { ...detachedSession(ctx, childId).header, cwd: workspace.path,
+  const child = detachedSession(ctx, childId, [], { ...detachedSession(ctx, childId).header, cwd: mainDirectory,
     parentSession: SessionId(created.sessionId), origin: 'subagent', delegationDepth: 1 })
   const handle = await ctx.sessionPersistence.create(child.header)
   await handle.flush(); await handle.close()
@@ -680,7 +685,7 @@ it.each(['desktop', 'android'])('%s keeps Studio APIs and model turns available 
   await ctx.agentDefaultModel.saveSelection({ provider: 'synthetic-tool-switches', model: 'synthetic-tool-switches' })
   const blockedTools = new Map([
     ['builtin:workspace', ['edit', 'write', 'apply_patch', 'bash', 'pwsh']],
-    ['builtin:workflow', ['todo_write', 'job_output', 'schedule_create', 'get_goal', 'create_goal', 'workflow']],
+    ['builtin:workflow', ['todo_write', 'job_output', 'schedule_create', 'get_goal', 'create_goal']],
     ['builtin:collaboration', ['subagent', 'subagent_fork', 'send_message', 'list_agents']],
     ['builtin:web', ['web_search', 'web_fetch']],
     ['builtin:plugin-discovery', ['plugin_manager', 'plugin_market']],

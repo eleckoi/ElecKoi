@@ -187,7 +187,7 @@ if (!sdkServerSource.includes('ctx.on("agent/assistant-stream"')
 
 for (const capability of [
   'streaming', 'durableSessions', 'powershell', 'filesystem', 'skills',
-  'jobs', 'goals', 'subagents', 'workflows', 'compaction', 'variables',
+  'jobs', 'goals', 'subagents', 'compaction', 'variables',
   'settingLibrary', 'conversationContext', 'approvalAudit', 'imageInput', 'agentPresets'
 ]) {
   if (manifest.capabilities?.[capability] !== true) {

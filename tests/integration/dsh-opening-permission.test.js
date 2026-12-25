@@ -59,7 +59,7 @@ async function fixture() {
     }
   }
   ctx.llm.registerAdapter(['synthetic'], new Adapter())
-  const handle = await ctx.agentLoop.createAgent(ctx, {
+  const handle = await ctx.agents.create({
     sessionId: SessionId(conversation.id), agentOptions: { provider: 'synthetic', model: 'synthetic' },
   })
   const session = handle.agent.session

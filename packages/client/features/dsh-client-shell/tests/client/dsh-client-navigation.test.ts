@@ -196,6 +196,13 @@ describe('ElecKoi DSH client navigation', () => {
     expect(store.getSnapshot().layoutInfo.sidebarDrawer).toBe(platform === 'android')
     const expansion = platform === 'android' ? 'narrowExpanded' : 'sidebar'
     const before = store.getSnapshot().layoutInfo[expansion]
+    const occupied = root.inject().hooks.sidebarOccupied
+    layout.selectPanel('plugins')
+    expect(occupied.getSnapshot()).toBe(platform === 'android')
+    expect(store.getSnapshot().layoutInfo[expansion]).toBe(before)
+    layout.selectPanel('messages')
+    expect(occupied.getSnapshot()).toBe(true)
+    expect(store.getSnapshot().layoutInfo[expansion]).toBe(before)
     layout.toggleSidebar()
     expect(store.getSnapshot().layoutInfo[expansion]).not.toBe(before)
     layout.toggleSidebar()

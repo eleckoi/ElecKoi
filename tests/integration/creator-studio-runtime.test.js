@@ -13,7 +13,9 @@ import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import * as SpawnSubagent from '@deepseek-ai/dsh-subagent-spawn-in-process'
 import * as ForkSubagent from '@deepseek-ai/dsh-subagent-fork-in-process'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SessionQuery from '@deepseek-ai/dsh-session-query'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -54,7 +56,7 @@ async function fixture(stream, creatorTools = true, { compaction = false, subage
     synthetic: { parameters: modelParameters }
   } } }] })
   cleanups.push(() => ctx.fiber.dispose())
-  for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry, Commands, TokenMeter]) await ctx.plugin(plugin)
+  for (const plugin of [LlmRuntime, SessionStore, PersistedSessionData, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry, Commands, TokenMeter]) await ctx.plugin(plugin)
   await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'sessions'), compression: 'none' })
   await ctx.plugin(SessionQuery)
   if (spill) {
@@ -80,7 +82,7 @@ async function fixture(stream, creatorTools = true, { compaction = false, subage
     owner.provide('eleckoiCharacterConfigurationChanges', configuration); owner.provide('eleckoiProductRecordChanges', records)
     owner.on('dispose', () => { configuration.close(); records.close() })
   } })
-  await ctx.sessionProjections.register(creatorStudioProjection)
+  const projection = await ctx.sessionProjections.register(creatorStudioProjection)
   await ctx.plugin(Loader)
   ctx.loader.builtins.group = Group
   ctx.loader.builtins['synthetic-studio-agent'] = studioAgent
@@ -100,7 +102,7 @@ async function fixture(stream, creatorTools = true, { compaction = false, subage
   const agentOptions = { provider: 'synthetic', model: 'synthetic' }
   await ctx.agentPresets.register({ id: 'synthetic-studio-preset', plugins: [
     ...(compaction ? [{ id: 'compaction', name: 'cordis:group', group: true, isolate: { compaction: true }, config: [
-      { id: 'basic', name: 'cordis:synthetic-compaction', config: { thresholdRatio: 0.007, retainTokens: 0, maxTokens: 8192, compactionRetries: 1 } },
+      { id: 'basic', name: 'cordis:synthetic-compaction', config: { thresholdRatio: 0.007, quoteTokens: 0, maxTokens: 8192 } },
       { id: 'command', name: 'cordis:synthetic-compact-command' },
     ] }] : []),
     { id: 'creator', name: 'cordis:synthetic-studio-agent', config },
@@ -112,7 +114,7 @@ async function fixture(stream, creatorTools = true, { compaction = false, subage
   let handle = await ctx.agents.create({ sessionId: SessionId('synthetic-studio-session'), meta: { agentPreset: 'synthetic-studio-preset' }, agentOptions, setup })
   handle.agent.session.append(CREATOR_STUDIO_EVENT, { presetId: config.presetId, characterId: character.id }, { ignorable: true })
   cleanups.push(() => handle.dispose())
-  return { ctx, root, modelParameters, modelInfo, get handle() { return handle }, character, requests,
+  return { ctx, projection, root, modelParameters, modelInfo, get handle() { return handle }, character, requests,
     async close() { await handle.dispose() },
     async reopen() {
       await handle.dispose()
@@ -347,7 +349,7 @@ describe('AI creator studio official Agent integration', { timeout: 30_000 }, ()
     expect(listed.isError, JSON.stringify(listed)).toBe(false)
     expect(JSON.parse(listed.content[0].text).value.items.map(item => item.id)).toContain(f.character.id)
     expect(JSON.parse((await execute({ capability_id: 'character.read', character_id: f.character.id })).content[0].text).value.id).toBe(f.character.id)
-    expect(f.ctx.sessionProjections.stateOf(f.handle.agent.session, creatorStudioProjection.key).characterId).toBe('')
+    expect(f.projection.stateOf(f.handle.agent.session).characterId).toBe('')
     const preset = await execute({ capability_id: 'presetPrompts.glob' })
     expect(preset.isError, JSON.stringify(preset)).toBe(false)
     for (const args of [{ capability_id: 'presetPrompts.read' }, { capability_id: 'character.list', arguments: null },
@@ -427,7 +429,7 @@ describe('AI creator studio official Agent integration', { timeout: 30_000 }, ()
       expect(wire).toContain('presetPrompts.glob')
     }
     await f.reopen()
-    expect(f.ctx.sessionProjections.stateOf(f.handle.agent.session, creatorStudioProjection.key).characterId).toBe(newId)
+    expect(f.projection.stateOf(f.handle.agent.session).characterId).toBe(newId)
     expect(data.readSettingLibrary(newId).entries.some(item => item.content === body)).toBe(true)
   })
 
@@ -633,7 +635,7 @@ describe('AI creator studio official Agent integration', { timeout: 30_000 }, ()
     const oldInstructions = 'Start each turn by checking <roleplay_output_protocol>. Call eleckoi_roleplay_reply.'
     const removeOldInstructions = f.handle.agent.ctx.on('system-prompt/assemble', async (_assembly, _context, next) => {
       const assembly = await next()
-      return { ...assembly, sections: [...assembly.sections, { name: 'synthetic-legacy-prompt', text: oldInstructions, interpolate: false }] }
+      return { ...assembly, sections: [...assembly.sections, { name: 'synthetic-legacy-prompt', order: 1, text: oldInstructions, interpolate: false }] }
     })
     for (const [index, value] of ['Synthetic custom {{literal}} first', 'Synthetic changed first'].entries()) {
       f.ctx.eleckoiProductData.updateAgentPresetEntries(preset.id, [{ id: entry.id, changes: { enabled: true, content: value } }])
@@ -643,8 +645,9 @@ describe('AI creator studio official Agent integration', { timeout: 30_000 }, ()
       }
       f.handle.agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Synthetic input' }], source: { kind: 'user' } }))
       await f.handle.agent.whenIdle()
+      expect(f.handle.agent.session.snapshotEvents().findLast(event => event.type === 'turn/end').data.reason).toEqual({ kind: 'completed' })
       const actual = system(f.requests.at(-1).messages)
-      expect(actual.startsWith(value + '\n\n')).toBe(true)
+      expect(actual.slice(0, value.length + 2)).toBe(value + '\n\n')
       expect(actual.split(value)).toHaveLength(2)
       const prompts = f.handle.agent.session.snapshotEvents().filter(event => event.type === 'system/message')
       expect(system([prompts[0].data.message])).toContain(oldInstructions)
@@ -994,7 +997,7 @@ describe('AI creator studio official Agent integration', { timeout: 30_000 }, ()
     const before = f.ctx.eleckoiProductData.readCharacters()
     f.handle.agent.followup(createUserMessage({ content: [{ type: 'text', text: '从零创建合成角色并写设定' }], source: { kind: 'user' } }))
     await f.handle.agent.whenIdle()
-    const state = f.ctx.sessionProjections.stateOf(f.handle.agent.session, creatorStudioProjection.key)
+    const state = f.projection.stateOf(f.handle.agent.session)
     expect(state.characterId).not.toBe('')
     expect(state.characterId).not.toBe(f.character.id)
     const created = f.ctx.eleckoiProductData.readCharacters().items.find(item => item.id === state.characterId)
@@ -1002,18 +1005,18 @@ describe('AI creator studio official Agent integration', { timeout: 30_000 }, ()
     expect(f.ctx.eleckoiProductData.readSettingLibrary(state.characterId).entries).toEqual(expect.arrayContaining([expect.objectContaining({ title: '合成新目标设定' })]))
     expect(f.ctx.eleckoiProductData.readSettingLibrary(f.character.id)).toEqual(originalSettings)
     expect(f.ctx.eleckoiProductData.readCharacters().active_character_id).toBe(before.active_character_id)
-    expect(f.ctx.sessionProjections.stateOf(peer.agent.session, creatorStudioProjection.key)).toEqual(binding)
+    expect(f.projection.stateOf(peer.agent.session)).toEqual(binding)
     expect(JSON.stringify(f.requests[1].messages)).toContain(created.id)
     expect(f.handle.agent.session.snapshotEvents().filter(event => event.type === 'tool/result').every(event => !event.data.isError)).toBe(true)
     const peerCreated = await executeToolCall(peer.agent.ctx.tools, { callId: 'synthetic-peer-create', name: 'eleckoi_call_capability',
       arguments: { capability_id: 'character.create', arguments: { name: '合成另一工作室新角色' } }, agent: peer.agent, signal: new AbortController().signal })
     expect(peerCreated.isError).not.toBe(true)
-    const peerState = f.ctx.sessionProjections.stateOf(peer.agent.session, creatorStudioProjection.key)
+    const peerState = f.projection.stateOf(peer.agent.session)
     expect(peerState.characterId).not.toBe(binding.characterId)
     expect(peerState.characterId).not.toBe(state.characterId)
-    expect(f.ctx.sessionProjections.stateOf(f.handle.agent.session, creatorStudioProjection.key)).toEqual(state)
+    expect(f.projection.stateOf(f.handle.agent.session)).toEqual(state)
     await f.reopen()
-    expect(f.ctx.sessionProjections.stateOf(f.handle.agent.session, creatorStudioProjection.key)).toEqual(state)
+    expect(f.projection.stateOf(f.handle.agent.session)).toEqual(state)
   })
   it('uses saved parameters for the selected Studio model without applying them to a roleplay Agent', async () => {
     const f = await fixture(async function* () { yield* text('合成回复') })
@@ -1164,7 +1167,7 @@ describe('AI creator studio official Agent integration', { timeout: 30_000 }, ()
       eleckoiSessionEditor: { transaction: async (_id, run) => run(), rewind: async (id, turn, seq, retain) => {
         await f.close(); return rewindDshSession(join(f.root, 'sessions'), id, turn, seq, retain)
       } },
-    })
+    }, f.projection)
     cleanups.push(dispose)
     for (let attempt = 0; attempt < 2; attempt++) {
       await service.regenerate('synthetic-studio-session')
@@ -1260,7 +1263,7 @@ describe('AI creator studio official Agent integration', { timeout: 30_000 }, ()
     const malformed = await execute({ capability_id: 'character.create', arguments: { name: '   ' } })
     expect(malformed.isError).toBe(true)
     expect(f.ctx.eleckoiProductData.readCharacters()).toEqual(unchanged)
-    expect(f.ctx.sessionProjections.stateOf(f.handle.agent.session, creatorStudioProjection.key).characterId).toBe('')
+    expect(f.projection.stateOf(f.handle.agent.session).characterId).toBe('')
     const unknown = await execute({ capability_id: 'character.unknown', arguments: {} })
     expect(unknown.isError).toBe(true)
     expect(JSON.stringify(unknown)).toContain('未知创作操作')
@@ -1300,7 +1303,7 @@ describe('AI creator studio official Agent integration', { timeout: 30_000 }, ()
     expect(global.isError, JSON.stringify(global)).not.toBe(true)
     const created = await execute({ capability_id: 'character.create', arguments: { name: 'Synthetic replacement editing target' } })
     expect(created.isError, JSON.stringify(created)).not.toBe(true)
-    const selected = f.ctx.sessionProjections.stateOf(f.handle.agent.session, creatorStudioProjection.key)
+    const selected = f.projection.stateOf(f.handle.agent.session)
     expect(selected.characterId).not.toBe(f.character.id)
     expect(selected.characterId).not.toBe('synthetic-surviving-character')
     const read = await execute({ capability_id: 'character.read', arguments: {} })

@@ -85,7 +85,7 @@ async function waitForReply(client, id, text) {
   let latest = []
   while (Date.now() < deadline) {
     const projection = await client.call('session/projections', { request: { sessionId: id } })
-    const page = await client.call('session/page', { request: {
+    const page = await client.call('session/events', { request: {
       address: { kind: 'session', sessionId: id }, throughSeq: projection.asOfSeq,
     } })
     const events = page.records.map(record => record.event)

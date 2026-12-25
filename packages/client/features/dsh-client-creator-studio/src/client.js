@@ -583,6 +583,6 @@ window.__ModuleLoader__.load({
       }, 'eleckoi: creator studio projects')
     }
 
-    return { inject: ['locale', 'remote', 'remote.eleckoiCreatorStudio', 'remote.eleckoiCreatorStudioSessions', 'remote.eleckoiConversationModels', 'remote.session', 'remote.directoryPicker', 'sessions', 'workspaces', 'slots', 'uiSession'], apply }
+    return { inject: ['locale', 'remote', 'remote:eleckoiCreatorStudio', 'remote:eleckoiCreatorStudioSessions', 'remote:eleckoiConversationModels', 'remote:session', 'remote:directoryPicker', 'sessions', 'workspaces', 'slots', 'uiSession'], apply }
   }
 })

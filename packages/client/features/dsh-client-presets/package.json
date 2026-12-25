@@ -29,7 +29,7 @@
   },
   "description": "管理预设内容、提示词、工具策略和正则。",
   "engines": {
-    "dsh": "0.3.0-rc.4"
+    "dsh": "0.4.0-alpha.1"
   },
   "eleckoi": {
     "developerInterfaces": [
@@ -210,7 +210,7 @@
     ]
   },
   "dependencies": {
-    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/cordis": "4.2.2-alpha.3",
     "@eleckoi/dsh-product-api": "workspace:*"
   }
 }

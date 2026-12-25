@@ -21,7 +21,7 @@ export function OfficialFrameSidebar({ collapsed, width, drawer, renderSidebarSl
   const showFooter = activeSection !== 'character';
   return <>
     {view.railTarget && createPortal(<SidebarRail {...view.railProps} renderSidebarSlot={renderSidebarSlot} />, view.railTarget)}
-    {workspace ? <WorkspaceSidebarSurface collapsed={collapsed} renderSidebarSlot={renderSidebarSlot}>
+    {activeSection === 'plugins' ? null : workspace ? <WorkspaceSidebarSurface collapsed={collapsed} renderSidebarSlot={renderSidebarSlot}>
       {workspaceSidebar}
     </WorkspaceSidebarSurface>
       : <SidePanelShell collapsed={collapsed} contentWidth={expandedWidth.current} onCollapse={view.navigation.closeSidebar}

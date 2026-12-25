@@ -12,6 +12,7 @@ import { createRoot } from 'react-dom/client';
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives';
 import { describe, expect, it, vi } from 'vitest';
 import { parse as parseYaml } from 'yaml';
+import { withDshAssets } from '../../tests/helpers/clientModuleRequire.js';
 import { readWorkspacePackages } from '../workspace-packages.mjs';
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 const bundles = JSON.parse(readFileSync(resolve('apps/desktop/resources/dsh/runtime-manifest.json'), 'utf8')).desktopProfile.bundles;
@@ -39,7 +40,9 @@ function packageSource(name) {
         expect(files.some(source => source.includes("require('@deepseek-ai/dsh-client-ui-layout')")
             && source.includes('officialLayout.apply(scope.extend({ slots: scopedSlots, reflect }))'))).toBe(true);
         const require = createRequire(import.meta.url);
-        files.push(readFileSync(resolve(require.resolve('@deepseek-ai/dsh-client-ui-layout/client'), '../../src/client/index.ts'), 'utf8'));
+        for (const owner of ['layout', 'settings-general']) {
+            files.push(readFileSync(resolve(require.resolve('@deepseek-ai/dsh-client-ui-' + owner + '/client'), '../../src/client/index.ts'), 'utf8'));
+        }
     }
     // Bundle contributions can be implemented by an explicitly inserted workspace package.
     const patch = bundleManifest(name).dsh?.bundle?.patch;
@@ -127,114 +130,102 @@ async function withDetail(run) {
         container.remove();
     }
 }
+async function withPluginManager(packages, run) {
+    const source = readFileSync(createRequire(import.meta.url).resolve('@deepseek-ai/dsh-client-ui-plugin-manager/client'), 'utf8');
+    const dependencies = { react: React, 'react-dom': ReactDom, 'react/jsx-runtime': Jsx,
+        '@deepseek-ai/dsh-client-ui-primitives/client': primitives, '@deepseek-ai/dsh-client-ui-slots/client': Slots,
+        '@deepseek-ai/dsh-client-store': Store };
+    let plugin;
+    new Function('window', source.replace('return module.exports', 'return { PluginManagerPage, IDLE_INSTALL };'))({
+        __ModuleLoader__: { load: value => { plugin = value; } },
+    });
+    const { PluginManagerPage, IDLE_INSTALL } = plugin.factory(withDshAssets(name => dependencies[name]));
+    const node = document.createElement('div');
+    document.body.append(node);
+    const root = createRoot(node);
+    const noop = () => {};
+    const ledger = { items: [], sections: [], bundles: new Set(), rows: new Set() };
+    let nav = { view: { kind: 'list' }, tab: 'installed', detailTabs: {}, expandedGroups: [], navScrollTop: 0, detailScrollTop: 0, sidebarWidth: null };
+    let state = { packages, status: 'ready', refreshStatus: 'idle', busy: [], notice: null, install: IDLE_INSTALL,
+        confirm: null, highlight: null, versions: {}, update: null };
+    const render = () => root.render(<PluginManagerPage
+        t={key => key} ensure={noop} refresh={noop} renderSlot={() => null} resolveText={value => value}
+        useMediaQuery={() => true} useSections={select => select([])} useTheme={select => select({ active: { colorScheme: 'light' } })}
+        useClientSync={select => select({ syncing: false, failures: [] })} useDocumentPortal={() => null}
+        useConfigurations={select => select({})} useBundleDetails={select => select({ entries: {} })}
+        useLocale={select => select({ active: 'zh' })} loadDetail={noop} retryDetail={noop} usePluginTabs={select => select([])}
+        usePluginManager={select => select(state)} useConfigLedger={select => select(ledger)}
+        useStore={select => select(nav)} actions={{
+            setDetailTab: noop, setNavScrollTop: noop, setDetailScrollTop: noop, setSidebarWidth: noop,
+            setTab: tab => { nav = { ...nav, tab }; render(); },
+            setView: view => { nav = { ...nav, view }; render(); },
+            toggleGroup: id => {
+                const expandedGroups = nav.expandedGroups.includes(id) ? nav.expandedGroups.filter(group => group !== id) : [...nav.expandedGroups, id];
+                nav = { ...nav, expandedGroups }; render();
+            },
+        }} setEnabled={(name, enabled) => {
+            state = { ...state, packages: state.packages.map(pkg => pkg.name === name ? { ...pkg, enabled } : pkg) };
+            render();
+        }} />);
+    const click = async selector => act(async () => {
+        const button = selector === 'mineBackToList'
+            ? [...node.querySelectorAll('button')].find(item => item.textContent === selector)
+            : node.querySelector(selector);
+        expect(button, selector).not.toBeNull();
+        button.click();
+    });
+    try {
+        await act(async () => render());
+        await run(node, click, () => state.packages);
+    } finally { await act(async () => root.unmount()); node.remove(); }
+}
 describe('ElecKoi built-in bundle details', () => {
     it('keeps a shipped bundle in the official list and detail while disabled and allows enabling it again', async () => {
-        let plugin, page, initialState;
-        runInNewContext(readFileSync(createRequire(import.meta.url).resolve('@deepseek-ai/dsh-client-ui-plugin-manager/client'), 'utf8'), {
-            window: { __ModuleLoader__: { load: value => { plugin = value; } } },
-        });
-        const dependencies = { react: React, 'react-dom': ReactDom, 'react/jsx-runtime': Jsx,
-            '@deepseek-ai/dsh-client-ui-primitives': primitives, '@deepseek-ai/dsh-client-ui-slots': Slots,
-            '@deepseek-ai/dsh-client-store': Store };
-        plugin.factory(name => dependencies[name]).apply({
-            remoteAccess: { whenAccess: (_name, run) => { for (const _dispose of run()) {} } }, remote: { $on: () => () => {} }, on: () => () => {}, layout: { panelInfo: { subscribe: () => () => {}, getSnapshot: () => ({ activePanelId: 'plugins' }) } }, reflect: { provide: () => () => {} }, provide: () => {}, effect: () => {}, locale: { bind: () => () => '', resolveText: value => value },
-            configForms: { describe: () => ({}) },
-            slots: { inject: (_name, register) => { const result = register(); if (result?.next) result.next(); },
-                register: (options, component) => { if (options.name === 'main') { page = component; initialState = options.inject().hooks.pluginManager.getSnapshot(); } return () => {}; } },
-        });
-        const node = document.createElement('div'); document.body.append(node);
-        const root = createRoot(node);
         const name = '@eleckoi/dsh-client-characters';
-        let view = { kind: 'list' }, state = { ...initialState, status: 'ready', packages: [{ name,
-                enabled: true, installed: false, official: false, availability: 'installation', optional: false, rows: [], overrides: [], meta: { title: '合成插件' } }] };
-        const render = () => root.render(React.createElement(page, {
-            t: (key, values) => key === 'enableToggle' ? `启用 ${values.name}` : key,
-            ensure: () => {}, renderSlot: () => null, resolveText: value => value,
-            useConfigurations: select => select({}), configForm: () => {},
-            useBundleDetails: select => select({ entries: {} }), useLocale: select => select({ active: 'zh' }), loadDetail: () => {}, retryDetail: () => {}, usePluginTabs: select => select([]),
-            usePluginManager: select => select(state), useConfigLedger: select => select({ items: [], bundles: new Set(), rows: new Set() }),
-            useStore: select => select({ view, tab: 'installed' }), actions: { setTab() {}, setView: next => { view = next; render(); } },
-            setEnabled: (id, enabled) => { expect(id).toBe(name); state = { ...state, packages: [{ ...state.packages[0], enabled }] }; render(); },
-        }));
-        try {
-            await act(async () => render());
-            await act(async () => node.querySelector('[role="switch"]').click());
-            expect(node.querySelector('[data-plugin-package]')?.dataset.pluginStatus).toBe('disabled');
-            await act(async () => node.querySelector('[data-plugin-package] button').click());
-            expect(node.querySelector('[data-plugin-detail]')).not.toBeNull();
-            expect(node.querySelector('[role="switch"]').getAttribute('aria-checked')).toBe('false');
-            await act(async () => node.querySelector('[role="switch"]').click());
-            expect(state.packages[0].enabled).toBe(true);
-            expect(node.querySelector('[role="switch"]').getAttribute('aria-checked')).toBe('true');
-        } finally { await act(async () => root.unmount()); node.remove(); }
+        const pkg = { name, enabled: true, installed: false, official: false, availability: 'installation', optional: false,
+            rows: [], overrides: [], meta: { title: '合成插件' } };
+        await withPluginManager([pkg], async (node, click, current) => {
+            const open = '[data-plugin-package="' + name + '"] button';
+            const toggle = '[data-plugin-detail] [role="switch"]';
+            await click(open);
+            await click(toggle);
+            expect(current()[0].enabled).toBe(false);
+            await click('mineBackToList');
+            await click(open);
+            expect(node.querySelector(toggle).getAttribute('aria-checked')).toBe('false');
+            await click(toggle);
+            expect(current()[0].enabled).toBe(true);
+            expect(node.querySelector(toggle).getAttribute('aria-checked')).toBe('true');
+        });
     });
-    it('keeps five product cards below experimental plugins, reserves Installed for users, and returns through each More list', async () => {
-        let plugin, page, initialState;
-        runInNewContext(readFileSync(createRequire(import.meta.url).resolve('@deepseek-ai/dsh-client-ui-plugin-manager/client'), 'utf8'), {
-            window: { __ModuleLoader__: { load: value => { plugin = value; } } },
-        });
-        const dependencies = { react: React, 'react-dom': ReactDom, 'react/jsx-runtime': Jsx,
-            '@deepseek-ai/dsh-client-ui-primitives': primitives, '@deepseek-ai/dsh-client-ui-slots': Slots,
-            '@deepseek-ai/dsh-client-store': Store };
-        plugin.factory(name => dependencies[name]).apply({
-            remoteAccess: { whenAccess: (_name, run) => { for (const _dispose of run()) {} } }, remote: { $on: () => () => {} }, on: () => () => {}, layout: { panelInfo: { subscribe: () => () => {}, getSnapshot: () => ({ activePanelId: 'plugins' }) } }, reflect: { provide: () => () => {} }, provide: () => {}, effect: () => {}, locale: { bind: () => () => '', resolveText: value => value }, configForms: { describe: () => ({}) },
-            slots: { inject: (_name, register) => { const result = register(); if (result?.next) result.next(); },
-                register: (options, component) => { if (options.name === 'main') { page = component; initialState = options.inject().hooks.pluginManager.getSnapshot(); } return () => {}; } },
-        });
+    it('separates shipped and user plugins, expands beyond five featured entries and retains expansion across details', async () => {
         const makePackage = (name, options = {}) => ({ name, enabled: true, installed: false, official: false,
             availability: 'installation', optional: false, rows: [{ rowId: 'synthetic-row', entryId: `entry:${name}`,
                 moduleName: name, enabled: true, phase: 'active' }], overrides: [], meta: { title: name }, ...options });
         const userNames = ['@test/user-plugin', '@eleckoi/user-installed-synthetic', '@test/missing-user-plugin'];
         const experimental = '@deepseek-ai/dsh-experimental-voice-input-bundle';
-        let view = { kind: 'list' };
-        let state = { ...initialState, status: 'ready', packages: [
+        await withPluginManager([
             ...[...bundles].reverse().map(name => makePackage(name)),
             makePackage(experimental, { official: true, optional: true }),
             ...userNames.map((name, index) => makePackage(name, { installed: true, availability: index === 2 ? 'missing' : 'profile' })),
             makePackage('@test/uninstalled-bundle', { availability: 'profile' }),
-        ] };
-        const node = document.createElement('div'); document.body.append(node);
-        const root = createRoot(node);
-        const render = () => root.render(React.createElement(page, {
-            t: key => key, ensure: () => {}, renderSlot: () => null, resolveText: value => value,
-            useConfigurations: select => select({}), configForm: () => {}, useBundleDetails: select => select({ entries: {} }), useLocale: select => select({ active: 'zh' }), loadDetail: () => {}, retryDetail: () => {}, usePluginTabs: select => select([]),
-            usePluginManager: select => select(state),
-            useConfigLedger: select => select({ items: [], bundles: new Set(), rows: new Set(bundles.map(name => `${name}#synthetic-row`)) }),
-            useStore: select => select({ view, tab: 'installed' }), actions: { setTab() {}, setView: next => { view = next; render(); } },
-            setEnabled: (name, enabled) => { state = { ...state, packages: state.packages.map(pkg => pkg.name === name ? { ...pkg, enabled } : pkg) }; render(); },
-        }));
-        const cards = group => [...node.querySelectorAll(`[data-plugin-group="${group}"] [data-plugin-package]`)].map(card => card.dataset.pluginPackage);
-        const click = async selector => act(async () => { const button = node.querySelector(selector); expect(button, selector).not.toBeNull(); button.click(); });
-        try {
-            await act(async () => render());
-            expect([...node.querySelectorAll('[data-plugin-group]')].map(group => group.dataset.pluginGroup)).toEqual(['extensions', 'eleckoi', 'bundles']);
+        ], async (node, click) => {
+            const group = '[data-mine-group="eleckoi"]';
+            const cards = selector => [...node.querySelectorAll(selector + ' [data-plugin-package]')].map(card => card.dataset.pluginPackage);
             const featured = ['@eleckoi/dsh-client-characters', '@eleckoi/dsh-client-presets', '@eleckoi/dsh-client-creator-studio', '@eleckoi/dsh-client-models', '@eleckoi/dsh-client-web-search'];
-            expect(cards('eleckoi')).toEqual(featured);
-            expect(cards('bundles')).toEqual(userNames);
-            await click('[data-plugin-group="eleckoi"] [role="switch"]');
-            expect(cards('eleckoi')).toEqual(featured);
-            await click('[data-plugin-group="eleckoi"] button');
-            expect(view).toEqual({ kind: 'eleckoi-more' });
-            expect(new Set(cards('eleckoi-more'))).toEqual(new Set(bundles));
-            const extra = '@eleckoi/dsh-client-author';
-            await click(`[data-plugin-package="${extra}"] button`);
-            expect(view).toEqual({ kind: 'package', name: extra, from: 'eleckoi-more' });
-            expect(node.querySelector('[data-plugin-detail]')).not.toBeNull();
-            await click('[aria-label="configureRow"]');
-            expect(view).toEqual({ kind: 'row', name: extra, rowId: 'synthetic-row', from: 'eleckoi-more' });
-            await click('[aria-label="backToPackage"]');
-            expect(view).toEqual({ kind: 'package', name: extra, from: 'eleckoi-more' });
-            await click('[aria-label="backToPackage"]');
-            expect(view).toEqual({ kind: 'eleckoi-more' });
-            await click('[aria-label="backToList"]');
-            await click('[data-plugin-group="extensions"] button');
-            expect(view).toEqual({ kind: 'more' });
-            expect(cards('more')).toEqual([experimental]);
-            await click(`[data-plugin-package="${experimental}"] button`);
-            await click('[aria-label="backToPackage"]');
-            expect(view).toEqual({ kind: 'more' });
-            expect(cards('more')).toEqual([experimental]);
-        } finally { await act(async () => root.unmount()); node.remove(); }
+            expect(cards(group)).toEqual(featured);
+            expect(cards('[data-mine-group="installed"]')).toEqual(userNames);
+            expect(cards('[data-mine-group]')).toContain(experimental);
+            await click(group + ' button[aria-expanded]');
+            expect(new Set(cards(group))).toEqual(new Set(bundles));
+            await click('[data-plugin-package="@eleckoi/dsh-client-author"] button');
+            expect(node.querySelector('[data-plugin-detail]')?.dataset.pluginDetail).toBe('@eleckoi/dsh-client-author');
+            await click('mineBackToList');
+            expect(new Set(cards(group))).toEqual(new Set(bundles));
+            await click(group + ' button[aria-expanded]');
+            // The official list pins the selection even after collapsing its group.
+            expect(cards(group)).toEqual([...featured, '@eleckoi/dsh-client-author']);
+        });
     });
     it('publishes shipped bundles even when they are not installed into the user profile', () => {
         let registration;
@@ -413,7 +404,7 @@ describe('ElecKoi built-in bundle details', () => {
         const clientSource = readFileSync(resolve('node_modules/@deepseek-ai/dsh-client-ui-plugin-manager/lib/client.js'), 'utf8');
         expect(hostSource).toContain('manifest.eleckoi?.developerInterfaces');
         expect(hostSource).toContain('{ developerInterfaces: interfaces }');
-        expect(clientSource).toContain('{ developerInterfaces: bundle.developerInterfaces }');
+        expect(clientSource).toMatch(/\{\s*developerInterfaces:\s*bundle\.developerInterfaces\s*\}/);
     });
     it('keeps the patch inventory registered in the lockfile without requiring plugin cards', () => {
         const workspace = parseYaml(readFileSync(resolve('pnpm-workspace.yaml'), 'utf8'));

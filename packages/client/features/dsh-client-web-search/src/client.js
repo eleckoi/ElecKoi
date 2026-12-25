@@ -202,6 +202,6 @@ window.__ModuleLoader__.load({
       }, 'eleckoi: web search settings')
     }
 
-    return { inject: ['remote', 'remote.eleckoiWebSearch', 'remote.settings', 'remote.credentials'], apply }
+    return { inject: ['remote', 'remote:eleckoiWebSearch', 'remote:settings', 'remote:credentials'], apply }
   }
 })

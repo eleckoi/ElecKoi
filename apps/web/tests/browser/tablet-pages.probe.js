@@ -108,7 +108,7 @@ async page => {
     await page.getByRole('button',{name:'返回',exact:true}).click(); await pause();
     check(Math.abs(await modelScroll.evaluate(node=>node.scrollTop)-row.modelOffset)<2,'Model return loses list position');
     await page.getByRole('button',{name:'打开侧边栏',exact:true}).click(); await pause();
-    await page.getByRole('button',{name:'收起侧边栏',exact:true}).click(); await pause();
+    await page.keyboard.press('Escape'); await pause();
     check((await geometry()).hidden,'Page navigation leaves sidebar visible');
     report.cases.push(row);
   }

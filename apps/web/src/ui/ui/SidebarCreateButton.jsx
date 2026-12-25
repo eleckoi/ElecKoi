@@ -4,7 +4,7 @@ import "../styles/sidebar-create-button.css";
 
 export function SidebarCreateButton({ title, expanded, onClick, onPointerDown }) {
   return (
-    <Tooltip label={title} side="bottom" delayMs={500}><button
+    <Tooltip label={title} side="bottom" delayMs={500} portal><button
       className="sidebar-create-button"
       type="button"
       aria-label={title}

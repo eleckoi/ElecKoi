@@ -1,3 +1,4 @@
+import { dshBrowserClientModules } from '../../../../tests/helpers/dshTestClientModules.mjs';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -9,7 +10,7 @@ const require = createRequire(import.meta.url), { build } = createRequire(requir
 it('mounts only viewport rows across 10001 sessions, restores mobile position, and keeps all end-row actions', async () => {
   const directory = await mkdtemp(resolve(tmpdir(), 'eleckoi-message-virtual-'));
   try {
-    await build({ entryPoints: ['apps/web/tests/browser/message-list-virtualization.fixture.jsx'], outfile: resolve(directory, 'fixture.js'), bundle: true, format: 'iife', jsx: 'automatic',
+    await build({ plugins: [dshBrowserClientModules], entryPoints: ['apps/web/tests/browser/message-list-virtualization.fixture.jsx'], outfile: resolve(directory, 'fixture.js'), bundle: true, format: 'iife', jsx: 'automatic',
       alias: { '@shared': resolve('packages/shared/src') }, define: { 'process.env.NODE_ENV': '"production"', 'process.env.DSH_CLIENT_TITLE': '"ElecKoi"' },
       loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file', '.png': 'file', '.svg': 'file' }, logLevel: 'silent' });
     const html = resolve(directory, 'fixture.html'), report = resolve(directory, 'report.json');

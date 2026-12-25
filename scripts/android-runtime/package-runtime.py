@@ -25,7 +25,7 @@ RIPGREP_LIBRARY = "libeleckoi_rg.so"
 RIPGREP_SHA256 = "e152ea689d6e8420357e592f0d8253b96476c164118ca3e6e13074fa1705ddda"
 ANDROID_TOOL_SOURCES = {
     "@deepseek-ai/dsh-util-ripgrep": "58f06ddafed1680885a933bcdb0afa638bf08d5bd9b9689e39cfd82daf7f5822",
-    "@deepseek-ai/dsh-tool-bash": "83fb3c38b2364b80b557efbf5aaf3a93cea7256a8c2a4747d83dc4839db8231b",
+    "@deepseek-ai/dsh-tool-bash": "fd473e46806db2197f1f13429696b0b5ff6c0b2ddc7289c1f353602cab857fa3",
 }
 
 

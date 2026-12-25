@@ -49,24 +49,27 @@ export function TitleBar({
   splitSurface = false,
   showWindowControls = true,
   sidePanelCollapsed = false,
+  sidePanelToggleRef,
   onToggleSidePanel,
   onClose,
   desktopMenu = false,
 }) {
   const tUi = useProductTranslation();
-  const sidePanelToggle = sidePanelCollapsed && onToggleSidePanel ? <button
+  const toggleLabel = sidePanelCollapsed ? tUi("展开侧边栏") : tUi("收起侧边栏");
+  const sidePanelToggle = onToggleSidePanel ? <button
+    ref={sidePanelToggleRef}
     className="side-panel-expand-button"
     type="button"
-    aria-label={tUi("展开侧边栏")}
-    title={tUi("展开侧边栏")}
-    aria-expanded="false"
+    aria-label={toggleLabel}
+    title={toggleLabel}
+    aria-expanded={!sidePanelCollapsed}
     onPointerDown={stopDrag}
     onClick={onToggleSidePanel}
   ><DshPanelLeftIcon size={16} /></button> : null;
   if (splitSurface) {
     return (
       <header className="client-titlebar split-surface" data-tauri-drag-region>
-        {desktopMenu || (sidePanelCollapsed && onToggleSidePanel) ? <div className={desktopMenu ? 'title-caption-actions' : undefined}>
+        {desktopMenu || sidePanelToggle ? <div className={desktopMenu ? 'title-caption-actions' : undefined}>
           {sidePanelToggle}
           {desktopMenu ? <span className="desktop-menu-seat" data-desktop-menu-seat /> : null}
         </div> : null}

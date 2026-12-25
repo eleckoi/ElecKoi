@@ -6,6 +6,7 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
 import { browserThemeCss } from '../helpers/browserTheme.js';
+import { dshBrowserClientModules } from '../../../../tests/helpers/dshTestClientModules.mjs';
 
 const require = createRequire(import.meta.url), { build } = createRequire(require.resolve('vite/package.json'))('esbuild');
 async function runStudioBrowserProbe(mode) {
@@ -17,7 +18,7 @@ async function runStudioBrowserProbe(mode) {
     if (source.split('return module.exports').length !== 2) throw new Error('Unexpected locked Trajectory Client bundle boundary');
     await build({ entryPoints: ['apps/web/tests/browser/mobile-studio-layout.fixture.jsx'], outfile: resolve(directory, 'fixture.js'), bundle: true,
       format: 'iife', jsx: 'automatic', alias: { '@shared': resolve('packages/shared/src') }, loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file', '.png': 'file', '.svg': 'file' }, logLevel: 'silent',
-      plugins: [{ name: 'official-studio-composer-fixture', setup(build) {
+      plugins: [dshBrowserClientModules, { name: 'official-studio-composer-fixture', setup(build) {
         build.onResolve({ filter: /^official-studio-composer-fixture$/ }, () => ({ path: 'official-studio-composer-fixture', namespace: 'studio-composer' }));
         build.onLoad({ filter: /.*/, namespace: 'studio-composer' }, () => ({ resolveDir: resolve('.'), contents: `
           import * as React from 'react'; import * as jsxRuntime from 'react/jsx-runtime'; import * as ReactDOM from 'react-dom';
@@ -101,8 +102,8 @@ it('matches the roleplay header height and gives the official Studio trajectory 
     expect(report.header.height, evidence).toBe(40); expect(report.tabs.height, evidence).toBe(28);
     expect(report.header.height + report.tabs.height, evidence).toBe(report.reference.height); expect(report.titleSize, evidence).toBe('14px');
     expect(report.tabs.y, evidence).toBe(report.header.bottom); expect(report.body.y, evidence).toBe(report.tabs.bottom);
-    expect(report.actions.map(({ width, height }) => [width, height]), evidence).toEqual([[48, 48], [48, 48], [36, 40]]);
-    expect(report.actionLabels, evidence).toEqual(['返回', '工作室侧边栏', '打开右侧边栏']);
+    expect(report.actions.map(({ width, height }) => [width, height]), evidence).toEqual([[32, 40], [32, 40], [36, 40], [36, 40]]);
+    expect(report.actionLabels, evidence).toEqual(['返回', '工作室侧边栏', '会话面板', '打开右侧边栏']);
     expect(report.preset.y, evidence).toBeGreaterThanOrEqual(report.header.y);
     expect(report.preset.bottom, evidence).toBeLessThanOrEqual(report.header.bottom);
     expect(report.preset.width, evidence).toBeGreaterThan(0);

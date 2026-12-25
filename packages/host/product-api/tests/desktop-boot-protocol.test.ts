@@ -13,7 +13,7 @@ function clientContext(status = vi.fn(async () => ({
     remote: { $mount: vi.fn(async () => releaseRemote) },
     inject: (dependencies: string[], verify: (ctx: typeof scope) => Promise<void>) => {
       const release = async () => {}
-      return dependencies.includes('remote.eleckoiSystem')
+      return dependencies.includes('remote:eleckoiSystem')
         ? Object.assign(verify(scope), { dispose: release })
         : { dispose: release }
     },

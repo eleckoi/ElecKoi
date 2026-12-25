@@ -1,3 +1,5 @@
+import { primitiveClientStyles } from '../helpers/browserTheme.js';
+import { dshBrowserClientModules } from '../../../../tests/helpers/dshTestClientModules.mjs';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -11,9 +13,10 @@ const { build } = createRequire(require.resolve('vite/package.json'))('esbuild')
 it('bounds Markdown to its reading column and scrolls wide tables within it on PC and mobile', async () => {
   const directory = await mkdtemp(resolve(tmpdir(), 'eleckoi-message-layout-'));
   try {
-    await build({ entryPoints: ['apps/web/tests/browser/message-layout.fixture.jsx'], outfile: resolve(directory, 'fixture.js'), bundle: true, format: 'iife', jsx: 'automatic', alias: { '@shared': resolve('packages/shared/src') }, loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file', '.png': 'file', '.svg': 'dataurl' }, logLevel: 'silent' });
+    await build({ plugins: [dshBrowserClientModules], entryPoints: ['apps/web/tests/browser/message-layout.fixture.jsx'], outfile: resolve(directory, 'fixture.js'), bundle: true, format: 'iife', jsx: 'automatic', alias: { '@shared': resolve('packages/shared/src') }, loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file', '.png': 'file', '.svg': 'dataurl' }, logLevel: 'silent' });
     const htmlPath = resolve(directory, 'fixture.html'), reportPath = resolve(directory, 'report.json');
-    await writeFile(htmlPath, '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="fixture.css"><style>#eleckoi-root{--chat-reading-width:680px;--dsw-font-markdown-base:16px/1.5 sans-serif}.chat-panel{height:100%}</style></head><body><div id="eleckoi-root"></div><script src="fixture.js"></script></body></html>');
+    const css = primitiveClientStyles();
+    await writeFile(htmlPath, '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="fixture.css"><style>' + css + '#eleckoi-root{--chat-reading-width:680px;--dsw-font-markdown-base:16px/1.5 sans-serif}.chat-panel{height:100%}</style></head><body><div id="eleckoi-root"></div><script src="fixture.js"></script></body></html>');
     const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
     await promisify(execFile)(require('electron'), [resolve('apps/web/tests/browser/message-layout.probe.cjs'), htmlPath, reportPath], { env, timeout: 45000, windowsHide: true });
     const { reports, shortReplies } = JSON.parse(await readFile(reportPath, 'utf8'));

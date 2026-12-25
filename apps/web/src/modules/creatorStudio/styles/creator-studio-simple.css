@@ -4,7 +4,7 @@
 .creator-simple-header-actions [data-slot] button:has(> svg:only-child):not([data-open-target] *, [role=menu] *, [role=menuitem]) { display: grid; flex: none; place-items: center; width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; }
 .creator-simple-header-actions > button { border: 0; border-radius: 8px; color: var(--muted); background: transparent; }
 .creator-simple-header-actions > button:hover { background: var(--active); }
-.creator-simple-header-actions button:has(> svg:only-child):not([data-open-target] *, [role=menu] *, [role=menuitem]) > svg { flex: none; width: 20px; height: 20px; }
+.creator-simple-header-actions button:has(> svg:only-child):not([data-open-target] *, [role=menu] *, [role=menuitem]) > svg { flex: none; width: 16px; height: 16px; }
 .creator-simple-error { color: var(--danger, #d14c4c); margin: 8px 16px; flex: none; }
 .creator-simple-loading { flex: 1; display: grid; place-content: center; color: var(--muted); }
 .creator-simple-content > [data-slot] { flex: 1; min-height: 0; min-width: 0; display: flex; }

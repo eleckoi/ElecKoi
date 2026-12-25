@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { withDshAssets } from '../../../../tests/helpers/clientModuleRequire.js'
 import React, { act, useState } from 'react'
 import * as jsxRuntime from 'react/jsx-runtime'
 import * as ReactDOM from 'react-dom'
@@ -18,10 +19,10 @@ let host
 beforeAll(() => {
   const source = readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-plugin-manager/client'), 'utf8')
   const modules = { react: React, 'react/jsx-runtime': jsxRuntime, 'react-dom': ReactDOM,
-    '@deepseek-ai/dsh-client-ui-primitives': primitives, '@deepseek-ai/dsh-client-ui-slots': slots,
+    '@deepseek-ai/dsh-client-ui-primitives/client': primitives, '@deepseek-ai/dsh-client-ui-slots/client': slots,
     '@deepseek-ai/dsh-client-store': store }
   new Function('window', source.replace('return module.exports', 'return { InstallDialog, IDLE_INSTALL, zh };'))({
-    __ModuleLoader__: { load(entry) { official = entry.factory(name => modules[name]) } },
+    __ModuleLoader__: { load(entry) { official = entry.factory(withDshAssets(name => modules[name])) } },
   })
 })
 

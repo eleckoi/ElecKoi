@@ -31,7 +31,7 @@ async function client(call) {
       window: { __ModuleLoader__: { load: value => { characters = value; } } }, AbortController,
     });
     let catalog;
-    await ctx.plugin({ inject: ['remote', 'remote.eleckoiCharacters'], apply(owner) {
+    await ctx.plugin({ inject: ['remote', 'remote:eleckoiCharacters'], apply(owner) {
       dshClientPlugin(characters).apply({ remote: owner.remote, effect: () => {}, provide: (_name, value) => { catalog = value; } });
     } });
     return { ctx, catalog };

@@ -66,9 +66,11 @@ describe('Android AI creator studio navigation', () => {
       expect(f.model.listWorkspaceFiles).toHaveBeenLastCalledWith('synthetic-current', [], expect.any(AbortSignal));
     } finally { vi.useRealTimers(); }
   });
-  it('opens the official workspace drawer from the list button', async () => {
+  it('opens the official workspace drawer from the three-line menu button', async () => {
     const f = await mount(true);
     expect(f.node.querySelector('.creator-studio-target')).toBeNull();
+    const menu = f.node.querySelector('[aria-label="工作室侧边栏"] svg');
+    expect(menu.querySelector('path').getAttribute('d').match(/h13/g)).toHaveLength(3);
     await f.click('工作室侧边栏');
     expect(f.view.openWorkspaceDrawer).toHaveBeenCalledOnce();
     expect(f.node.querySelector('.creator-studio-sidebar')).toBeNull();

@@ -13,10 +13,12 @@ it('keeps every desktop plugin header action on one visible, clickable row after
   const directory = await mkdtemp(resolve(evidence, 'desktop-'));
   await build({ entryPoints: ['apps/web/tests/browser/mobile-plugin-header.fixture.jsx'], outfile: resolve(directory, 'fixture.js'), bundle: true, format: 'iife', jsx: 'automatic', plugins: [dshBrowserClientModules], alias: { '@shared': resolve('packages/shared/src') }, loader: { '.png': 'file', '.svg': 'dataurl', '.woff2': 'file', '.woff': 'file', '.ttf': 'file' }, logLevel: 'silent' });
   const source = await readFile(require.resolve('@deepseek-ai/dsh-client-ui-plugin-manager/client'), 'utf8');
-  await writeFile(resolve(directory, 'official.js'), source.replace('return module.exports', 'return {...module.exports,PluginManagerPage,createPluginHeaderRef,IDLE_INSTALL,zh};'));
+  await writeFile(resolve(directory, 'official.js'), source.replace('return module.exports', 'return {...module.exports,PluginManagerPage,IDLE_INSTALL,zh};'));
   const html = resolve(directory, 'fixture.html'), report = resolve(directory, 'report.json');
-  await writeFile(html, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${browserThemeCss()}</style><link rel="stylesheet" href="fixture.css"><style data-plugin="@deepseek-ai/dsh-client-ui-plugin-manager">${clientStyleStaticText(source, 'PluginManagerPage')}</style></head><body><div id="root"></div><script src="fixture.js"></script><script src="official.js"></script></body></html>`);
+  await writeFile(html, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${browserThemeCss()}</style><link rel="stylesheet" href="fixture.css"><style data-plugin="@deepseek-ai/dsh-client-ui-plugin-manager">${['PluginManagerPage','MyPluginsWorkspace'].map(name => clientStyleStaticText(source, name)).join('\n')}</style></head><body><div id="root"></div><script src="fixture.js"></script><script src="official.js"></script></body></html>`);
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
+  // Electron's development warning scanner cannot resolve file: fixture assets. Browser security stays enabled.
+  env.ELECTRON_DISABLE_SECURITY_WARNINGS = 'true';
   await promisify(execFile)(require('electron'), [resolve('apps/web/tests/browser/desktop-plugin-header.probe.cjs'), html, report], { env, windowsHide: true, timeout: 45000 });
   const result = JSON.parse(await readFile(report, 'utf8'));
   expect(result.errors).toEqual([]); expect(result.rows).toHaveLength(54);

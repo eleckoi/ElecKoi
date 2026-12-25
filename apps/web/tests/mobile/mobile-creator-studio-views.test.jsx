@@ -47,7 +47,7 @@ async function mount(initialView = 'chat', Component = MobileCreatorStudioConver
   const renderHeaderSlot = vi.fn((name, owner) => name.endsWith('.corner') ? <button data-sidebar-right-expand="" aria-label="展开右侧栏">侧栏</button>
     : name.endsWith('.views.actions') ? <><button role="menuitem" onClick={() => { owner.onOpen('synthetic-gallery'); owner.onDismiss(); }}>浏览更多插件</button><button role="menuitem">创建你的插件</button></>
     : name.endsWith('.actions') ? <span data-studio-preset="">合成创作预设</span>
-    : name.endsWith('.utilities') ? <button>下载 Session 日志</button> : null);
+    : name.endsWith('.utilities') ? <button data-session-panel-toggle="">会话面板</button> : null);
   const props = { sessionId: 'synthetic-studio-session', headerTarget, cornerTarget, model, models, onError: vi.fn(),
     useSession, useInput: select => select({}), useSessionStatus: select => select(new Map()),
     useWorkspaces: select => select({ phase: 'ready', items: [{ workspaceId: 'synthetic-workspace', title: '合成工作区', sessionIds: ['synthetic-studio-session'] }] }),
@@ -219,7 +219,7 @@ it('keeps preset and rightbar in the top header and uses the view menu for offic
   expect(f.headerTarget.textContent).toBe('合成创作预设');
   expect(f.cornerTarget.querySelector('[data-sidebar-right-expand]')).toBeTruthy();
   expect(node.querySelector('.creator-studio-view-header').textContent).toBe('对话轨迹');
-  expect(f.renderHeaderSlot.mock.calls.some(([name]) => name.endsWith('.utilities'))).toBe(false);
+  expect(f.cornerTarget.querySelector('[data-session-panel-toggle]')).toBeTruthy();
   await act(() => f.publishTabs([...f.getTabs(), { id: 'synthetic-gallery', label: '插件画廊' }]));
   await act(() => f.unpin('synthetic-gallery'));
   expect([...node.querySelectorAll('[role=tab]')].map(el => el.textContent)).toEqual(['对话', '轨迹']);

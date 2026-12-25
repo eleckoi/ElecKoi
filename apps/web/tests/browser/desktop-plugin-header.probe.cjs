@@ -22,14 +22,14 @@ app.whenReady().then(async () => {
     for (const width of [1000, 1360, 1920]) for (const zoom of [0.8, 1, 1.25]) for (const dark of [false, true]) {
       window.setContentSize(width, 900); await window.webContents.setZoomFactor(zoom);
       await window.loadFile(html, { query: { desktop: '1' } });
-      for (let i = 0; i < 100; i++) { if (await run('!!document.querySelector("[data-plugin-bar][data-natural]")')) break; await pause(); }
+      for (let i = 0; i < 100; i++) { if (await run('!!document.querySelector("[data-plugin-bar] header")?.getClientRects().length')) break; await pause(); }
       await run(`document.body.toggleAttribute('data-ds-dark-theme', ${dark})`); await settle();
       const record = async phase => rows.push({ phase, viewportWidth: width, zoom, dark, ...await measure() });
       await record('initial');
       if (width === 1360 && zoom === 1 && !dark) writeFileSync(dirname(report) + '/desktop-fixed.png', (await window.webContents.capturePage()).toPNG());
-      await run('document.querySelector("[data-plugin-body]").scrollTop=200'); await settle(); await record('scrolled');
+      await run('document.querySelector("[data-plugin-scroll-list]").scrollTop=200'); await settle(); await record('scrolled');
       await run('window.pluginHeaderFixture.setVisible(false);window.pluginHeaderFixture.remount()'); await settle();
-      if (await run('!!document.querySelector("[data-plugin-bar][data-natural]")')) throw Error('Plugin header measured while hidden');
+      if (await run('!!document.querySelector("[data-plugin-bar] header")?.getClientRects().length')) throw Error('Plugin header measured while hidden');
       await run('window.pluginHeaderFixture.setVisible(true)'); await settle(); await record('reentered');
     }
     writeFileSync(report, JSON.stringify({ rows, errors }, null, 2));

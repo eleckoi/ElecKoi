@@ -219,7 +219,7 @@ final class HostReplyMonitor implements Closeable {
                     JSONObject query=new JSONObject().put("address",new JSONObject().put("kind","session").put("sessionId",window.sessionId))
                         .put("throughSeq",window.through);
                     if (before!=null) query.put("beforeSeq",before);
-                    JSONObject page=(JSONObject)call("session/page",new JSONObject().put("request",query));
+                    JSONObject page=(JSONObject)call("session/events",new JSONObject().put("request",query));
                     JSONArray records=page.getJSONArray("records");
                     long first=Long.MAX_VALUE;
                     for (int i=0; i<records.length(); i++) {

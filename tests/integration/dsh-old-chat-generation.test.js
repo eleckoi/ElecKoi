@@ -319,10 +319,11 @@ describe('old chat request preparation', { timeout: 30_000 }, () => {
     const forkId = 'synthetic-state-fork', forkSession = 'synthetic-fork-session'
     data.importConversationArchive(snapshot, 'synthetic-character', new Map([[f.conversationId, forkSession]]), forkId)
     const sourceInspection = await readSessionInspection(f.ctx, f.conversationId)
-    f.ctx.sessionQuery.inspectSession = async (id, read) => {
-      expect(id).toBe(forkSession)
-      return read(detachedSession(f.ctx, id, sourceInspection.events, { ...sourceInspection.meta, id }, sourceInspection.inheritedEventCount))
-    }
+    const sourceAgent = f.getAgent()
+    const fork = detachedSession(f.ctx, forkSession, sourceInspection.events,
+      { ...sourceInspection.meta, id: forkSession }, sourceInspection.inheritedEventCount)
+    f.ctx.agents.get = id => id === forkSession ? { ...sourceAgent, session: fork }
+      : id === f.conversationId ? sourceAgent : undefined
     await f.ctx.eleckoiRoleplaySessions.adoptFork(forkId, f.conversationId, 1, true)
     expect(JSON.parse(data.snapshotConversationRuntime(forkId).variableStateJson)).toEqual({ score: 2 })
     expect(JSON.parse(data.runtimeStateAt(forkId, forkSession, 1, 'before').variableStateJson)).toEqual({ score: 1 })

@@ -1,15 +1,3 @@
-diff --git a/lib/types/types.d.ts b/lib/types/types.d.ts
---- a/lib/types/types.d.ts
-+++ b/lib/types/types.d.ts
-@@ -474,7 +474,7 @@
- });
- /** One positional event call proposed for append, without assigned sequence or time. */
- export type SessionEventInput = {
--    [K in SessionEventType]: readonly [type: K, data: SessionEventMap[K], ...opts: K extends SurfaceEventType ? [opts: SurfaceIntent<K>] : []];
-+    [K in SessionEventType]: readonly [type: K, data: SessionEventMap[K], ...opts: K extends SurfaceEventType ? [opts: SurfaceIntent<K> & { ignorable?: true }] : [opts?: { ignorable: true }]];
- }[SessionEventType];
- /**
-  * One immutable entry in the session log.
 diff --git a/lib/types/session.d.ts b/lib/types/session.d.ts
 --- a/lib/types/session.d.ts
 +++ b/lib/types/session.d.ts
@@ -22,3 +10,15 @@ diff --git a/lib/types/session.d.ts b/lib/types/session.d.ts
      /**
       * The {@link EpochHeader} in force after the log's last header event — the
       * header the NEXT request will be compared against — or undefined before
+diff --git a/lib/types/types.d.ts b/lib/types/types.d.ts
+--- a/lib/types/types.d.ts
++++ b/lib/types/types.d.ts
+@@ -475,7 +475,7 @@
+ });
+ /** One positional event call proposed for append, without assigned sequence or time. */
+ export type SessionEventInput = {
+-    [K in SessionEventType]: readonly [type: K, data: SessionEventMap[K], ...opts: K extends SurfaceEventType ? [opts: SurfaceIntent<K>] : []];
++    [K in SessionEventType]: readonly [type: K, data: SessionEventMap[K], ...opts: K extends SurfaceEventType ? [opts: SurfaceIntent<K> & { ignorable?: true }] : [opts?: { ignorable: true }]];
+ }[SessionEventType];
+ /**
+  * One immutable entry in the session log.

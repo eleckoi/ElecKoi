@@ -7,7 +7,9 @@ import { Context } from '@deepseek-ai/cordis'
 import { LlmRuntime, LlmAdapter, BlockAssembler, CONTEXT_WINDOW_EXCEEDED_CODE, createUserMessage } from '@deepseek-ai/dsh-llm'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { SessionQueryEngine } from '@deepseek-ai/dsh-session-query'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -105,7 +107,7 @@ describe('model request parameters', () => {
       synthetic: { parameters: { 'synthetic-model': { autoCompactTokenLimit: limit, contextWindowTokens: sessionContextWindow } } },
     } } }] })
     try {
-      for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry, TokenMeter]) {
+      for (const plugin of [LlmRuntime, SessionStore, PersistedSessionData, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry, TokenMeter]) {
         await ctx.plugin(plugin)
       }
       await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'sessions'), compression: 'none' })
@@ -130,7 +132,7 @@ describe('model request parameters', () => {
         .find(plugin => plugin.id === 'compaction-basic').config
       await ctx.plugin(BasicCompactionEngine, config)
       await ctx.plugin(AgentLoop, { agents: [] })
-      const { agent } = await ctx.agentLoop.createAgent(ctx, {
+      const { agent } = await ctx.agents.create({
         sessionId: SessionId('synthetic-session'), agentOptions: selection,
       })
       ctx.on('session/event', (session, event) => { if (session === agent.session) events.push(event) })
@@ -146,7 +148,7 @@ describe('model request parameters', () => {
       expect(calls.filter(request => request.purpose === 'compaction')).toHaveLength(compact ? 1 : 0)
       expect(events.some(event => event.type === 'compaction/end')).toBe(compact)
       expect(snapshot.contextWindow).toBe(sessionContextWindow ?? 1_000_000)
-      expect(config).toMatchObject({ thresholdRatio: limit === undefined ? 0.8 : limit / 1_000_000, retainTokens: 0 })
+      expect(config).toMatchObject({ thresholdRatio: limit === undefined ? 0.8 : limit / 1_000_000, quoteTokens: 0 })
       if (compact) {
         expect(ctx.tokenMeter.measure(agent.session).totalTokens).toBeLessThan(7000)
         expect(calls.at(-2).purpose).toBe('compaction')
@@ -186,10 +188,10 @@ describe('model request parameters', () => {
     let lookupResult = oldResult
     let lookupNext = true
     try {
-      for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SessionQueryEngine, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry, TokenMeter]) {
+      for (const plugin of [LlmRuntime, SessionStore, PersistedSessionData, SessionProjectionRegistry, SessionQueryEngine, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry, TokenMeter]) {
         await ctx.plugin(plugin)
       }
-      await ctx.sessionProjections.register(inputContinuationsProjection)
+      const inputContinuations = await ctx.sessionProjections.register(inputContinuationsProjection)
       await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'sessions'), compression: 'none' })
       class Adapter extends LlmAdapter {
         async resolveModel(provider, model) {
@@ -226,7 +228,7 @@ describe('model request parameters', () => {
       const thresholdRatio = 0.8
       const headroomTokens = 65_536
       const threshold = Math.min(contextWindow * thresholdRatio, contextWindow - maxOutputTokens - headroomTokens)
-      await ctx.plugin(BasicCompactionEngine, { thresholdRatio, headroomTokens, retainTokens: 0, maxTokens: 8192, compactionRetries: 1 })
+      await ctx.plugin(BasicCompactionEngine, { thresholdRatio, headroomTokens, quoteTokens: 0, maxTokens: 8192 })
       const scriptMarker = 'Synthetic author request marker.'
       ctx.provide('eleckoiAuthorScriptsApi', { hasPromptTransforms: () => true, async transformPrompt(_, json) {
         const messages = JSON.parse(json)
@@ -234,7 +236,7 @@ describe('model request parameters', () => {
         return JSON.stringify(messages)
       } })
       await ctx.plugin(AgentLoop, { agents: [] })
-      const { agent } = await ctx.agentLoop.createAgent(ctx, { sessionId, agentOptions: selection })
+      const { agent } = await ctx.agents.create({ sessionId, agentOptions: selection })
       const cast = [{ id: 'raven', name: 'Raven' }, { id: 'finch', name: 'Finch' }]
       const contexts = runtimeContextsFor(sessionId, { conversationContext: { history: [], cast } })
       writeSessionSnapshot(root, sessionId, { conversationId: 'synthetic-roleplay-chat', historyCompactionInstructions: customInstructions })
@@ -242,7 +244,7 @@ describe('model request parameters', () => {
       const readHistory = createRoleplayHistoryReader(ctx)
       installRoleplayReply(agent, () => true, () => ({ cast }))
       installRequestConfig(agent.ctx, root, sessionId, readHistory)
-      installConversationContext(agent, root, { capture }, contexts, readHistory)
+      installConversationContext(agent, inputContinuations, root, { capture }, contexts, readHistory)
       agent.ctx.tools.register(defineTool({ name: 'lookup_scene', description: 'Synthetic scene lookup', parameters: {},
         output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
         async execute() { return lookupResult } }))
@@ -333,10 +335,10 @@ describe('model request parameters', () => {
     const requests = []
     let legacy = true, lookup = false
     try {
-      for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SessionQueryEngine, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry, TokenMeter]) {
+      for (const plugin of [LlmRuntime, SessionStore, PersistedSessionData, SessionProjectionRegistry, SessionQueryEngine, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry, TokenMeter]) {
         await ctx.plugin(plugin)
       }
-      await ctx.sessionProjections.register(inputContinuationsProjection)
+      const inputContinuations = await ctx.sessionProjections.register(inputContinuationsProjection)
       await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'sessions'), compression: 'none' })
       class Adapter extends LlmAdapter {
         async resolveModel(provider, id) { return { provider, id, name: id, context: { contextWindow: capacity }, defaultMaxTokens: completion } }
@@ -370,13 +372,13 @@ describe('model request parameters', () => {
       }
       ctx.llm.registerAdapter([selection.provider], new Adapter())
       const thresholdRatio = mode === 'automatic' ? .25 : .8
-      await ctx.plugin(BasicCompactionEngine, { thresholdRatio, retainTokens: 0, maxTokens: 8192, compactionRetries: 1 })
+      await ctx.plugin(BasicCompactionEngine, { thresholdRatio, quoteTokens: 0, maxTokens: 8192 })
       await ctx.plugin(AgentLoop, { agents: [] })
       const sessionId = SessionId('long-history-synthetic')
-      const { agent } = await ctx.agentLoop.createAgent(ctx, { sessionId, agentOptions: selection })
+      const { agent } = await ctx.agents.create({ sessionId, agentOptions: selection })
       writeSessionSnapshot(root, sessionId, { conversationId: 'long-history-synthetic' })
       installRequestConfig(agent.ctx, root, sessionId)
-      installConversationContext(agent, root, { capture() {} }, runtimeContextsFor(sessionId, { conversationContext: { history: [] } }),
+      installConversationContext(agent, inputContinuations, root, { capture() {} }, runtimeContextsFor(sessionId, { conversationContext: { history: [] } }),
         createRoleplayHistoryReader(ctx))
       const project = agent.projectModelRequest
       agent.projectModelRequest = async (...args) => {

@@ -1,0 +1,95 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -587,6 +587,17 @@
+ 			};
+ 		}, "agents.setFactory()");
+ 	}
++	// RETIRE WHEN: the registry exposes admission before the owned factory opens its writer.
++	activationAdmissions = new Set();
++	admitActivation(admission) {
++		return this.ctx.effect(() => {
++			this.activationAdmissions.add(admission);
++			return () => { this.activationAdmissions.delete(admission); };
++		}, "agents.admitActivation()");
++	}
++	activate(sessionId, proceed) {
++		return [...this.activationAdmissions].reduceRight((next, admission) => () => admission(sessionId, next), proceed)();
++	}
+ 	requireFactory() {
+ 		if (this.factory === void 0) throw new Error(NO_FACTORY_MESSAGE);
+ 		return this.factory;
+@@ -606,12 +617,12 @@
+ 	async create(options = {}) {
+ 		const meta = freshSessionMeta(options);
+ 		const sessionId = options.sessionId ?? brandString(randomUUID());
+-		return this.start(this.requireFactory(), {
++		return this.activate(sessionId, () => this.start(this.requireFactory(), {
+ 			kind: "create",
+ 			sessionId,
+ 			...meta === void 0 ? {} : { meta },
+ 			...startOptions(options)
+-		});
++		}));
+ 	}
+ 	/**
+ 	* Open a persisted Session for writing and announce `resume`.
+@@ -619,11 +630,11 @@
+ 	* @returns the caller-owned Agent handle after publication.
+ 	*/
+ 	async resume(options) {
+-		return this.start(this.requireFactory(), {
++		return this.activate(options.resumeSessionId, () => this.start(this.requireFactory(), {
+ 			kind: "resume",
+ 			sessionId: options.resumeSessionId,
+ 			...startOptions(options)
+-		});
++		}));
+ 	}
+ 	/**
+ 	* Start an Agent on new, imported or forked data and announce `startup`.
+@@ -634,15 +645,20 @@
+ 	* @throws `AGENT_INVALID_OPTIONS` for the former `restore` mode. Use {@link resume} for stored Sessions.
+ 	*/
+ 	async createFromData(data, options = {}) {
+-		let startup;
++		let handedOff = false;
+ 		try {
+ 			if ("mode" in options && options.mode === "restore") throw new HarnessError("Replace mode: 'restore' with ctx.agents.resume({ resumeSessionId }).", AGENT_INVALID_OPTIONS);
+-			startup = this.start(this.requireFactory(), {
+-				kind: "data",
+-				data,
+-				...startOptions(options)
++			return await this.activate(data.header.id, () => {
++				const factory = this.requireFactory();
++				handedOff = true;
++				return this.start(factory, {
++					kind: "data",
++					data,
++					...startOptions(options)
++				});
+ 			});
+ 		} catch (error) {
++			if (handedOff) throw error;
+ 			try {
+ 				await data.close();
+ 			} catch (closeError) {
+@@ -650,7 +666,6 @@
+ 			}
+ 			throw error;
+ 		}
+-		return startup;
+ 	}
+ 	/**
+ 	* Insert an already-constructed agent without announcing it. This is the
+diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+--- a/lib/types/index.d.ts
++++ b/lib/types/index.d.ts
+@@ -203,6 +203,7 @@
+      *   yield it directly — exact identity nests the teardown in order.
+      */
+     setFactory(factory: AgentFactory): () => void;
++    admitActivation(admission: (sessionId: SessionId, proceed: () => Promise<AgentHandle>) => Promise<AgentHandle>): () => void;
+     private requireFactory;
+     /** Call the original method with exactly one Cordis receiver bound to the caller's fiber. */
+     private start;

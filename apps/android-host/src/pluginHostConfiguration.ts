@@ -81,7 +81,7 @@ export function loadNodeHostConfiguration(configPath: string): NodeHostConfigura
   const runtime = JSON.parse(readFileSync(join(resourceRoot, 'runtime-manifest.json'), 'utf8'))
   const installed = require('@deepseek-ai/dsh/package.json') as { version: string }
   if (runtime.schemaVersion !== 1 || runtime.upstream?.version !== installed.version
-    || runtime.upstream?.commit !== '22a53e17f6b4c38096bfa655da76c46f2f9887b3') {
+    || runtime.upstream?.commit !== 'e018ed8b99eca2bef24dcd5299146e4e9ab002c4') {
     throw new DesktopError(ELECKOI_FAILURE_CODES.dataLegacyMismatch, 'Android Host resources do not match the locked DSH installation', { what: 'Android Host 资源清单', expected: '与锁定的 DSH 安装一致' })
   }
   return result

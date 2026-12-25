@@ -10,7 +10,7 @@ const patch = parseEntryYaml(readFileSync(require.resolve('@deepseek-ai/dsh-web-
 const official = patch[0].insert[0].config.plugins
 const document = { content: stringifyEntryYaml(official) }
 const product = [
-  { id: 'compaction', name: 'cordis:group', config: [{ id: 'compaction-basic', name: '@deepseek-ai/dsh-compaction-basic', config: { retainTokens: 0 } }] },
+  { id: 'compaction', name: 'cordis:group', config: [{ id: 'compaction-basic', name: '@deepseek-ai/dsh-compaction-basic', config: { quoteTokens: 0 } }] },
   { id: 'agent-instructions', name: '@deepseek-ai/dsh-agent-instructions', config: { maxBytes: Number.MAX_SAFE_INTEGER } },
   { id: 'creator-studio-agent', name: '@eleckoi/dsh-client-creator-studio/agent', config: { presetId: 'synthetic-global', creatorTools: true } },
 ]

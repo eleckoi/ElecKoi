@@ -2,8 +2,8 @@ import { MobileComputerAction, MobileComputerDialog } from './MobileComputerActi
 import { localizeUiCopy } from "../app/i18n/productCopy.js";
 import { useProductTranslation } from "../app/i18n/ProductLocaleContext.jsx";
 import { FailureReportContext } from '../ui/ui/FailureReportContext.js';
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { StarFour } from '@phosphor-icons/react';
+import { createElement, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { MobileStudioIcon } from './MobileIcons.jsx';
 import { MainPageContext } from '../app/windows/MainPageContext.jsx';
 import { useChatClient } from '../app/hooks/useChatClient.js';
 import { useWindowAppearance } from '../app/hooks/useWindowAppearance.js';
@@ -22,6 +22,7 @@ import { StartupReady } from '../app/services/StartupReady.jsx';
 import './mobile.css';
 
 const ROOT_TABS = [ ['messages', '消息'], ['character', '角色'], ['creatorStudio', 'AI创作'], ['presets', '预设'], ['model', '模型'] ];
+const studioMark = createElement('span', { className: 'mobile-create-mark' }, createElement(MobileStudioIcon));
 const EMPTY_RIGHTBAR = Object.freeze({ shown: false });
 const subscribeEmpty = () => () => {};
 const getEmptyRightbar = () => EMPTY_RIGHTBAR;
@@ -165,7 +166,7 @@ export function MobileWindow(props) {
   useEffect(() => {
     if (drawerOpen) {
       drawerFocusRef.current ??= document.activeElement;
-      drawerRef.current?.querySelector('button')?.focus();
+      drawerRef.current?.querySelector('button:not(:disabled, [data-sidebar-toggle])')?.focus();
     } else if (drawerFocusRef.current?.isConnected) {
       drawerFocusRef.current.focus({ preventScroll: true });
       drawerFocusRef.current = null;
@@ -254,13 +255,12 @@ export function MobileWindow(props) {
     profileActive={selectedPanel === 'settings' && settingsPage === 'profile'}
     onSectionChange={navigation.selectPanel} onNavigationAction={navigation.selectPanel} persona={chat.persona}
     onOpenProfile={() => openSettings('profile')}
-    onOpenSettings={() => openSettings('home')}
-    onCollapse={navigation.closeSidebar} />;
+    onOpenSettings={() => openSettings('home')} />;
   function renderFrameSidebar(renderSidebarSlot, workspaceSidebar, { collapsed = false, drawer = true } = {}) {
     return <aside className={`mobile-drawer official-mobile-sidebar${drawerKind === 'workspace' ? ' mobile-workspace-drawer' : ''}`} ref={drawerRef}
       aria-label={drawerKind === 'workspace' ? tUi("工作区会话管理") : tUi("侧边导航")} onKeyDown={event => {
         if (!drawer || collapsed || event.key !== 'Tab') return;
-        const items = [...drawerRef.current.querySelectorAll('button:not(:disabled),a[href],[tabindex="0"]')];
+        const items = [...drawerRef.current.querySelectorAll(':is(button:not(:disabled),a[href],[tabindex="0"]):not([data-sidebar-toggle])')];
         if (event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items.at(-1)?.focus(); }
         else if (!event.shiftKey && document.activeElement === items.at(-1)) { event.preventDefault(); items[0]?.focus(); }
       }}>
@@ -280,7 +280,7 @@ export function MobileWindow(props) {
       </section>
       {isRootTab && <nav className="mobile-bottom-nav" aria-label={tUi("主导航")} inert={drawerOpen || searchOpen ? true : undefined} aria-hidden={searchOpen || undefined} style={searchOpen ? { visibility: 'hidden' } : undefined}>
         {localizeUiCopy(ROOT_TABS, tUi).map(([id, label]) => <button key={id} type="button" aria-label={label} disabled={routeBusy} aria-current={selectedPanel === id ? 'page' : undefined} className={id === 'creatorStudio' ? 'mobile-create-tab' : ''} onClick={() => { if (selectedPanel !== id) selectPanel(id); }}>
-          {id === 'creatorStudio' ? <span className="mobile-create-mark"><StarFour size={15} weight="fill" /></span> : <span>{label}</span>}
+          {id === 'creatorStudio' ? studioMark : <span>{label}</span>}
         </button>)}
       </nav>}
       {searchOpen && <MobileHomeSearch history={searchHistory}

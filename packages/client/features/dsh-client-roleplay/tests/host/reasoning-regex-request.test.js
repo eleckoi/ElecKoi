@@ -27,9 +27,9 @@ describe('reasoning regex in the actual roleplay request projection', () => {
       const capture = vi.fn();
       const agent = { id: sessionId, session, ctx: {
         eleckoiRuntimeContexts: contexts, on: () => () => {},
-        sessionProjections: { stateOf: () => ({ inputs: [{ messageId: messages[0].id }] }) }
+        eleckoiInputContinuations: { stateOf: () => ({ inputs: [{ messageId: messages[0].id }] }) }
       } };
-      const dispose = installConversationContext(agent, directory, { capture });
+      const dispose = installConversationContext(agent, agent.ctx.eleckoiInputContinuations, directory, { capture });
       const request = { sessionId, provider: 'synthetic', model: 'synthetic', messages };
       const projected = await agent.projectModelRequest(request, { turn: 1, step: 2 });
       const sent = { ...request, messages: projected.messages };

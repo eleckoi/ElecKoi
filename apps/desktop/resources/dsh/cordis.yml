@@ -113,8 +113,6 @@
   disabled: true
 - id: tool-subagent-fork
   disabled: true
-- id: tool-workflow
-  disabled: true
 - id: agent-instructions
   disabled: true
 - id: tool-todo

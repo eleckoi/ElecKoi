@@ -5,7 +5,7 @@
      system-bar insets are already consumed by the native browser container. */
   --dsh-frame-top-clearance: 48px;
   --mobile-header-height: 60px;
-  --mobile-nav-height: 64px;
+  --mobile-nav-height: 54px;
   --mobile-content-bg: var(--rail);
   --mobile-header-bg: var(--surface-raised);
   --mobile-system-bar-bg: var(--mobile-header-bg);
@@ -86,15 +86,12 @@
 .mobile-search { display: flex; align-items: center; gap: 8px; flex: none; margin: 4px 18px 12px; padding: 0 12px; min-height: 44px; border-radius: 999px; background: var(--surface-muted); color: var(--muted); }
 .mobile-search input { flex: 1; width: 0; min-width: 0; min-height: 44px; border: none; background: transparent; color: var(--text); font: inherit; font-size: 15px; line-height: 22px; outline: none; }
 .mobile-scroll { flex: 1; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.mobile-bottom-nav { display: flex; align-items: center; flex: none; min-height: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px)); padding: 0 8px env(safe-area-inset-bottom, 0px); background: var(--surface-raised); }
+.mobile-bottom-nav { display: flex; align-items: center; flex: none; padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--surface-raised); }
 :root[data-eleckoi-ime-visible] .mobile-shell .mobile-bottom-nav { display: none; }
-.mobile-bottom-nav > button { display: flex; align-items: center; justify-content: center; flex: 1; min-width: 48px; height: 64px; padding: 0; border: 0; background: transparent; font-size: 16px; line-height: 20px; font-weight: 400; color: color-mix(in oklab, var(--muted) 45%, var(--soft-text) 55%); }
-.mobile-bottom-nav > button > span { transform: translateY(-8px); }
-:root[data-eleckoi-button-navigation] .mobile-shell .mobile-bottom-nav { min-height: 48px; padding-bottom: 0; }
-:root[data-eleckoi-button-navigation] .mobile-shell .mobile-bottom-nav > button { height: 48px; }
-:root[data-eleckoi-button-navigation] .mobile-shell .mobile-bottom-nav > button > span { transform: none; }
+.mobile-bottom-nav > button { display: flex; align-items: center; justify-content: center; flex: 1; min-width: 48px; height: var(--mobile-nav-height); padding: 0; border: 0; background: transparent; font-size: 16px; line-height: 20px; font-weight: 400; color: color-mix(in oklab, var(--muted) 45%, var(--soft-text) 55%); }
+:root[data-eleckoi-button-navigation] .mobile-shell .mobile-bottom-nav { --mobile-nav-height: 48px; padding-bottom: 0; }
 .mobile-bottom-nav > button[aria-current="page"] { color: var(--text); font-weight: 600; }
-.mobile-create-tab > .mobile-create-mark { display: inline-flex; justify-content: center; align-items: center; width: 36px; height: 30px; border: 1.5px solid var(--text); border-radius: 9px; color: var(--text); }
+.mobile-create-tab > .mobile-create-mark { display: inline-flex; color: var(--text); }
 .mobile-drawer { height: 100%; width: 100%; background: var(--rail); overflow: hidden; }
 .mobile-drawer > * { height: 100%; width: 100%; max-width: 100%; }
 .mobile-drawer .qq-rail.expanded { height: 100%; align-items: stretch; padding: 12px 16px 16px; border: 0; }
@@ -102,7 +99,7 @@
 .mobile-drawer .rail-brand-seat { position: relative; top: auto; left: auto; flex: none; transform: none; }
 .mobile-drawer .rail-expanded-header > .eleckoi-wordmark { min-width: 0; flex-shrink: 1; }
 .mobile-drawer .rail-expanded-header > strong { min-width: 0; font-size: 20px; font-weight: 600; }
-.mobile-drawer .rail-expanded-header > button { display: grid; place-items: center; width: 40px; min-height: 40px; margin-left: auto; padding: 0; border: 0; border-radius: 10px; background: transparent; flex: none; }
+.mobile-workspace-drawer [data-sidebar-toggle] { display: none; }
 .mobile-drawer .rail-nav-group { display: flex; flex-direction: column; gap: 4px; }
 .mobile-drawer .rail-nav-button { display: flex; align-items: center; justify-content: flex-start; width: 100%; height: 48px; min-height: 48px; padding: 0 12px 0 50px; border: 0; background: transparent; text-align: left; }
 .mobile-drawer .rail-nav-button[data-plugin-entry-more] { padding: 0 12px 0 50px; }
@@ -223,9 +220,17 @@
 .mobile-conversation-page .chat-header h1 { flex: 1; font-size: 14px; line-height: 20px; }
 .mobile-conversation-page .chat-header-actions { top: 0; gap: 0; }
 .mobile-conversation-page .chat-header-new { display: grid; }
-.mobile-conversation-page .chat-header-actions :is(.chat-header-action, [data-sidebar-right-expand]) { width: 36px; min-width: 36px; height: 40px; min-height: 40px; }
+.mobile-conversation-page .chat-header-actions :is(.chat-header-action, [data-sidebar-right-expand]) {
+  width: 36px; min-width: 36px; height: 40px; min-height: 40px;
+  color: var(--chat-header-fg);
+  filter: drop-shadow(0 1px 1px var(--chat-header-fg-shadow));
+}
 .mobile-conversation-page .chat-header-actions [data-session-panel-toggle] { min-width: 44px; }
-.mobile-conversation-page .chat-header-actions svg { width: 18px; height: 18px; }
+/* Share the roleplay action size without resizing the studio activity counters. */
+.mobile-conversation-page .chat-header-actions svg,
+.mobile-creator-studio-page > .mobile-header > button > svg,
+.creator-studio-heading-corner [data-session-panel-toggle] [data-icon="dsw-icon-flat-list-outline-regular"],
+.creator-studio-heading-corner [data-sidebar-right-expand] svg { width: 18px; height: 18px; }
 .mobile-conversation-page .chat-header-tabs { gap: 16px; margin: 0; padding: 0 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .mobile-conversation-page .chat-header-tabs::-webkit-scrollbar { display: none; }
 .mobile-conversation-page .chat-header-tabs button { flex: none; min-width: 0; min-height: 28px; padding: 0 0 4px; font-size: 13px; line-height: 18px; }
@@ -291,8 +296,6 @@
 .mobile-conversation-page .message-roleplay > .opening-pager .opening-pager-index { justify-items: end; text-align: right; }
 .mobile-conversation-page .chat-composer-region { --dsh-composer-text-max-height: min(160px, 28dvh); grid-template-columns: minmax(0, 1fr); }
 .mobile-conversation-page .chat-composer-region :has(> [data-composer-card]) { min-width: 0; max-width: 100%; }
-/* Match the 32px command trigger in the official InputBar. */
-:root[data-eleckoi-mobile="true"] [data-composer-card] .roleplay-menu-trigger { width: 32px; height: 32px; }
 .mobile-conversation-page :is([data-slot="conversation.input.attachments"], [data-slot="eleckoi.roleplay.conversation.input.attachments"]) > div:has([role="group"]) { padding: 2px 16px 0; margin-bottom: 8px; }
 .mobile-conversation-page :is([data-slot="conversation.input.attachments"], [data-slot="eleckoi.roleplay.conversation.input.attachments"]) [role="group"] button:has(> img) + button { width: 32px; height: 32px; min-height: 32px; top: 0; right: 0; border: 4px solid transparent; background-clip: padding-box; opacity: 1; }
 .mobile-conversation-page :is(.composer-more-menu, [data-trigger-menu]) { --dsw-elevation-stroke-color: var(--dsw-alias-border-l1); border: 0; border-radius: var(--dsw-radius-lg); corner-shape: round; box-shadow: var(--dsw-elevation-prominent); padding: 4px; font-size: 13px; line-height: 20px; }
@@ -332,6 +335,23 @@
 .mobile-shell[data-mobile-panel="plugins"] [data-plugin-panel] { flex: 1; min-width: 0; min-height: 0; }
 .mobile-shell [data-plugin-header-part="title"]:has(.mobile-plugin-back) { display: flex; align-items: center; gap: 8px; }
 .mobile-shell .mobile-plugin-back { flex: none; }
+/* DSH visually hides the entire title when tabs are present. Keep the leading back slot on the same row. */
+.mobile-shell [data-plugin-bar] header:has(.mobile-plugin-back):has([data-plugin-header-part="tabs"]) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.mobile-shell [data-plugin-bar] header:has([data-plugin-header-part="tabs"]) > div:has(.mobile-plugin-back) {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+}
+.mobile-shell [data-plugin-bar] header:has([data-plugin-header-part="tabs"]) [data-plugin-header-part="title"]:has(.mobile-plugin-back) {
+  font-size: 0;
+  gap: 0;
+}
+.mobile-shell [data-plugin-bar] header:has(.mobile-plugin-back) [data-plugin-header-part="tabs"] { grid-column: 2; }
+.mobile-shell [data-plugin-bar] header:has(.mobile-plugin-back):has([data-plugin-header-part="tabs"]) [data-plugin-toolbar] { grid-column: 3; }
 html[data-eleckoi-mobile="true"] :is(.character-import-dialog, .preset-import-dialog) { max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; }
 html[data-eleckoi-mobile="true"] :is(.character-import-dialog, .preset-import-dialog) button { min-height: 48px; }
 

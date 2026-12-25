@@ -1,0 +1,46 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -64,7 +64,10 @@
+ 	const previous = new Map(state.sections.map((section) => [section.name, section]));
+ 	const eligibleSections = sections.filter((section) => section.kind !== "retired" || previous.has(section.name));
+ 	const complete = sections.some((section) => section.complete);
+-	if (state.needsRebuild) return {
++	// RETIRE WHEN: DSH replaces changed EK instructions instead of appending stale sections.
++	// An unchanged turn reuses the official comparison and writes no new system event.
++	const ek = complete && sections.some(section => section.name === "eleckoi:session-instructions");
++	if (state.needsRebuild || (ek && !state.complete)) return {
+ 		kind: "rebuild",
+ 		message: rebuildSystemPrompt(previous, eligibleSections, complete)
+ 	};
+@@ -89,6 +92,7 @@
+ 		kind: "append",
+ 		messages: []
+ 	};
++	if (ek) return { kind: "rebuild", message: rebuildSystemPrompt(previous, eligibleSections, complete) };
+ 	if (complete) return {
+ 		kind: "append",
+ 		messages: [replaceSystemPrompt(state, sections, updates)]
+diff --git a/src/admission.ts b/src/admission.ts
+--- a/src/admission.ts
++++ b/src/admission.ts
+@@ -92,7 +92,10 @@
+   const eligibleSections = sections.filter(section => section.kind !== 'retired' || previous.has(section.name))
+ 
+   const complete = sections.some(section => section.complete)
+-  if (state.needsRebuild) {
++  // RETIRE WHEN: DSH replaces changed EK instructions instead of appending stale sections.
++  // An unchanged turn reuses the official comparison and writes no new system event.
++  const ek = complete && sections.some(section => section.name === "eleckoi:session-instructions")
++  if (state.needsRebuild || (ek && !state.complete)) {
+     return { kind: 'rebuild', message: rebuildSystemPrompt(previous, eligibleSections, complete) }
+   }
+   if (complete !== state.complete) {
+@@ -114,6 +117,7 @@
+   }
+   if (updates.length === 0) return { kind: 'append', messages: [] }
+ 
++  if (ek) return { kind: "rebuild", message: rebuildSystemPrompt(previous, eligibleSections, complete) }
+   if (complete) {
+     return { kind: 'append', messages: [replaceSystemPrompt(state, sections, updates)] }
+   }

@@ -1,6 +1,6 @@
 import React, { useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Button, ICON_SYMBOLS, IconAgentPresetOutlineRegular, IconPanelLeftOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives';
+import { Button, ICON_SYMBOLS, IconAgentPresetOutlineRegular, IconFlatListOutlineRegular, IconPanelLeftOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives';
 import { TrajectoryView, trajectoryZh } from 'official-trajectory-fixture';
 import { InputBar, QueueDock, DraftEditorRuntime, registerPlainText, conversationZh } from 'official-studio-composer-fixture';
 import { MainPageContext } from '../../src/app/windows/MainPageContext.jsx';
@@ -82,7 +82,7 @@ const view = { presets: { subscribe: () => () => {}, getSnapshot: () => presetSn
       ? <span data-slot={name}><Button size="sm" data-sidebar-right-expand="" aria-label="打开右侧边栏"><IconPanelLeftOutlineRegular size={18} style={{ transform: 'rotate(180deg)' }} /></Button></span>
       : name.endsWith('.views.actions') ? <><button role="menuitem">浏览更多插件</button><button role="menuitem">创建你的插件</button></>
       : name.endsWith('.actions') ? <span data-slot={name}><Button size="sm"><IconAgentPresetOutlineRegular size={14} /><span>默认创作预设</span></Button></span>
-      : name.endsWith('.utilities') ? <Button size="sm" aria-label="下载 Session 日志">日志</Button> : null}
+      : name.endsWith('.utilities') ? <Button size="sm" data-session-panel-toggle="" aria-label="会话面板"><IconFlatListOutlineRegular size={16} /></Button> : null}
     openView={openView} actions={{ completeViewRequest }} renderSlotChain={(_name, _owner, options) => options.fallback}
     renderFactorySlot={(_name, owner) => renderNativeContent(owner.presentation)}
     renderSlot={(name, owner, options) => {

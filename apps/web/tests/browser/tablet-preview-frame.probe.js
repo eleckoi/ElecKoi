@@ -21,7 +21,8 @@ async page => {
   check(entering.center.x>0&&entering.center.x<opened.center.x,'Phone drawer entrance does not animate');
   check(!opened.closed&&opened.visibility==='visible'&&Math.abs(opened.center.width-390*.95)<1,'Phone drawer loses the approved reveal and scale');
   await page.screenshot({path:'build/tablet-layout-check/preview-phone-drawer.png'});
-  await phone.getByRole('button',{name:'收起侧边栏',exact:true}).click();
+  check(!await phone.locator('.rail-expanded-header button').count(),'Redundant drawer toggle');
+  await page.keyboard.press('Escape');
   await page.waitForTimeout(400);const returned=await samplePhone();
   check(returned.closed&&returned.visibility==='hidden'&&returned.transform==='none','Phone drawer does not return to the hidden home state');
   report.phone={closed,entering,opened,returned};

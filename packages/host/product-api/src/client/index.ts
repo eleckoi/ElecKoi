@@ -42,7 +42,7 @@ function hasVerifiedDesktopHost(): boolean {
 
 export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const disposeRemote = await ctx.remote.$mount(eleckoiRemote)
-  const verifier = hasVerifiedDesktopHost() ? undefined : ctx.inject(['remote.eleckoiSystem'], async (scope) => {
+  const verifier = hasVerifiedDesktopHost() ? undefined : ctx.inject(['remote:eleckoiSystem'], async (scope) => {
     const status = await scope.remote.eleckoiSystem.status()
     // 失败分支保住失败对象本身：把 `.error.message` 压成一句话会把码与详情一起丢掉
     // （这正是「禁止丢码」那条规则盯的形状）。

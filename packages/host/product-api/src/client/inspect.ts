@@ -23,7 +23,7 @@ export function registerClientApiInspect(ctx: Context) {
           const host = queryHostServiceApi(entry.hostService) as { referencedTypes: object[] }
           return { mode: 'namespace', namespace, methods: entry.methods,
             declaration: REMOTE_DECLARATION, referencedTypes: host.referencedTypes,
-            access: { inject: ['remote', `remote.${namespace}`], expression: `ctx.remote.${namespace}` } }
+            access: { inject: ['remote', `remote:${namespace}`], expression: `ctx.remote.${namespace}` } }
         }
       ))
     } catch (error) {

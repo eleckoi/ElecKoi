@@ -28,7 +28,7 @@
   },
   "description": "管理用户名称、头像和角色扮演身份。",
   "engines": {
-    "dsh": "0.3.0-rc.4"
+    "dsh": "0.4.0-alpha.1"
   },
   "eleckoi": {
     "developerInterfaces": [
@@ -59,7 +59,7 @@
     ]
   },
   "dependencies": {
-    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/cordis": "4.2.2-alpha.3",
     "@eleckoi/dsh-product-api": "workspace:*"
   }
 }

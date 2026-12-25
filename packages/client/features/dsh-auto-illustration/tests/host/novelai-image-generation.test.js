@@ -7,7 +7,9 @@ import { join, resolve } from 'node:path';
 import { createServer } from 'node:http';
 import { Context } from '@deepseek-ai/cordis';
 import LlmRuntime, { LlmAdapter, ToolCallId, createUserMessage } from '@deepseek-ai/dsh-llm';
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session';
+import { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted';
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 import ToolRuntime from '@deepseek-ai/dsh-tools';
@@ -120,8 +122,8 @@ describe('NAI preset illustration', () => {
       }
     }
     try {
-      for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry]) await ctx.plugin(plugin);
-      await ctx.sessionProjections.register(inputContinuationsProjection);
+      for (const plugin of [LlmRuntime, SessionStore, PersistedSessionData, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry]) await ctx.plugin(plugin);
+      const inputContinuations = await ctx.sessionProjections.register(inputContinuationsProjection);
       await ctx.sessionProjections.register(illustrationProjection);
       ctx.provide('eleckoiSessionEditor', { discardGeneratedImages: async () => {} });
       ctx.systemPrompt.section({ name: 'synthetic-base', order: 0, text: '合成基础提示词' });
@@ -145,7 +147,7 @@ describe('NAI preset illustration', () => {
       ctx.on('session/event', (_session, event) => {
         if (event.type === 'eleckoi/illustration' && event.data.status === 'complete') resultArrived(event);
       });
-      ctx.on('dispose', installConversationContext(handle.agent, snapshotRoot, { capture: (_session, request) => previews.push(request) }, contexts));
+      ctx.on('dispose', installConversationContext(handle.agent, inputContinuations, snapshotRoot, { capture: (_session, request) => previews.push(request) }, contexts));
       handle.agent.followup(createUserMessage({ content: [{ type: 'text', text: '合成场景' }], source: { kind: 'user' } }));
       await handle.agent.whenIdle();
       if (recovers) {

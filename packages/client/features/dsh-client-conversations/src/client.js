@@ -971,6 +971,7 @@ window.__ModuleLoader__.load({
         this.latestStatsSnapshot = this.statsSnapshot
         this.statsListeners = new Set()
         this.sessionBindingGeneration = 0
+        this.pendingSessionBinding = null
         this.activeRequests = new Map()
         this.sessionMutations = new Map()
         this.detailInvalidationFences = new Set()
@@ -1824,6 +1825,7 @@ window.__ModuleLoader__.load({
         // applyDisplayProjection still rejects entries whose source/input changed.
         this.displayProjectionPromise = null
         this.sessionBindingGeneration += 1
+        this.pendingSessionBinding = null
         this.stopSessionTarget()
         this.stopSessionState()
         this.stopProjections()
@@ -2075,9 +2077,22 @@ window.__ModuleLoader__.load({
         const runtimeSessionId = runtimeSessionIdHint || this.runtimeSessionId(id) || this.detailsSnapshot.runtimeSessionId || ''
         if (!runtimeSessionId) return
         if (this.sessionReference?.sessionId === runtimeSessionId && this.sessionTarget) return
-        let reference = this.sessionReference?.sessionId === runtimeSessionId ? this.sessionReference : null
+        // Cold activation, details and catalog refresh may all arrive before the
+        // Session list. Share that lookup and retain until release invalidates it.
+        // Regression: shares one cold session binding across activation, detail and list refresh.
+        if (this.pendingSessionBinding?.runtimeSessionId === runtimeSessionId) return this.pendingSessionBinding.ready
+        const reference = this.sessionReference?.sessionId === runtimeSessionId ? this.sessionReference : null
         if (!reference) this.releaseOfficialSession()
-        const generation = this.sessionBindingGeneration
+        const pending = { runtimeSessionId, ready: this.attachOfficialSession(id, runtimeSessionId, reference, this.sessionBindingGeneration) }
+        this.pendingSessionBinding = pending
+        try {
+          await pending.ready
+        } finally {
+          if (this.pendingSessionBinding === pending) this.pendingSessionBinding = null
+        }
+      }
+
+      async attachOfficialSession(id, runtimeSessionId, reference, generation) {
         if (!reference) {
           if (!this.sessions.list.getSnapshot().byId[runtimeSessionId]) await this.sessions.refresh()
           if (this.disposed || generation !== this.sessionBindingGeneration || id !== this.detailsSnapshot.id) return
@@ -3102,6 +3117,6 @@ window.__ModuleLoader__.load({
       }, 'eleckoi: conversation catalog')
     }
 
-    return { inject: ['locale', 'slots', 'sessions', 'uiConversation', 'conversation', 'fileUpload', 'eleckoiRegexRules', 'remote', 'remote.settings', 'remote.session', 'remote.eleckoiConversationModels', 'remote.eleckoiConversations'], apply }
+    return { inject: ['locale', 'slots', 'sessions', 'uiConversation', 'conversation', 'fileUpload', 'eleckoiRegexRules', 'remote', 'remote:settings', 'remote:session', 'remote:eleckoiConversationModels', 'remote:eleckoiConversations'], apply }
   }
 })

@@ -6,7 +6,8 @@ import * as Cordis from '@deepseek-ai/cordis'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 
 import { TYPERT_REMOTE } from '@eleckoi/dsh-product-api/remote'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { detachedSession } from '../helpers/dshSessionData.js'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { RequestPreviewStore } from '../../packages/client/features/dsh-client-roleplay/src/host/request-preview.mjs'
 import { dshClientRequire } from '../helpers/dshClientPlugin.ts'
@@ -33,7 +34,7 @@ describe('request preview through the official Client Remote', () => {
       title: '合成输入', source: '合成来源', anchor: '', content: '合成上下文' }]
     const call = vi.fn(async () => ({ ok: true, value: { id: 'synthetic-request', items } }))
     const previews = new RequestPreviewStore()
-    const session = Session.create(SessionId('synthetic-session'))
+    const session = detachedSession(ctx, SessionId('synthetic-session'), [], undefined, 0)
     session.append('turn/start', { turn: 1 })
     session.append('user/message', createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: '合成输入' }] }), { surfaceOp: 'append' })
     session.append('step/start', { turn: 1, step: 1 })
@@ -51,7 +52,7 @@ describe('request preview through the official Client Remote', () => {
       const client = clientPlugin(new URL('../../packages/client/features/dsh-client-conversations/src/client.js', import.meta.url),
         dshClientRequire, true)
       let catalog
-      await ctx.plugin({ inject: client.inject.filter(name => name === 'remote' || name === 'remote.eleckoiConversations'), apply(consumer) {
+      await ctx.plugin({ inject: client.inject.filter(name => name === 'remote' || name === 'remote:eleckoiConversations'), apply(consumer) {
         catalog = new client.ConversationCatalog(consumer.remote)
       } })
       const signal = new AbortController().signal

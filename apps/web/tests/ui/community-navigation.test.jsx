@@ -55,7 +55,7 @@ describe("community navigation", () => {
     expect(html).toContain('class="community-nav-group"');
     expect(html).toContain('class="model-nav-cube"');
     expect(html.match(/data-icon="dsw-icon-plugin-pinwheel-outline-medium"/g)).toHaveLength(2);
-    expect(html).toContain('data-icon="dsw-icon-settings-outline-regular"');
+    expect(html).toContain('data-icon="dsw-icon-settings-outline-medium"');
     expect(html).not.toContain('plugin-nav-filled');
     expect(html).toContain('class="rail-icon-layer active-fill"');
   });

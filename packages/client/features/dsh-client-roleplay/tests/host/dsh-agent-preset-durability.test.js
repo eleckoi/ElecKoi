@@ -82,7 +82,7 @@ describe('DSH Agent preset durability', () => {
         try { return { ...(await h.read()), header: h.header, inheritedEventCount: h.inheritedEventCount } } finally { await h.close() }
       }
       const originalStored = await read()
-      const plugin = { name: 'synthetic-preset-bridge', inject: ['agents', 'agentPresets', 'sessions', 'sessionData', 'sessionPersistence'], apply: applyAgentPresetBridge }
+      const plugin = { name: 'synthetic-preset-bridge', inject: ['agents', 'agentPresets', 'sessions', 'sessionData', 'sessionProjections', 'sessionPersistence'], apply: applyAgentPresetBridge }
       const bridge = ctx.plugin(plugin)
       await bridge
       dispose = () => bridge.dispose()
@@ -209,14 +209,14 @@ describe('DSH Agent preset durability', () => {
     const directory = temporaryDirectory(), path = join(directory, 'preset.json')
     const original = JSON.stringify({ id: 'existing-studio', plugins: [{ id: 'compaction', name: 'cordis:group', group: true,
       isolate: { compaction: true, toolResultPruner: true }, config: [
-        { id: 'compaction-basic', name: '@deepseek-ai/dsh-compaction-basic', config: { thresholdRatio: 0.7, retainTokens: 0 } },
+        { id: 'compaction-basic', name: '@deepseek-ai/dsh-compaction-basic', config: { thresholdRatio: 0.7, quoteTokens: 0 } },
         { id: 'tool-result-pruner', name: '@deepseek-ai/dsh-compaction-tool-result-pruner', config: { thresholdChars: 8192, headChars: 4096, tailChars: 1024 } },
       ],
     }] })
     writeFileSync(path, original)
     const definition = readRuntimePresetDefinition(path, 'existing-studio', templatePath)
     expect(pluginById(definition.plugins, 'tool-result-pruner')).toBeUndefined()
-    expect(pluginById(definition.plugins, 'compaction-basic').config).toEqual({ thresholdRatio: 0.7, retainTokens: 0 })
+    expect(pluginById(definition.plugins, 'compaction-basic').config).toEqual({ thresholdRatio: 0.7, quoteTokens: 0 })
     expect(readFileSync(path, 'utf8')).toBe(original)
   })
 
@@ -259,6 +259,7 @@ describe('DSH Agent preset durability', () => {
       provide: vi.fn(),
       on: vi.fn(() => () => undefined),
       agents: { create: vi.fn(), resume: vi.fn(), get: vi.fn(), admitActivation: vi.fn(() => () => {}) },
+      sessionProjections: { register: vi.fn(async () => ({ dispose: vi.fn() })) },
       sessionController: { inspect: vi.fn(async () => ({ meta: {}, events: [] })) },
       agentPresets: {
         register: vi.fn(async (definition) => {

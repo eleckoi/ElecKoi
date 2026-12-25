@@ -24,7 +24,7 @@ diff --git a/lib/types/call-config.d.ts b/lib/types/call-config.d.ts
 diff --git a/lib/types/types.d.ts b/lib/types/types.d.ts
 --- a/lib/types/types.d.ts
 +++ b/lib/types/types.d.ts
-@@ -558,6 +558,8 @@
+@@ -572,6 +572,8 @@
      /** Session-folded tool history used for route projection; omission sends complete declarations without tool updates. */
      toolHistory?: ToolHistory;
      temperature?: number;

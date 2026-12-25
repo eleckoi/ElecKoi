@@ -1,5 +1,20 @@
+import { StarFour } from '@phosphor-icons/react';
+
+export function MobileStudioIcon() {
+  return <svg width="44" height="28" viewBox="0 0 88 56" fill="none" stroke="currentColor" strokeWidth="4.6" strokeLinecap="round" aria-hidden="true">
+    <path d="M32 4.5 H56 C74 4.5 78 8.5 78 26.5 V29.5 C78 47.5 74 51.5 56 51.5 H32 C14 51.5 10 47.5 10 29.5 V26.5 C10 8.5 14 4.5 32 4.5 Z" />
+    <StarFour x={29} y={13} size={30} weight="fill" stroke="none" />
+  </svg>;
+}
+
 export function MobileSidebarIcon() {
   return <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 18h4c.55 0 1-.45 1-1s-.45-1-1-1H4c-.55 0-1 .45-1 1s.45 1 1 1zM3 7c0 .55.45 1 1 1h16c.55 0 1-.45 1-1s-.45-1-1-1H4c-.55 0-1 .45-1 1zm1 6h10c.55 0 1-.45 1-1s-.45-1-1-1H4c-.55 0-1 .45-1 1s.45 1 1 1z" /></svg>;
+}
+
+export function MobileStudioMenuIcon() {
+  return <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" aria-hidden="true">
+    <path d="M1.5 3.5h13M1.5 8h13M1.5 12.5h13" />
+  </svg>;
 }
 
 export function MobileAddCircleIcon() {

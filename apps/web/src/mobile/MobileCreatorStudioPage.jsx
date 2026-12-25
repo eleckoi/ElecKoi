@@ -4,7 +4,7 @@ import { Check } from '@phosphor-icons/react';
 import { useMainPageView } from '../app/windows/MainPageContext.jsx';
 import { Avatar } from '../ui/ui/Avatar.jsx';
 
-import { DshPanelLeftIcon } from '../ui/icons/dshComposerIcons.jsx';
+import { MobileStudioMenuIcon } from './MobileIcons.jsx';
 import { MobileDialog, MobileHeader, MobileSearch } from './MobileChrome.jsx';
 import { FailureAlert } from '../ui/ui/FailureAlert.jsx';
 import { MobileCreatorStudioConversation } from './MobileCreatorStudioConversation.jsx';
@@ -51,7 +51,7 @@ export function MobileCreatorStudioPage() {
   const filesSession = view.route?.kind === 'creator-workspace-files' ? view.route.sessionId : null;
   return <><div className="mobile-root-page mobile-creator-studio-page" hidden={Boolean(filesSession)} inert={Boolean(filesSession)}>
     <MobileHeader title={<><span className="creator-studio-heading-title">{tUi("AI 创作工作室")}</span><span className="creator-studio-heading-preset" ref={setHeaderTarget} /></>} back={() => view.goBack()}
-      leading={<button type="button" aria-label={tUi("工作室侧边栏")} aria-expanded={drawer} onClick={view.openWorkspaceDrawer}><DshPanelLeftIcon size={20} /></button>}>
+      leading={<button type="button" aria-label={tUi("工作室侧边栏")} aria-expanded={drawer} onClick={view.openWorkspaceDrawer}><MobileStudioMenuIcon /></button>}>
       <span className="creator-studio-heading-corner" ref={setCornerTarget} />
     </MobileHeader>
     <FailureAlert failure={error || state.error} className="creator-studio-error" />

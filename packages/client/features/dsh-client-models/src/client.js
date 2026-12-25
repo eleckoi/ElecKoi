@@ -498,6 +498,6 @@ window.__ModuleLoader__.load({
       }, 'eleckoi: model catalog')
     }
 
-    return { inject: ['locale', 'slots', 'sessions', 'remote', 'remote.models', 'remote.settings', 'remote.llm', 'remote.credentials', 'remote.eleckoiModels', 'remote.eleckoiConversationModels'], apply }
+    return { inject: ['locale', 'slots', 'sessions', 'remote', 'remote:models', 'remote:settings', 'remote:llm', 'remote:credentials', 'remote:eleckoiModels', 'remote:eleckoiConversationModels'], apply }
   }
 })

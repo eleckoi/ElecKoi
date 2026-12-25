@@ -30,7 +30,7 @@ diff --git a/lib/index.js b/lib/index.js
  	}
  	steer(input) {
  		this.send(input, "next-step", true);
-@@ -691,6 +706,7 @@
+@@ -695,6 +710,7 @@
  		try {
  			while (await this.turn());
  		} catch (_error) {} finally {
@@ -38,7 +38,7 @@ diff --git a/lib/index.js b/lib/index.js
  			/* v8 ignore next -- kick owns a running phase until this driver boundary */
  			if (this.phase.kind === "running") {
  				const { turn, wakeRequested } = this.phase;
-@@ -706,7 +722,13 @@
+@@ -710,7 +726,13 @@
  		/* v8 ignore next -- private callers establish the running phase before proposing a step */
  		if (this.phase.kind !== "running") throw new Error(`agent "${this.id}": pre-step outside running phase`);
  		const signal = this.phase.abort.signal;
@@ -52,7 +52,7 @@ diff --git a/lib/index.js b/lib/index.js
  		const selection = this.model.current();
  		if (selection === void 0) throw new Error(`agent "${this.id}" has no provider/model: set AgentOptions.provider and AgentOptions.model or record a model selection`);
  		const toolStep = ToolStep.capture(this.loopCtx.tools, this);
-@@ -731,8 +753,13 @@
+@@ -735,8 +757,13 @@
  		});
  		signal.throwIfAborted();
  		if (decision.kind === "reject") return decision;
@@ -66,7 +66,7 @@ diff --git a/lib/index.js b/lib/index.js
  			assembly,
  			selection,
  			toolStep
-@@ -853,7 +880,9 @@
+@@ -857,7 +884,9 @@
  		signal.throwIfAborted();
  		const { assembly } = decision;
  		let firstAttempt = true;
@@ -76,7 +76,7 @@ diff --git a/lib/index.js b/lib/index.js
  			const { config, preparedCall } = await this.prepareRequest(turn, step, decision.selection, signal);
  			const sections = renderContextSections(this.loopCtx.systemPrompt.refreshContext(assembly, {
  				...assembleContextFor(this, signal),
-@@ -873,13 +902,32 @@
+@@ -877,13 +906,32 @@
  					this.session.append("user/message", context, { surfaceOp: "append" });
  					contextAdmitted = true;
  				}
@@ -140,4 +140,4 @@ diff --git a/lib/types/agent.d.ts b/lib/types/agent.d.ts
 +    continueFromInput(messageId: string): number;
      steer(input: UserMessage): void;
      inject(input: UserMessage): void;
-     cancel(cause: AgentCancelCause, options?: CancelOptions): void;
+     wake(): void;

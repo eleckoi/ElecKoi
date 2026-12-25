@@ -31,7 +31,7 @@ diff --git a/lib/index.js b/lib/index.js
  			const tools = this.guidanceTools.get(section) ?? [];
  			this.guidanceTools.set(section, tools);
  			tools.push(tool);
-@@ -670,6 +679,20 @@
+@@ -673,6 +682,20 @@
  	* @throws ToolCompositionError when a visible name has several definitions in its deciding scope, or
  	* when the root or an included registry reads `ctx.tools`.
  	*/
@@ -40,7 +40,7 @@ diff --git a/lib/index.js b/lib/index.js
 +		return listToolCandidates(this.visible(scope)).map(definition => projectToolSchema(definition, true));
 +	}
 +	registrant(name, scope) {
-+		const definition = this.registered(name, scope);
++		const definition = this.getRegistration(name, scope);
 +		if (definition === void 0) return void 0;
 +		const own = this.layers.peek(scope);
 +		const layers = this.layers.chainLayers(scope).toReversed();
@@ -55,7 +55,7 @@ diff --git a/lib/index.js b/lib/index.js
 diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
 --- a/lib/types/index.d.ts
 +++ b/lib/types/index.d.ts
-@@ -167,6 +167,8 @@
+@@ -170,6 +170,8 @@
       * when the root or an included registry reads `ctx.tools`.
       */
      getAll(scope?: ScopeKey): readonly ToolDefinition[];

@@ -39,7 +39,7 @@ function NativeConversationPresentation({ presentation }) {
       useConversation={useConversation} renderSlot={() => null} renderFactorySlot={() => (
       <OfficialConversationContent sessionId="fixture-session" phase={presentation.phase ?? 'active'} hero={presentation.hero ?? false}
         variant={presentation.variant ?? 'main'} useSession={useSession} useSessions={useSessions} useSessionStatus={useSessionStatus}
-        useWorkspaces={useWorkspaces} useInput={useInput} useComposerBlock={useComposerBlock} t={key => key}
+        useWorkspaces={useWorkspaces} useWorkspaceMark={select => select(false)} useInput={useInput} useComposerBlock={useComposerBlock} t={key => key}
         renderSlot={renderSlot} renderSlotChain={renderSlotChain} useFactorySlot={useFactorySlot} />
       )} />
   </div></Presentation.Provider>;

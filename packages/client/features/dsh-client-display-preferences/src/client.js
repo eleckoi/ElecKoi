@@ -146,6 +146,6 @@ window.__ModuleLoader__.load({
       }, 'eleckoi: display preferences')
     }
 
-    return { inject: ['remote', 'remote.settings', 'remote.eleckoiDisplayPreferences'], apply }
+    return { inject: ['remote', 'remote:settings', 'remote:eleckoiDisplayPreferences'], apply }
   }
 })

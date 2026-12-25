@@ -1,7 +1,7 @@
 diff --git a/lib/index.js b/lib/index.js
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -2326,6 +2326,7 @@
+@@ -2205,6 +2205,7 @@
  						lastResponse = response;
  					},
  					...options.temperature === void 0 ? {} : { temperature: options.temperature },
@@ -9,7 +9,7 @@ diff --git a/lib/index.js b/lib/index.js
  					...options.maxTokens === void 0 ? {} : { maxTokens: options.maxTokens },
  					...options.sessionId === void 0 ? {} : { sessionId: String(options.sessionId) },
  					signal: watchdog.signal,
-@@ -2776,45 +2777,58 @@
+@@ -2607,45 +2608,58 @@
  	if (request.baseURL === void 0 || request.baseURL.length === 0) throw new LlmError(`pi-ai ships no catalog for provider "${request.provider ?? ""}", so its models can only come from its endpoint; set a baseURL, or enter this provider's models by hand`, "DISCOVERY_FAILED");
  	const api = request.api ?? "openai-completions";
  	if (!LISTABLE_PROTOCOLS.has(api)) throw new LlmError(`pi-ai protocol "${api}" has no model listing this build can read; enter this provider's models by hand`, "DISCOVERY_UNSUPPORTED");

@@ -212,7 +212,8 @@ describe('Android independent conversation navigation', () => {
     const tab = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
     await act(async () => control.dispatchEvent(tab));
     expect(tab.defaultPrevented).toBe(true);
-    await click('收起侧边栏');
+    expect(document.querySelector('.rail-expanded-header button')).toBeNull();
+    await act(async () => window.dispatchEvent(new Event('eleckoi:platform-back', { cancelable: true })));
     expect(document.querySelector('.mobile-bottom-nav').hasAttribute('inert')).toBe(false);
     await click('角色');
     expect(document.querySelector('[data-list=character]')).not.toBeNull();
@@ -233,13 +234,13 @@ describe('Android independent conversation navigation', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     let shown = false;
     const subscribers = new Set();
-    let sidebar = { shown };
-    const show = value => { shown = value; sidebar = { shown }; subscribers.forEach(listener => listener()); };
+    let sidebar = { shown, drawer: true };
+    const show = value => { shown = value; sidebar = { shown, drawer: true }; subscribers.forEach(listener => listener()); };
     navigation.sidebar = { subscribe: listener => { subscribers.add(listener); return () => subscribers.delete(listener); }, getSnapshot: () => sidebar };
     navigation.toggleSidebar = () => show(!shown);
     navigation.closeSidebar = () => show(false);
     navigation.renderSidebar = (render, owner) => render((_name, value) => value?.content,
-      owner.workspace ? <section aria-label="工作区列表"><button onClick={() => show(false)}>收起工作区</button><span>默认工作区</span><span>未分组</span></section> : null);
+      owner.workspace ? <section aria-label="工作区列表"><button data-sidebar-toggle="">收起工作区</button><button>新会话</button><span>默认工作区</span><span>未分组</span></section> : null);
     navigation.hasSidebarEntryActions = true;
     navigation.renderSidebarEntryActions = (_render, dismiss) => <button role="menuitem" onClick={() => { dismiss(); navigation.selectPanel('conversation'); show(false); }}>进入工作区界面</button>;
     navigation.renderPanel = panel => panel === 'conversation'
@@ -254,7 +255,9 @@ describe('Android independent conversation navigation', () => {
     expect(drawer.textContent).toContain('未分组');
     expect(drawer.querySelector('.side-rail')).toBeNull();
     expect(drawer.querySelector('[aria-label="更多插件"]')).toBeNull();
-    await click('收起工作区'); await click('返回');
+    expect(document.activeElement.textContent).toBe('新会话');
+    await act(async () => window.dispatchEvent(new Event('eleckoi:platform-back', { cancelable: true })));
+    await click('返回');
     expect(document.querySelector('[data-list="messages"]')).toBeTruthy();
     expect(fixture.chat.loadChat).not.toHaveBeenCalled();
   });
@@ -386,6 +389,7 @@ describe('Android independent conversation navigation', () => {
     navigation.renderSidebar = render => render((name, owner) => owner.content);
     navigation.renderPanel = () => <MobileHeader title="消息" />;
     await mount();
+    expect(document.querySelector('.mobile-header [aria-label="打开侧边栏"] svg').getAttribute('width')).toBe('26');
     const rail = document.querySelector('.mobile-drawer');
     expect(rail.textContent).toContain('已连接');
     expect(rail.textContent).not.toContain('断开并返回本机');
@@ -419,6 +423,7 @@ describe('Android independent conversation navigation', () => {
     expect(account.querySelector('.rail-user-trigger')).not.toBeNull();
     expect(account.querySelector('.rail-settings-trigger').textContent).toBe('');
     expect(account.querySelector('.rail-settings-trigger').getAttribute('aria-label')).toBe('打开设置');
+    expect(account.querySelector('.rail-settings-trigger .base [data-icon="dsw-icon-settings-outline-medium"]')).toBeTruthy();
     expect(account.querySelector('.rail-footer-actions')).toBeNull();
     expect(document.querySelector('[data-sidebar-drawer]')).not.toBeNull();
     expect(document.querySelector('.mobile-drawer').parentElement.hasAttribute('inert')).toBe(false);
@@ -433,7 +438,7 @@ describe('Android independent conversation navigation', () => {
     expect(document.querySelector('[data-list]').scrollTop).toBe(160);
     await click('侧边栏');
     const retained = document.querySelector('.mobile-drawer');
-    await click('收起侧边栏');
+    await act(async () => window.dispatchEvent(new Event('eleckoi:platform-back', { cancelable: true })));
     expect(document.querySelector('.mobile-drawer')).toBe(retained);
     expect(retained.parentElement.hasAttribute('inert')).toBe(true);
     expect(document.querySelector('.mobile-front-surface')).toBeNull();

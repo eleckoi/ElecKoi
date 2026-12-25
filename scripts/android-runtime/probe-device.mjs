@@ -78,7 +78,12 @@ async function start(previous) {
       const state = JSON.parse(stateText)
       assert.equal(state.schemaVersion, 1); assert.equal(state.protocolVersion, 1)
       if (state.phase !== lastPhase) { console.log(`Android Host: ${state.phase}`); lastPhase = state.phase }
-      const pid = await adb(['shell', 'pidof', packageId])
+      // During cold restart the previous state file can outlive its process.
+      // pidof exits 1 while the Activity is starting. Keep real adb errors visible.
+      const pid = await adb(['shell', 'pidof', packageId]).catch(error => {
+        if (error.code === 1 && !error.stdout?.trim() && !error.stderr?.trim()) return ''
+        throw error
+      })
       if (pid === String(state.androidPid)) {
         if (state.phase === 'failed') throw new Error(`Android Host failed: ${state.message}; inspect the app's runtime details for its logs`)
         if (state.phase === 'ready' && (!previous || state.hostPid !== previous.hostPid)) return state
@@ -138,7 +143,7 @@ async function mutate(ns, ops) {
 }
 async function events() {
   const projection = await client.call('session/projections', { request: { sessionId: conversationId } })
-  const page = await client.call('session/page', { request: { address: { kind: 'session', sessionId: conversationId }, throughSeq: projection.asOfSeq, maxMessages: 100 } })
+  const page = await client.call('session/events', { request: { address: { kind: 'session', sessionId: conversationId }, throughSeq: projection.asOfSeq, maxMessages: 100 } })
   return page.records.map(record => record.event)
 }
 async function settled(count) {
@@ -234,6 +239,7 @@ try {
     await client.call('eleckoiConversations/waitForGeneration', { conversationId, operationId: secondOperation })
     generationPending = false
     await adb(['shell', 'am', 'force-stop', packageId])
+    await pause(800)
     const restarted = await start(state)
     assert.notEqual(restarted.androidPid, state.androidPid)
     state = restarted; client = await connect(state)
@@ -252,14 +258,15 @@ try {
   const failures = []
   const cleanup = async (name, action) => { try { await action() } catch (error) { failures.push(`${name}: ${error.message}`) } }
   if (selectionChanged) await cleanup('restore original model', async () => {
-    const current = await client.call('eleckoiConversationModels/current', { conversationId })
+    // Compare the same global selection captured at startup. The isolated conversation owns its own model.
+    const current = await client.call('eleckoiConversationModels/current', { conversationId: '' })
     if (isDeepStrictEqual(current, originalSelection)) { selectionChanged = false; return }
     assert.deepEqual(current, selection, 'Model selection changed concurrently; the probe will not overwrite it')
     const row = await namespace('agent-default-model')
     // Restore the captured settings verbatim: selecting again would materialize
     // the adapter's default reasoning effort instead of preserving omission.
     await client.call('settings/replace', { ns: 'agent-default-model', section: originalSelection, expectedRevision: row.revision })
-    assert.deepEqual(await client.call('eleckoiConversationModels/current', { conversationId }), originalSelection)
+    assert.deepEqual(await client.call('eleckoiConversationModels/current', { conversationId: '' }), originalSelection)
     selectionChanged = false
   })
   if (conversationId) await cleanup('remove synthetic conversation', async () => {

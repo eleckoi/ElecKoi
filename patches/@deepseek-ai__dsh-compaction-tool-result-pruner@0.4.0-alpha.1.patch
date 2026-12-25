@@ -1,7 +1,7 @@
 diff --git a/lib/index.js b/lib/index.js
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -134,7 +134,7 @@
+@@ -137,7 +137,7 @@
  	* @throws when the session rejects a replacement; replacements committed
  	* earlier in the pass remain durable.
  	*/
@@ -10,7 +10,7 @@ diff --git a/lib/index.js b/lib/index.js
  		const candidates = [];
  		for (const seq of [...session.surface.nodes]) {
  			const event = session.eventAt(seq);
-@@ -148,7 +148,7 @@
+@@ -151,7 +151,7 @@
  		let charsRemoved = 0;
  		for (const { seq, event } of candidates) {
  			const original = session.deriveEventMessage(event);
@@ -22,7 +22,7 @@ diff --git a/lib/index.js b/lib/index.js
 diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
 --- a/lib/types/index.d.ts
 +++ b/lib/types/index.d.ts
-@@ -48,7 +48,7 @@
+@@ -54,7 +54,7 @@
       * @throws when the session rejects a replacement; replacements committed
       * earlier in the pass remain durable.
       */
@@ -35,7 +35,7 @@ diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
 diff --git a/src/index.ts b/src/index.ts
 --- a/src/index.ts
 +++ b/src/index.ts
-@@ -133,7 +133,7 @@
+@@ -139,7 +139,7 @@
     * @throws when the session rejects a replacement; replacements committed
     * earlier in the pass remain durable.
     */
@@ -44,7 +44,7 @@ diff --git a/src/index.ts b/src/index.ts
      const candidates: SnapshotCandidate[] = []
      for (const seq of [...session.surface.nodes]) {
        // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
-@@ -146,7 +146,7 @@
+@@ -152,7 +152,7 @@
      let charsRemoved = 0
      for (const { seq, event } of candidates) {
        const original = session.deriveEventMessage(event) as ToolResultMessage

@@ -1,7 +1,7 @@
 diff --git a/dist/api/anthropic-messages.js b/dist/api/anthropic-messages.js
 --- a/dist/api/anthropic-messages.js
 +++ b/dist/api/anthropic-messages.js
-@@ -1049,6 +1049,7 @@
+@@ -1080,6 +1080,7 @@
          ];
      }
      // Temperature is incompatible with extended thinking and unsupported on Claude Opus 4.7+.

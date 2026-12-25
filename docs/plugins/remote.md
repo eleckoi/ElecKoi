@@ -139,7 +139,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from 'my-plugin/remote'
 
-export const inject = ['remote', 'remote.greeting']
+export const inject = ['remote', 'remote:greeting']
 
 export async function run(ctx: Context): Promise<string> {
   const result = await ctx.remote.greeting.greet({ name: 'Koi' })

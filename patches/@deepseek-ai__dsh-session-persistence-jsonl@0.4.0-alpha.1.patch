@@ -16,7 +16,7 @@ diff --git a/lib/index.js b/lib/index.js
  	async drainBuffered() {
  		if (this.batchTimer !== void 0) {
  			clearTimeout(this.batchTimer);
-@@ -402,10 +410,8 @@
+@@ -443,10 +451,8 @@
  		for (const writer of [...this.writers.values()]) {
  			if (writer === null) continue;
  			try {
@@ -28,7 +28,7 @@ diff --git a/lib/index.js b/lib/index.js
  				errors.push(error);
  			}
  		}
-@@ -439,12 +445,7 @@
+@@ -487,12 +493,7 @@
  				});
  			});
  			yield ctx.on("session/flush", (session) => {
@@ -42,7 +42,7 @@ diff --git a/lib/index.js b/lib/index.js
  			});
  			yield ctx.on("session/disposed", (session) => {
  				const writer = writers.get(session.id);
-@@ -3774,4 +3775,4 @@
+@@ -4026,4 +4027,4 @@
  	await service.await();
  }
  //#endregion
@@ -57,7 +57,7 @@ diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
  import { Context } from '@deepseek-ai/cordis';
 +export { SessionWriteLease } from './lease.ts';
  import z from '@deepseek-ai/schemastery';
- import { SessionPersistence, type SessionAccess, type SessionHandle, type SessionHandleReadResult, type SessionPersistenceCreateOptions, type SessionPersistenceListOptions, type SessionPersistenceOpenOptions, type SessionPersistenceSnapshot, type SessionPersistenceStatOptions, type SessionPersistenceRevision as PersistenceRevision } from '@deepseek-ai/dsh-session-persistence';
+ import { SessionPersistence, type SessionAccess, type SessionHandle, type SessionHandleReadResult, type SessionPersistenceCreateOptions, type SessionPersistenceListOptions, type SessionPersistenceOpenOptions, type SessionPersistenceSnapshot, type SessionPersistenceStatOptions, type SessionPersistenceRevision as PersistenceRevision, type SessionDeletionReservation, type SessionPersistenceCapabilities, type SessionPersistenceReserveDeletionOptions } from '@deepseek-ai/dsh-session-persistence';
  import { JsonlBackendTracker, JsonlSessionHandle } from './storage.ts';
 diff --git a/lib/types/storage.d.ts b/lib/types/storage.d.ts
 --- a/lib/types/storage.d.ts
@@ -73,7 +73,7 @@ diff --git a/lib/types/storage.d.ts b/lib/types/storage.d.ts
 diff --git a/src/storage.ts b/src/storage.ts
 --- a/src/storage.ts
 +++ b/src/storage.ts
-@@ -295,6 +295,16 @@
+@@ -296,6 +296,16 @@
      })
    }
  
@@ -90,7 +90,7 @@ diff --git a/src/storage.ts b/src/storage.ts
    private async drainBuffered(): Promise<void> {
      if (this.batchTimer !== undefined) {
        clearTimeout(this.batchTimer)
-@@ -523,12 +533,8 @@
+@@ -570,12 +580,8 @@
      for (const writer of [...this.writers.values()]) {
        if (writer === null) continue // a claim mid-construction routes nothing yet
        try {
@@ -104,7 +104,7 @@ diff --git a/src/storage.ts b/src/storage.ts
          errors.push(error)
        }
      }
-@@ -565,12 +571,7 @@
+@@ -621,12 +627,7 @@
          })
        })
        yield ctx.on('session/flush', (session: Session) => {

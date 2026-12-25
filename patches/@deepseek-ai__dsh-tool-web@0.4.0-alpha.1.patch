@@ -28,7 +28,7 @@ diff --git a/lib/index.js b/lib/index.js
  				droppedSource = true;
  				break merge;
  			}
-@@ -985,15 +985,15 @@
+@@ -973,15 +973,15 @@
  */
  function apply(ctx, config) {
  	const resolved = config;

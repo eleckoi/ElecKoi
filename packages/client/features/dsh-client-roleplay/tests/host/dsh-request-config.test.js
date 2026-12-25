@@ -7,7 +7,9 @@ import { Context } from '@deepseek-ai/cordis';
 import { LlmAdapter, LlmRuntime, createUserMessage } from '@deepseek-ai/dsh-llm';
 import AgentRegistry from '@deepseek-ai/dsh-agent';
 import AgentLoop from '@deepseek-ai/dsh-agent-loop';
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session';
+import { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted';
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection';
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt';
 import ToolRuntime from '@deepseek-ai/dsh-tools';
@@ -23,11 +25,11 @@ describe('DSH request configuration', () => {
     const calls = [];
     const agents = [];
     try {
-      for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry, TokenMeter]) {
+      for (const plugin of [LlmRuntime, SessionStore, PersistedSessionData, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry, TokenMeter]) {
         await ctx.plugin(plugin);
       }
       await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'sessions'), compression: 'none' });
-      await ctx.plugin(BasicCompactionEngine, { retainTokens: 0 });
+      await ctx.plugin(BasicCompactionEngine, { quoteTokens: 0 });
       await ctx.plugin(AgentLoop, { agents: [] });
       class Adapter extends LlmAdapter {
         async *stream(request) {
@@ -43,7 +45,7 @@ describe('DSH request configuration', () => {
           model: { provider: 'synthetic', model: id },
           historyCompactionInstructions: `摘要要求 ${id}`,
         }));
-        const handle = await ctx.agentLoop.createAgent(ctx, {
+        const handle = await ctx.agents.create({
           sessionId: SessionId(id), agentOptions: { provider: 'synthetic', model: id },
         });
         agents.push(handle.agent);

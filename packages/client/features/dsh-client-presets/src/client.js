@@ -296,7 +296,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['locale', 'slots', 'remote', 'remote.eleckoiAgentPresets', 'remote.eleckoiCharacterConfiguration'],
+      inject: ['locale', 'slots', 'remote', 'remote:eleckoiAgentPresets', 'remote:eleckoiCharacterConfiguration'],
       apply
     }
   }

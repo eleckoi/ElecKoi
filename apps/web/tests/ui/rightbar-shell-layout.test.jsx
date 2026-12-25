@@ -63,13 +63,15 @@ describe("right sidebar shell layout", () => {
     );
   });
 
-  it("adapts only the projected trigger appearance to the ElecKoi header", () => {
+  it("matches the session panel glyph size without shrinking desktop header hit areas", () => {
+    const studioStyles = readFileSync(new URL("../../src/modules/creatorStudio/styles/creator-studio-simple.css", import.meta.url), "utf8");
     expect(chatStyles).toMatch(
-      /\.chat-header-actions\s+\[data-sidebar-right-expand\]\s*\{[^}]*width:\s*40px;[^}]*height:\s*40px;[^}]*color:\s*var\(--chat-header-fg\);/,
+      /\.chat-header-action,\s*\.chat-header-actions\s+\[data-sidebar-right-expand\]\s*\{[^}]*width:\s*40px;[^}]*height:\s*40px;[^}]*color:\s*var\(--dsw-alias-label-secondary,/,
     );
     expect(chatStyles).toMatch(
-      /\.chat-header-actions\s+\[data-sidebar-right-expand\]\s+svg\s*\{[^}]*width:\s*20px;[^}]*height:\s*20px;/,
+      /\.chat-header-actions\s+\[data-sidebar-right-expand\]\s+svg\s*\{[^}]*width:\s*16px;[^}]*height:\s*16px;/,
     );
+    expect(studioStyles).toMatch(/\.creator-simple-header-actions [^{]+> svg\s*\{[^}]*width:\s*16px;[^}]*height:\s*16px;/);
   });
 
   it("places the sidebar toggle before its menus on the collapsed caption", () => {
@@ -80,7 +82,7 @@ describe("right sidebar shell layout", () => {
 
   it("uses the collapsed left-sidebar width immediately on narrow windows", () => {
     expect(frameSource).toContain('const narrow = layoutInfo.sidebarDrawer || viewport < SIDEBAR_AUTO_COLLAPSE');
-    expect(frameSource).toContain('const sidebarCollapsed = narrow ? !layoutInfo.narrowExpanded');
+    expect(frameSource).toContain('const sidebarCollapsed = !sidebarOccupied || (narrow ? !layoutInfo.narrowExpanded : layoutInfo.sidebar === 0)');
   });
 
   it("places the official right-sidebar surface above the custom main column", () => {

@@ -6,7 +6,6 @@ import { readSessionSnapshot, removeSessionSnapshot, snapshotPath, writeSessionS
 import { historyStatsProjection } from './history-stats-projection.mjs'
 import { durableProductPluginSpecifier } from './preset-definition.mjs'
 import { turnOutcomesProjection } from './turn-outcomes-projection.mjs'
-import { inputContinuationsProjection } from './input-continuations-projection.mjs'
 import { currentRequestSnapshot, requestSnapshot } from './model-request-snapshot.mjs'
 import { readSessionInspection, productFailure, ELECKOI_FAILURE_CODES } from '@eleckoi/dsh-product-api'
 import { projectRoleplayDialogue, visibleDialogueHistory } from './conversation-context.mjs'
@@ -37,7 +36,6 @@ export async function installRoleplaySessionRuntime(ctx, presetRegistrar, readHi
   const workspaceRoot = requiredEnv('ELECKOI_WORKSPACE_ROOT')
   const historyStats = await ctx.sessionProjections.register(historyStatsProjection)
   const turnOutcomes = await ctx.sessionProjections.register(turnOutcomesProjection)
-  const inputContinuations = await ctx.sessionProjections.register(inputContinuationsProjection)
 
   const prepareCurrentPreset = async (conversationId, text, creating) => {
     const runtime = ctx.eleckoiProductData.prepareConversationRuntime(conversationId, text)
@@ -306,7 +304,6 @@ export async function installRoleplaySessionRuntime(ctx, presetRegistrar, readHi
   })
   return async () => {
     disposeCommit()
-    await inputContinuations.dispose()
     await turnOutcomes.dispose()
     await historyStats.dispose()
   }
@@ -334,7 +331,7 @@ export function materializeAgentPreset(root, templatePath, preset, toolPolicy, m
     .replace('__ELECKOI_ROLEPLAY_PLAN_TOOL_PLUGIN__', JSON.stringify(durableProductPluginSpecifier('roleplay-plan-tool')))
     .replace('__ELECKOI_ROLEPLAY_PLAN_STEPS__', JSON.stringify(preset.roleplayPlan.steps))
     .replace('__ELECKOI_COMPACTION_THRESHOLD_RATIO__', String(compactionRatio(mainModel)))
-    .replace('__ELECKOI_COMPACTION_RETENTION__', 'retainTokens: 0')
+    .replace('__ELECKOI_COMPACTION_RETENTION__', 'quoteTokens: 0')
   composition = applyPresetToolPolicy(composition, new Set(toolPolicy.disabledGroupIds))
   let plugins = parseYaml(composition)
   if (!Array.isArray(plugins)) throw productFailure(ELECKOI_FAILURE_CODES.dataShapeInvalid, 'DSH Agent 预设组合必须是插件列表。', { what: 'DSH Agent 预设组合' })

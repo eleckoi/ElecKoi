@@ -1,3 +1,4 @@
+import { dshBrowserClientModules } from '../../../../tests/helpers/dshTestClientModules.mjs';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -5,17 +6,18 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
-import { browserThemeCss } from '../helpers/browserTheme.js';
+import { browserThemeCss, clientStyleStaticText } from '../helpers/browserTheme.js';
 
 const require = createRequire(import.meta.url);
 const { build } = createRequire(require.resolve('vite/package.json'))('esbuild');
 it('preserves precise adjustments and resets while laying out visual settings in both themes', async () => {
   const directory = await mkdtemp(resolve(tmpdir(), 'eleckoi-chat-settings-'));
   try {
-    await build({ entryPoints: ['apps/web/tests/browser/chat-display-settings.fixture.jsx'], outfile: resolve(directory, 'fixture.js'), bundle: true,
+    await build({ plugins: [dshBrowserClientModules], entryPoints: ['apps/web/tests/browser/chat-display-settings.fixture.jsx'], outfile: resolve(directory, 'fixture.js'), bundle: true,
       format: 'iife', jsx: 'automatic', alias: { '@shared': resolve('packages/shared/src') },
       loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file', '.png': 'file', '.svg': 'file' }, logLevel: 'silent' });
-    await writeFile(resolve(directory, 'theme.css'), browserThemeCss());
+    const source = await readFile(require.resolve('@deepseek-ai/dsh-client-ui-primitives/client'), 'utf8');
+    await writeFile(resolve(directory, 'theme.css'), browserThemeCss() + clientStyleStaticText(source, 'MenuSurface'));
     const html = resolve(directory, 'fixture.html'), report = resolve(directory, 'report.json');
     await writeFile(html, '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="fixture.css"><style>html,body,#root{margin:0;min-width:0;height:100%}.settings-browser-fixture{height:100dvh;display:flex;background:var(--chat)}.settings-browser-fixture>.app-settings-content{width:100%;margin:0}.settings-browser-fixture>.app-settings-sidebar{width:240px;flex:none}</style></head><body><div id="root"></div><script src="fixture.js"></script></body></html>');
     const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;

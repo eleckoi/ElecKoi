@@ -27,7 +27,8 @@ async page => {
     check(await page.locator('.mobile-drawer').getByText('合成创作工作区',{exact:true}).isVisible(),'Workspace browser missing');
     check(!(await page.locator('.mobile-drawer').innerText()).includes('brand.localBuild'),'Product sidebar brand is missing');
     if(theme==='light'&&width===800)await page.screenshot({path:'build/tablet-layout-check/studio-800-sidebar-checked.png'});
-    await page.getByRole('button',{name:'收起侧边栏',exact:true}).click();await pause();
+    check(!await page.locator('.mobile-workspace-drawer [data-sidebar-toggle]').isVisible(),'Redundant drawer toggle');
+    await page.keyboard.press('Escape');await pause();
     check((await sample()).draft==='合成工作室保留草稿','Workspace drawer loses draft');
     await page.getByRole('button',{name:'打开右侧边栏',exact:true}).click();await pause();
     check(await page.getByRole('button',{name:'收起右侧边栏',exact:true}).isVisible(),'Studio rightbar missing');

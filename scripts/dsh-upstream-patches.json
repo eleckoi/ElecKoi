@@ -1,12 +1,12 @@
 {
-  "commit": "22a53e17f6b4c38096bfa655da76c46f2f9887b3",
+  "commit": "e018ed8b99eca2bef24dcd5299146e4e9ab002c4",
   "patches": {
     "@botiverse/oar@0.67.0": {
       "sha256": "65de2ca1966421e30893d8d4fed6a3d88e4247e131e7575fe791246e594538d6"
     },
-    "@earendil-works/pi-ai@1.9.0": {
+    "@earendil-works/pi-ai@1.11.0": {
       "sha256": "ea28b0076c337ea67a1d01770a0b0721856143f595eb6ce3db9ea5699bb899da",
-      "original": "patches/upstream-dsh/@earendil-works__pi-ai@1.9.0.patch"
+      "original": "patches/upstream-dsh/@earendil-works__pi-ai@1.11.0.patch"
     },
     "@electron/osx-sign@1.3.3": {
       "sha256": "280e7b2816caf01423097d24e79107a66afeb563a348630ce9928ae8499a5861"

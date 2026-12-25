@@ -12,7 +12,7 @@ import { cardTransferCapabilities, cardTransferInstructions, withCardTransferGui
 import { creatorCallContract, creatorCallErrorContent, describeCreatorOperation } from './tool-contract.mjs'
 
 export const name = 'eleckoi-creator-studio-agent'
-export const inject = ['agents', 'tools', 'llm', 'settings', 'sessionProjections', 'eleckoiProductData', 'eleckoiCharacterConfigurationChanges', 'eleckoiProductRecordChanges']
+export const inject = ['agents', 'tools', 'llm', 'settings', 'systemPrompt', 'sessionProjections', 'eleckoiProductData', 'eleckoiCharacterConfigurationChanges', 'eleckoiProductRecordChanges']
 const parallelReads = new Set([
   'settings.list', 'settings.read', 'settings.read_many',
   'variables.list', 'variables.read', 'variables.read_many',
@@ -20,11 +20,12 @@ const parallelReads = new Set([
   'scripts.list',
 ])
 
-export function apply(ctx, config) {
+export async function apply(ctx, config) {
   if (typeof config?.presetId !== 'string' || typeof config?.creatorTools !== 'boolean') throw productFailure(ELECKOI_FAILURE_CODES.internal, 'AI 创作工作室的预设配置不正确。', { what: 'AI 创作工作室的插件配置' })
   const ownerScope = scopeOf(ctx)
   if (ownerScope === undefined) throw productFailure(ELECKOI_FAILURE_CODES.internal, 'AI 创作工作室插件必须挂载在正式预设或 Agent 作用域中。', { what: 'AI 创作工作室插件的挂载作用域' })
   const owns = agent => agent && scopeChainOf(scopeOf(agent.ctx)).includes(ownerScope)
+  const projection = await ctx.sessionProjections.register(creatorStudioProjection)
   const roleplay = config.roleplay === true
   const readState = agent => {
     if (!owns(agent)) throw productFailure(ELECKOI_FAILURE_CODES.securityDenied, '该会话不属于当前 AI 创作工作室作用域。', { what: '该会话所属的 AI 创作工作室作用域', guard: 'creator-studio-scope' })
@@ -33,7 +34,7 @@ export function apply(ctx, config) {
       const details = ctx.eleckoiProductData.readConversationDetails(runtime.conversationId)
       return { presetId: config.presetId, characterId: details.metadata.characterId || '' }
     }
-    const state = ctx.sessionProjections.stateOf(agent.session, creatorStudioProjection.key)
+    const state = projection.stateOf(agent.session)
     if (!state || state.presetId !== config.presetId) throw productFailure(ELECKOI_FAILURE_CODES.stateMismatch, 'AI 创作工作室会话缺少正式预设绑定。', { what: 'AI 创作工作室会话的预设绑定' })
     return !state.characterId || ctx.eleckoiProductData.hasCharacter(state.characterId) ? state : { ...state, characterId: '' }
   }
@@ -128,7 +129,7 @@ export function apply(ctx, config) {
   }
   disposers.push(ctx.on('agent/created', ({ agent }) => {
     if (!owns(agent)) return
-    if (agent.session.header.origin === 'subagent' && !ctx.sessionProjections.stateOf(agent.session, creatorStudioProjection.key)) {
+    if (agent.session.header.origin === 'subagent' && !projection.stateOf(agent.session)) {
       // Fresh and first-turn fork children have no Studio events. Capture the
       // editing target through their official lineage before queued work runs.
       const parent = ctx.agents.get(agent.session.header.parentSession)
@@ -148,6 +149,8 @@ export function apply(ctx, config) {
       ...(parameters.topP === undefined ? {} : { topP: parameters.topP }),
       ...(parameters.maxTokens === undefined ? {} : { maxTokens: parameters.maxTokens }) }
   }, { prepend: true }))
+  // DSH sorts the assembled sections again, so array position alone no longer puts the preset first.
+  const instructionsOrder = ctx.systemPrompt.getSectionOrder('HARNESS_IDENTITY') - 1
   const instructionsFor = (state, context) => {
     const target = state.characterId ? ctx.eleckoiProductData.readCharacters().items.find(item => item.id === state.characterId) : undefined
     const missingTarget = config.creatorTools ? '未选择角色。可调用 character.create 新建空角色并作为当前工作室编辑目标；修改已有角色可用 character.list 发现准确编号，再通过 character_id 指定目标，无需先绑定。也可由用户从菜单选择快捷目标。' : '未选择角色。'
@@ -159,7 +162,8 @@ export function apply(ctx, config) {
     const state = readState(context.agent)
     const { settingLibrary } = ctx.eleckoiProductData.creatorPresetRuntime(config.presetId)
     return { ...assembly, sections: [
-      { name: 'eleckoi:session-instructions', order: 0, text: instructionsFor(state, { settingLibrary }), interpolate: false },
+      // A changed preset replaces the previous system head, including after resume.
+      { name: 'eleckoi:session-instructions', complete: true, order: instructionsOrder, text: instructionsFor(state, { settingLibrary }), interpolate: false },
       ...assembly.sections
     ] }
   }))

@@ -26,6 +26,11 @@ function clientStylesheets(source) {
   return sheets;
 }
 
+export function primitiveClientStyles() {
+  const source = readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-primitives/client'), 'utf8');
+  return [...clientStylesheets(source).values()].join('\n');
+}
+
 export function clientStyleStaticText(source, moduleName) {
   const matches = [...clientStylesheets(source)].filter(([path]) => path.endsWith(`/${moduleName}.module.css`));
   if (matches.length !== 1 || !matches[0][1]) throw new Error(`Missing installed stylesheet: ${moduleName}`);

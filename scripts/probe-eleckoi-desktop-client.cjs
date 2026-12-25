@@ -59,7 +59,7 @@ const subagentNavigationMode = processDialogMode || process.argv.includes('--sub
 async function main() {
   const { DshDesktopPluginHost, resolveDshWebFrontendDirectory, ELECKOI_DESKTOP_BUNDLES, registerDesktopBundles } = await import('@eleckoi/desktop-host')
   const { initProfile, readProfileManifest, writeProfileBundles } = await import('@deepseek-ai/dsh-app-boot')
-  const { OPTIONAL_BUNDLES, PROFILE_TEMPLATES } = await import('@deepseek-ai/dsh-official-bundles')
+  const { OPTIONAL_BUNDLES, PROFILE_TEMPLATES, HIDDEN_BUNDLES, DESKTOP_ONLY_BUNDLES } = await import('@deepseek-ai/dsh-official-bundles')
   await app.whenReady()
   disposeMedia = mediaProbe?.mediaProtocolPlugin.apply({ appPaths: { media: join(root, 'media') } })
   modelServer = createServer((_request, response) => {
@@ -519,30 +519,31 @@ async function main() {
       isolationSetup: active => { workspaceIsolationSetup = active; if (!active) { modelRequests = 0; modelBodies.length = 0 } } })
     return
   }
-  const checkOptionalPluginCards = async (expectedEnabled = false) => {
-    await window.webContents.executeJavaScript(`(() => {
-      const button = document.querySelector('button[aria-label="插件"]')
-      if (!button) throw new Error('Plugin navigation did not render')
-      button.click()
-    })()`)
-    await waitFor(`document.querySelector('[data-plugin-group="extensions"], [data-plugin-group="more"]') !== null`, 'Official plugin catalog did not render')
-    await window.webContents.executeJavaScript(`(() => {
-      const group = document.querySelector('[data-plugin-group="extensions"]')
-      const more = Array.from(group?.querySelectorAll('button') ?? []).find(button => ['更多', 'More'].includes(button.innerText.trim()))
-      more?.click()
-    })()`)
-    await waitFor(`${JSON.stringify(OPTIONAL_BUNDLES)}.every(name => {
+  const checkOptionalPluginCards = async expectedEnabled => {
+    const desktop = await window.webContents.executeJavaScript("'dshDesktop' in globalThis")
+    const visible = OPTIONAL_BUNDLES.filter(name => !HIDDEN_BUNDLES.has(name)
+      && (desktop || !DESKTOP_ONLY_BUNDLES.has(name))
+      && require(name + '/package.json').dsh?.bundle?.listedByDefault !== false)
+    await window.webContents.executeJavaScript(`document.querySelector('button[aria-label="插件"]').click()`)
+    await waitFor(`document.querySelector('[data-mine-group="experimental"] [data-plugin-package]') !== null`, 'Official plugin catalog did not render')
+    await window.webContents.executeJavaScript(`document.querySelector('[data-mine-group="experimental"] button[aria-expanded="false"]')?.click()`)
+    await waitFor(`${JSON.stringify(visible)}.every(name => {
       const card = document.querySelector('[data-plugin-package="' + name + '"]')
       return card?.getAttribute('data-plugin-status') === ${JSON.stringify(expectedEnabled ? 'running' : 'disabled')}
-        && card.querySelector('[role="switch"]')?.getAttribute('aria-checked') === ${JSON.stringify(String(expectedEnabled))}
-    })`, 'Official optional plugin cards or saved switches did not render')
+    })`, 'Official optional plugin cards or saved status did not render')
+    return visible
+  }
+  const togglePlugin = async (name, enabled) => {
+    const card = JSON.stringify('[data-plugin-package="' + name + '"]')
+    const control = JSON.stringify('[data-plugin-detail="' + name + '"] [role="switch"]')
+    await window.webContents.executeJavaScript(`document.querySelector(${card}).querySelector('button').click()`)
+    await waitFor(`document.querySelector(${control})?.getAttribute('aria-checked') === '${!enabled}' && !document.querySelector(${control}).disabled`, 'Plugin detail switch missing for ' + name)
+    await window.webContents.executeJavaScript(`document.querySelector(${control}).click()`)
+    await waitFor(`document.querySelector(${card})?.getAttribute('data-plugin-status') === '${enabled ? 'running' : 'disabled'}'`, 'Official plugin switch did not change ' + name)
   }
   if (process.argv.includes('--plugins-only')) {
-    await checkOptionalPluginCards()
-    for (const name of OPTIONAL_BUNDLES) {
-      await window.webContents.executeJavaScript(`document.querySelector('[data-plugin-package="' + ${JSON.stringify(name)} + '"] [role="switch"]').click()`)
-      await waitFor(`document.querySelector('[data-plugin-package="' + ${JSON.stringify(name)} + '"]')?.getAttribute('data-plugin-status') === 'running'`, 'Official plugin switch did not enable ' + name)
-    }
+    const visible = await checkOptionalPluginCards(false)
+    for (const name of visible) await togglePlugin(name, true)
     await window.loadURL('about:blank')
     await host.close()
     host = new DshDesktopPluginHost(hostOptions)
@@ -551,12 +552,9 @@ async function main() {
     await window.loadURL('dsh-app://app/')
     await waitFor(`document.querySelector('button[aria-label="插件"]') !== null`, 'Plugin navigation did not restore')
     await checkOptionalPluginCards(true)
-    for (const name of OPTIONAL_BUNDLES) {
-      await window.webContents.executeJavaScript(`document.querySelector('[data-plugin-package="' + ${JSON.stringify(name)} + '"] [role="switch"]').click()`)
-      await waitFor(`document.querySelector('[data-plugin-package="' + ${JSON.stringify(name)} + '"]')?.getAttribute('data-plugin-status') === 'disabled'`, 'Official plugin switch did not disable ' + name)
-    }
+    for (const name of visible) await togglePlugin(name, false)
     if (process.env.ELECKOI_CLIENT_PROBE_SCREENSHOT) writeFileSync(process.env.ELECKOI_CLIENT_PROBE_SCREENSHOT, (await window.webContents.capturePage()).toPNG())
-    process.stdout.write(`All ${OPTIONAL_BUNDLES.length} official optional plugin cards, UI switches and cold restart selection passed.\n`)
+    process.stdout.write(`All ${visible.length} visible official optional plugin cards, UI switches and cold restart selection passed.\n`)
     return
   }
   if (!chatOnlyMode) {

@@ -130,7 +130,7 @@ describe('DSH conversation context', () => {
     const release = vi.fn()
     const agentCtx = { on: vi.fn(() => release) }
     const agent = { ctx: agentCtx, id: 'synthetic-session', session: { header: {} } }
-    const dispose = installConversationContext(agent, 'unused-root', { capture: vi.fn() })
+    const dispose = installConversationContext(agent, agent.ctx.eleckoiInputContinuations, 'unused-root', { capture: vi.fn() })
     expect(agentCtx.on).toHaveBeenCalledWith('system-prompt/assemble', expect.any(Function))
     expect(agent.projectModelRequest).toEqual(expect.any(Function))
     dispose()
@@ -224,13 +224,13 @@ describe('DSH conversation context', () => {
       snapshotEvents: () => [{ seq: 9, type: 'step/start', time: 2_345, data: { turn: 2, step: 1 } }]
     }
     const agentCtx = {
-      sessionProjections: { stateOf: () => ({ inputs: [{ turn: 2, messageId: nativeMessages.findLast(item => item.source.kind === 'user').id }] }) },
+      eleckoiInputContinuations: { stateOf: () => ({ inputs: [{ turn: 2, messageId: nativeMessages.findLast(item => item.source.kind === 'user').id }] }) },
       on: vi.fn(() => vi.fn())
     }
     agentCtx.eleckoiRuntimeContexts = contexts
     const agent = { ctx: agentCtx, id: sessionId, session }
     const previews = { capture: vi.fn() }
-    const dispose = installConversationContext(agent, root, previews)
+    const dispose = installConversationContext(agent, agent.ctx.eleckoiInputContinuations, root, previews)
     const options = {
       provider: 'test',
       model: 'test',

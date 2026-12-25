@@ -90,20 +90,6 @@
 # ELECKOI:roleplay-workflow:END
 
 # ELECKOI:workflow:BEGIN
-- id: workflow
-  name: cordis:group
-  group: true
-  isolate:
-    workflowEngine: true
-  config:
-    - id: workflow-ptc
-      name: '@deepseek-ai/dsh-workflow-ptc'
-      config:
-        provider: spawn
-
-    - id: tool-workflow
-      name: '@deepseek-ai/dsh-tool-workflow'
-
 - id: tool-todo
   name: '@deepseek-ai/dsh-tool-todo'
   config:
@@ -135,7 +121,6 @@
         thresholdRatio: __ELECKOI_COMPACTION_THRESHOLD_RATIO__
         __ELECKOI_COMPACTION_RETENTION__
         maxTokens: 8192
-        compactionRetries: 1
 
     - id: command-compact
       name: '@deepseek-ai/dsh-command-compact'

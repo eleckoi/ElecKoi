@@ -10,7 +10,7 @@
 
 该原生观察者通过既有已认证 Remote 载体订阅官方事件，不注册审批或问答处理器；收到这些 scoped waterfall 时，沿官方 `$events/result` 回送 `next`，不替用户作答或拒绝。新安装的回复渠道默认使用 HIGH，支持系统悬浮提醒；已有渠道及用户选择保持由 Android 管理，不删除或另建渠道绕过设置。
 
-回复通知属于 Android 壳的系统呈现职责。首次实现错误地把 `turnBoundary` 内部 projection 当作公开值，模拟数据沿用了这个错误假设；实际手机认证的 `session/control` 基线没有该键，导致没有触发通知。当前修正为消费锁定 DSH rc.5（`b830ec950faba0a46dda564be3e2d854afed94f1`）的认证 `session/control`，只用它发现 Session 身份，再通过正式 `session/list` 识别普通会话、`session/follow` 的快照与连续日志监听 `turn/start` 和 `turn/end`。`turnOutline` 仅定位快照中最近轮次的起点，不把其中的预览文本当作通知正文。完成时沿 `session/page` 向前分页读取完整事件，并以 `turn/end.reason.kind === completed` 和正式 assistant 文本决定提醒；工具完成、推理、取消、失败或首次连接前已完成的历史不提醒。重连保留本次 Host 生命周期的已处理切面，补读断开期间的完成记录；服务停止或 Host 代次变化时释放连接、请求和回调。子会话按官方 origin 排除普通地址订阅，任务保活随其上层正式轮次运行。
+回复通知属于 Android 壳的系统呈现职责。首次实现错误地把 `turnBoundary` 内部 projection 当作公开值，模拟数据沿用了这个错误假设；实际手机认证的 `session/control` 基线没有该键，导致没有触发通知。当前消费锁定 DSH `0.4.0-alpha.1`的认证 `session/control`，只用它发现 Session 身份，再通过正式 `session/list` 识别普通会话、`session/follow` 的快照与连续日志监听 `turn/start` 和 `turn/end`。`turnOutline` 仅定位快照中最近轮次的起点，不把其中的预览文本当作通知正文。完成时沿 `session/events` 向前分页读取完整事件，并以 `turn/end.reason.kind === completed` 和正式 assistant 文本决定提醒；工具完成、推理、取消、失败或首次连接前已完成的历史不提醒。重连保留本次 Host 生命周期的已处理切面，补读断开期间的完成记录；服务停止或 Host 代次变化时释放连接、请求和回调。子会话按官方 origin 排除普通地址订阅，任务保活随其上层正式轮次运行。
 
 角色归属、名字与头像通过既有产品 Remote 的正式 Session ID 对应目录读取；工作室使用其既有 Session 目录。头像通过当前已认证 Host 的 `/eleckoi/media/asset` 读取。原生侧不访问产品数据库，不修改 Session，不调用模型，也不扩展 Host 生命周期 JSONL 或新增业务 HTTP 路由。Cookie 只在本次连接内存中使用，不写入日志或持久偏好。HTTP 与 WebSocket 使用精确锁定的 OkHttp 4.12.0，许可证随两种 APK 分发。
 

@@ -120,6 +120,7 @@ async function connect() {
         body: JSON.stringify({ type: 'client-request', rpcId: 'android-host-probe', method, payload: { args } }),
         signal: AbortSignal.timeout(90_000)
       })
+      assert.match(response.headers.get('content-type') ?? '', /json/, `${method} returned HTTP ${response.status}`)
       const result = (await response.json()).result
       if (!response.ok || result.ok === false) throw new Error(`${method}: ${JSON.stringify(result)}`)
       return result.value ?? result
@@ -187,7 +188,7 @@ try {
     const deadline = Date.now() + 30_000
     while (Date.now() < deadline) {
       const projections = await client.call('session/projections', { request: { sessionId: conversationId } })
-      const page = await client.call('session/page', { request: { address: { kind: 'session', sessionId: conversationId },
+      const page = await client.call('session/events', { request: { address: { kind: 'session', sessionId: conversationId },
         throughSeq: projections.asOfSeq, maxMessages: 100 } })
       const events = page.records.map(record => record.event)
       if (settled(events)) return events
@@ -263,7 +264,7 @@ try {
   await assert.rejects(second.call('session/projections', { request: { sessionId: legacySessionId } }),
     /session\/projections/)
   const projections = await second.call('session/projections', { request: { sessionId: conversationId } })
-  const restoredPage = await second.call('session/page', { request: { address: { kind: 'session', sessionId: conversationId },
+  const restoredPage = await second.call('session/events', { request: { address: { kind: 'session', sessionId: conversationId },
     throughSeq: projections.asOfSeq, maxMessages: 100 } })
   assert(restoredPage.records.some(({ event }) => event.type === 'assistant/message' &&
     event.data.message.content.some(part => part.type === 'text' && part.text === 'Synthetic Android reply')))

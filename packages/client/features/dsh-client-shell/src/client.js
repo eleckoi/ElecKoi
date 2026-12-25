@@ -482,9 +482,13 @@ window.__ModuleLoader__.load({
         () => locale.getSnapshot().revision
       )
       const catalogSlots = React.useMemo(() => ({
+        pluginList: {
+          subscribe: listener => slots.subscribe('eleckoi.plugin.page.list', listener),
+          getSnapshot: () => slots.entriesOfSlot('eleckoi.plugin.page.list').length > 0,
+        },
         render: (name, owner, fallback) => renderSlotChain(name, { ...owner, fallback }, { fallback }),
         actions: (name, owner) => renderSlot(name, owner),
-      }), [renderSlot, renderSlotChain])
+      }), [slots, renderSlot, renderSlotChain])
       const settingsSections = React.useMemo(() => {
         const sections = slots.entriesOfSlot('settings.section').filter(entry =>
           !nativeSettingsSections.has(entry.options.id)
@@ -841,6 +845,23 @@ window.__ModuleLoader__.load({
         inject: officialLayout.inject,
         apply(scope) {
           let nativeLayout
+          const desktop = globalThis.__ELECKOI_CLIENT_PLATFORM__?.kind !== 'android'
+          const inPluginCenter = () => desktop && nativeLayout.panelInfo.getSnapshot().activePanelId === 'plugins'
+          // Let AppFrame solve a zero-width column without changing saved widths or drawer state.
+          const frameInjection = (inject, args) => {
+            const face = inject(...args)
+            if (!desktop) return face
+            const source = face.hooks.sidebarOccupied
+            const sidebarOccupied = {
+              getSnapshot: () => !inPluginCenter() && source.getSnapshot(),
+              subscribe(listener) {
+                const stopSlots = source.subscribe(listener)
+                const stopPanel = nativeLayout.panelInfo.subscribe(listener)
+                return () => { stopPanel(); stopSlots() }
+              },
+            }
+            return { ...face, hooks: { ...face.hooks, sidebarOccupied } }
+          }
           let conversationPanelInfo
           let pendingRoleplayPanel
           const productSessionPanel = () => {
@@ -974,7 +995,7 @@ window.__ModuleLoader__.load({
             'eleckoi.roleplay': { kind: 'chain', scope: 'root' },
             'eleckoi.creator-studio.conversation': { kind: 'single', scope: 'root' }
                   },
-                  inject: (...args) => ({ ...options.inject?.(...args), layout, openRoleplaySession, slots, subscribeSlots, frontendConnection, localConnection, locale: scope.locale,
+                  inject: (...args) => ({ ...frameInjection(options.inject, args), layout, openRoleplaySession, slots, subscribeSlots, frontendConnection, localConnection, locale: scope.locale,
                     theme: scope.theme, subscribeTheme: listener => scope.on('theme/change', listener),
                     conversations: scope.get('eleckoiConversations'), characters: scope.eleckoiCharacters,
                     characterConfiguration: { openings: scope.eleckoiCharacterOpenings, settingLibraries: scope.eleckoiSettingLibraries, globalSettingLibraries: scope.eleckoiGlobalSettingLibraries,
@@ -1040,7 +1061,17 @@ window.__ModuleLoader__.load({
               return typeof value === 'function' ? value.bind(target) : value
             }
           })
-          officialLayout.apply(scope.extend({ slots: scopedSlots, reflect }))
+          const shortcuts = {
+            register(command) {
+              if (!desktop || command.id !== 'sidebar.left.toggle') return scope.shortcuts.register(command)
+              return scope.shortcuts.register({ ...command, resolve(context) {
+                const result = command.resolve(context)
+                if (result.status !== 'handled' || !inPluginCenter()) return result
+                return { ...result, run: () => { window.dispatchEvent(new Event('eleckoi:dsh-plugins:toggle-list')) } }
+              } })
+            },
+          }
+          officialLayout.apply(scope.extend({ slots: scopedSlots, reflect, shortcuts }))
         }
       })
 
@@ -1117,7 +1148,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'locale', 'theme', 'remote', 'remote.eleckoiSystem', 'eleckoiCharacters', 'eleckoiCharacterOpenings', 'eleckoiSettingLibraries', 'eleckoiGlobalSettingLibraries', 'eleckoiVariables', 'eleckoiRegexRules', 'eleckoiScriptLibraries', 'eleckoiCreatorStudio', 'eleckoiDisplayPreferences', 'eleckoiModels', 'eleckoiPersona', 'eleckoiPresets', 'eleckoiWebSearch'],
+      inject: ['slots', 'locale', 'theme', 'remote', 'remote:eleckoiSystem', 'eleckoiCharacters', 'eleckoiCharacterOpenings', 'eleckoiSettingLibraries', 'eleckoiGlobalSettingLibraries', 'eleckoiVariables', 'eleckoiRegexRules', 'eleckoiScriptLibraries', 'eleckoiCreatorStudio', 'eleckoiDisplayPreferences', 'eleckoiModels', 'eleckoiPersona', 'eleckoiPresets', 'eleckoiWebSearch'],
       apply
     }
   }

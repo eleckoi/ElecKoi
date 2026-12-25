@@ -14,7 +14,7 @@ const legacyPresetId = id => /^eleckoi-creator-[0-9a-f]{64}$/.test(id ?? '')
 const selectedPreset = inspection => inspection.events.findLast(event => event.type === 'agent-preset/selected')?.data.agentPreset ?? inspection.meta.agentPreset
 
 /** Studio commands create ordinary DSH Sessions; the official Controller owns their Agent handles. */
-export async function installCreatorStudioRuntime(ctx) {
+export async function installCreatorStudioRuntime(ctx, projection) {
   const template = process.env.ELECKOI_PRESET_TEMPLATE_PATH, presets = process.env.ELECKOI_PRESET_ROOT
   const cwd = process.env.ELECKOI_WORKSPACE_ROOT
   if (!template || !presets || !cwd) throw productFailure(ELECKOI_FAILURE_CODES.internal, 'AI 创作工作室缺少 Host 运行目录。', { what: 'AI 创作工作室的 Host 运行目录' })
@@ -125,7 +125,7 @@ export async function installCreatorStudioRuntime(ctx) {
   }
   const stopPreparation = ctx.on('agent/prepare-step', async ({ agent, turn, signal }) => {
     if (agent.session.header.origin === 'subagent') return
-    const state = ctx.sessionProjections.stateOf(agent.session, creatorStudioProjection.key)
+    const state = projection.stateOf(agent.session)
     if (!state || preparedTurns.get(agent) === turn) return
     signal.throwIfAborted()
     await serialized(async () => {
@@ -184,7 +184,7 @@ export async function installCreatorStudioRuntime(ctx) {
         const cwd = observation.header.cwd
         if (!cwd) throw productFailure(ELECKOI_FAILURE_CODES.lookupNotFound, '创作会话未绑定工作区目录。', { what: '工作区目录' })
         const workspace = ctx.workspaceRegistry.list().find(item => item.sessionIds.includes(sessionId))
-        return { cwd, ...(workspace ? { registeredPath: workspace.path } : {}) }
+        return { cwd, ...(workspace ? { registeredPath: ctx.workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId) } : {}) }
       } finally { observation[Symbol.dispose]() }
     },
     async list() {

@@ -185,32 +185,8 @@
   -webkit-app-region: no-drag;
 }
 
-.chat-header-action {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--chat-header-fg);
-  filter: drop-shadow(0 1px 1px var(--chat-header-fg-shadow));
-  transition: background-color 0.12s ease, transform 0.12s ease;
-  -webkit-app-region: no-drag;
-}
-
-.chat-header-action:hover {
-  background: color-mix(in srgb, var(--chat-header-fg) 10%, transparent);
-}
-
-.chat-header-action:active {
-  transform: scale(0.94);
-}
-
-/* The official control keeps its click handler and panel behavior. Only its
-   appearance is adapted to the ElecKoi header that hosts the projected seat. */
+/* Match the session panel's regular glyph while keeping the larger hit area. */
+.chat-header-action,
 .chat-header-actions [data-sidebar-right-expand] {
   display: grid;
   flex: none;
@@ -222,23 +198,24 @@
   padding: 0;
   border: 0;
   border-radius: 8px;
-  color: var(--chat-header-fg);
+  color: var(--dsw-alias-label-secondary, var(--muted));
   background: transparent;
-  filter: drop-shadow(0 1px 1px var(--chat-header-fg-shadow));
   transition: background-color 0.12s ease, transform 0.12s ease;
   -webkit-app-region: no-drag;
 }
 
 .chat-header-actions [data-sidebar-right-expand] svg {
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
   color: inherit;
 }
 
+.chat-header-action:hover,
 .chat-header-actions [data-sidebar-right-expand]:hover {
   background: color-mix(in srgb, var(--chat-header-fg) 10%, transparent);
 }
 
+.chat-header-action:active,
 .chat-header-actions [data-sidebar-right-expand]:active {
   transform: scale(0.94);
 }
@@ -2418,8 +2395,8 @@ button.chat-file-card:hover { border-color: var(--blue); }
   display: grid;
   place-items: center;
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
   border-radius: 999px;

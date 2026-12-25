@@ -158,7 +158,7 @@ public final class HostReplyMonitorTest {
                     });
                     if (request.getPath().equals("/api/session/list")) return result(new JSONObject("{items:[{sessionId:'a',origin:'user',running:false}]}"));
                     if (request.getPath().equals("/api/eleckoiConversations/list")) return result(new JSONArray("[{runtimeSessionId:'a',title:'对话',metadata:{characterName:'角色',characterAvatar:''}}]"));
-                    assertEquals("/api/session/page",request.getPath());
+                    assertEquals("/api/session/events",request.getPath());
                     JSONObject query=new JSONObject(request.getBody().readUtf8()).getJSONObject("payload").getJSONObject("args").getJSONObject("request");
                     assertEquals(54,query.getLong("throughSeq"));
                     return result(new JSONObject("{hasMore:false,records:[{type:'event',event:{type:'turn/start',seq:38,time:123,data:{turn:4}}},{type:'event',event:{type:'assistant/message',seq:52,time:123,surfaceOp:'append',data:{message:{content:[{type:'text',text:'回退后的新回复'}]}}}},{type:'event',event:{type:'turn/end',seq:54,time:456,data:{turn:4,reason:{kind:'completed'}}}}]}"));

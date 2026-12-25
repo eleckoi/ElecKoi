@@ -14,7 +14,7 @@ ElecKoi 的官方 DSH Web Client 已经运行在 DSH Host 提供的页面与 Con
 
 1. ElecKoi 所有业务侧 Host/Client 调用迁移到锁定版本 DSH 的 Typert Remote 与 Connection 合同。`DesktopGateway`、业务用 preload bridge、`window.eleckoi`、Renderer `desktopClient.request/on` 和对应自建请求/事件合同全部删除。
 2. 新增一个由 ElecKoi 拥有的 Host API 包。公开给 Client 的业务方法继承 `TypertRemoteService`，只通过 `@Remote` / `@RemoteScope` 进入生成合同；包同时发布 `./typert` 与 `./remote`，生成文件不手写。
-3. ElecKoi Client 组合显式挂载上述 `./remote` contribution。实际调用方声明 `remote` 与 `remote.<namespace>` 依赖，并通过具体的 `ctx.remote.<namespace>` 方法访问；禁止 Proxy、字符串路由或对旧 Gateway 的包装适配。
+3. ElecKoi Client 组合显式挂载上述 `./remote` contribution。实际调用方声明 `remote` 与 `remote:<namespace>` 依赖，并通过具体的 `ctx.remote:<namespace>` 方法访问；禁止 Proxy、字符串路由或对旧 Gateway 的包装适配。
 4. Host 服务进入 DSH profile/bundle 生命周期。产品 Repository 与 SQLite 的最终所有者迁移到 DSH Host；Electron Main 只保留窗口、受限 preload、启动恢复、更新安装和其他经官方 Desktop 边界确认的壳职责。
 5. 数据迁移按领域原子完成。每个领域切换时保留现有数据库路径、版本化迁移链、有效用户数据和单一写入源；同一领域不得长期同时由 Main Gateway 与 DSH Host 写入。
 6. 一元查询和命令使用 Remote。可取消流使用 `@Remote({ mode: 'stream' })`。会话事件、实时回复、分页、projection 和实体增量流使用 DSH Connection 上相应的正式数据协议；禁止把它们降级为 Electron 广播事件，也禁止为了形式统一把它们错误建模成普通 Remote。

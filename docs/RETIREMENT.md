@@ -14,7 +14,7 @@
 
 ### 安卓凭据空锁
 
-- [安卓 Host 启动入口](../apps/android-host/src/androidCredentialLock.ts) 在加载插件前独占应用私有 home。DSH 0.3.0-rc.4 独占创建锁后、写入进程号前中断会留下空文件，官方接管要求完整的进程号。只移除复查仍是同一份的零字节普通单链接锁，不读取凭据，不改有内容的锁。
+- [安卓 Host 启动入口](../apps/android-host/src/androidCredentialLock.ts) 在加载插件前独占应用私有 home。DSH 0.4.0-alpha.1 独占创建锁后、写入进程号前中断会留下空文件，官方接管要求完整的进程号。只移除复查仍是同一份的零字节普通单链接锁，不读取凭据，不改有内容的锁。
 - **退役条件**　锁定的 DSH 可直接恢复旧空锁，并通过并发写入保护及中断后冷启动回归。一起删除本模块、nodePluginHost 调用、android-credential-lock 专项测试和 probe-host 冷启动空锁夹具。
 
 ### 数据库打开时的额外整理
@@ -95,7 +95,7 @@
   - **退役条件**　停止支持会产生旧散列 ID 的版本直升，且受支持的恢复、导入及历史回退入口均不会再选中 `eleckoi-creator-<64位散列>`。
   - **清理范围**　启动、打开和编辑回退时用 DSH 已注册的消息规则重建完整历史，追加当前选择及必要的工作室标记。删除转换、识别、扫描、相关调用、失败隔离、旧生成文件清理和含图片移出的迁移回归。保留当前预设注册、重组和正常恢复。
 
-- **[请求投影后保留工具结果](../patches/@deepseek-ai__dsh-spill-policy@0.3.0-rc.4.patch)**
+- **[请求投影后保留工具结果](../patches/@deepseek-ai__dsh-spill-policy@0.4.0-alpha.1.patch)**
   - **触发与影响**　角色模型读取 EJS 设定时，先保留结构化工具结果原稿。发送前脚本和 EJS 执行结束后，再用同一个 DSH 保留策略生成溢出回执和可续读全文。
   - **退役条件**　锁定版 DSH 提供按请求投影后内容执行正式保留策略的入口，并通过角色工具读取、溢出续读、会话权限和真实发送顺序回归。
   - **清理范围**　移除补丁中的暂缓与投影接口及角色读取和请求投影处相应调用。保留正式结果续读和角色设定模板执行。
@@ -251,7 +251,7 @@ Host 启动不再逐个修复旧请求上下文标记、补写旧角色聊天输
 
 ## 临时接口与平台适配
 
-- **[DSH 桌面远程连接适配](../patches/@deepseek-ai__dsh-client-remote-connection@0.3.0-rc.4.patch)**。rc.2 在桌面跳过远程连接入口，登录地址只取启动配置。仅在 ElecKoi 桌面端启用原生二维码区，分享开启时使用当前加密监听地址，禁用长期登录链接。上游能够在桌面按需切换受信地址、定制扫码载荷并仅签发一次性二维码后，同时删除补丁、工作区登记及专项钩子检查，改用公开入口。保留扫码、关闭和资源隔离回归。
+- **[DSH 桌面远程连接适配](../patches/@deepseek-ai__dsh-client-remote-connection@0.4.0-alpha.1.patch)**。rc.2 在桌面跳过远程连接入口，登录地址只取启动配置。仅在 ElecKoi 桌面端启用原生二维码区，分享开启时使用当前加密监听地址，禁用长期登录链接。上游能够在桌面按需切换受信地址、定制扫码载荷并仅签发一次性二维码后，同时删除补丁、工作区登记及专项钩子检查，改用公开入口。保留扫码、关闭和资源隔离回归。
 
 - **[安卓 `rg` 与 Bash 适配](../scripts/android-runtime/package-runtime.py)**
   - 安卓 Host 启动时选择 `eleckoi-android` 导出。`glob` 和 `grep` 共用 APK 原生目录的 `rg`。Bash 在准备模型请求时按会话权限限制可见性，并在实际调用前再次校验权限。共用的归档仍保留 AIRP 取用的默认入口和原始可执行文件。
@@ -264,7 +264,7 @@ Host 启动不再逐个修复旧请求上下文标记、补写旧角色聊天输
   - **退役条件**　锁定的 DSH `ChatFlow` 在 ElecKoi 角色聊天路径提供正文窗口化，并通过安卓标准版与兼容版的长历史翻页、轮次跳转、流式输出及倒序回看验证。需覆盖从长回复顶部查看过程，以及关闭过程弹窗后带焦点上翻查看用户消息。
   - **清理范围**　移除该插件包、角色组合中的插件行及依赖、角色正文接入、锁文件关联项和专项回归（角色客户端与 PC 包启动校验）。早期自行安装独立版的用户可在插件中心停用或卸载独立版。
 
-- **[轨迹工具树投影补丁](../patches/@deepseek-ai__dsh-client-ui-trajectory@0.3.0-rc.4.patch)**
+- **[轨迹工具树投影补丁](../patches/@deepseek-ai__dsh-client-ui-trajectory@0.4.0-alpha.1.patch)**
   - 在轨迹 Client 把工具事件投影为展示节点时沿 `state.tree.children` 读取子调用，使用迭代遍历保留已完成的子树，不修改会话日志。
   - **退役条件**　锁定 DSH 源码能增量展示和重开含嵌套调用的轨迹，且连续流式片段不会反复重建先前轨迹。移除工具树投影修改、对应锁文件补丁登记及嵌套流式专项回归，保留该包其他独立补丁。
 
@@ -312,54 +312,59 @@ Host 启动不再逐个修复旧请求上下文标记、补写旧角色聊天输
 
 升级依赖时按登记核对各段。移除已退役的段后更新锁文件。补丁全部退役后移除补丁文件及其登记。仍验证产品功能的回归继续使用。构建器依赖收集修正来自 [electron-builder 官方修复 #10323](https://github.com/electron-userland/electron-builder/pull/10323)。
 
-- **[模型参数子页接入](../patches/@deepseek-ai__dsh-client-ui-model-selection@0.3.0-rc.4.patch)**
+- **[模型参数子页接入](../patches/@deepseek-ai__dsh-client-ui-model-selection@0.4.0-alpha.1.patch)**
   - 打开模型菜单时，补丁向参数入口和官方详情子页提供当前选中的模型、进入子页及带草稿检查的返回操作。只影响菜单内的导航与焦点。
   - **退役条件**　锁定的官方模型菜单可直接传递当前模型并在返回或关闭前检查草稿。验证保存、取消、Escape 与焦点回到参数行后改接官方接口。
   - **清理范围**　移除参数入口的专用 Slot、详情 owner 扩展和对应补丁段，更新锁文件及测试装配。保留会话参数编辑与回归。
 
-- **[产品首屏启动交接](../patches/@deepseek-ai__dsh-client-ui-renderer@0.3.0-rc.4.patch)**
+- **[产品首屏启动交接](../patches/@deepseek-ai__dsh-client-ui-renderer@0.4.0-alpha.1.patch)**
   - 桌面和 Android 主页面进入 ElecKoi 时，在首屏实际提交前保留同一个 DSH 启动节点。壁纸开机动画以该节点消失为退场信号。
   - **退役条件**　锁定版本提供等价的首屏提交接口，并通过两端资源延迟与壁纸动画交接回归。
   - **清理范围**　切换到官方接口，删除临时首屏信号、补丁、工作区登记和锁哈希。保留启动结果和插件交接回归。
 
-原始错误记录补丁 `@deepseek-ai__dsh-api-gateway@0.3.0-rc.4.patch` 不修改 Session、数据库或 Remote 协议，只将折叠前的调用／流失败送入官方 Logger。上游提供原始异常与 endpoint 的等价记录、两种正式 profile 诊断回归通过后，删除该补丁、`pnpm-workspace.yaml` 登记及锁哈希；共用 Host exporter 和两端已有持久诊断仍保留。
+原始错误记录补丁 `@deepseek-ai__dsh-api-gateway@0.4.0-alpha.1.patch` 不修改 Session、数据库或 Remote 协议，只将折叠前的调用／流失败送入官方 Logger。上游提供原始异常与 endpoint 的等价记录、两种正式 profile 诊断回归通过后，删除该补丁、`pnpm-workspace.yaml` 登记及锁哈希；共用 Host exporter 和两端已有持久诊断仍保留。
 
 - **[角色聊天压缩计量适配](../packages/client/features/dsh-client-roleplay/src/host/conversation-context.mjs)**
   - 在角色会话发包前，按包含角色设定和提示词规则的最终请求估算自动压缩压力。范围和工具配对由 DSH 原生引擎决定。这段适配不转换持久历史。
   - **退役条件**　锁定的上游可以计量最终请求并在原生压缩后重建请求，且自动、手动、阈值和工具配对回归均通过时。
   - **清理范围**　将请求投影和预览移到官方入口，删除 Agent Loop、Compaction Basic、Token Meter 三个补丁中的对应段和登记，更新锁文件。
 
-- **[DSH 摘要请求超限恢复](../patches/@deepseek-ai__dsh-compaction-basic@0.3.0-rc.4.patch)**
-  - 在自动压缩、模型拒绝聊天后的恢复或会话级手动压缩中，收到摘要请求的 `CONTEXT_WINDOW_EXCEEDED` 后改用原范围内更短、工具配对完整的前缀。仅成功摘要覆盖对应的请求历史，旧会话文件原始事件保持可读。
-  - **退役条件**　上游在这些入口通过同样的超限、工具配对和冷读回归后。
-  - **清理范围**　移除重试代码、启用参数及本项，刷新补丁锁定值；保留正常压缩和精确选区合同。
+- **[DSH 角色请求用量与摘要参数](../patches/@deepseek-ai__dsh-compaction-basic@0.4.0-alpha.1.patch)**
+  - 发出请求前用角色设定、历史和工具结果组装后的真实输入判断是否需要压缩。摘要使用当前模型时沿用其推理等级。失效模型回退由 DSH 负责。服务商拒绝过长摘要时，EK 只替换已成功摘要的前半段，保留未处理的对话和完整工具配对。
+  - **退役条件**　官方支持按实际请求计量、压缩后重新组装并沿用模型参数，且自动、手动与请求失败恢复均通过长历史回归。
+  - **清理范围**　同步移除本补丁和 Agent Loop 的计量接入，保留角色请求组装及预览。
 
-- **[DSH 裁剪器的指定结果替换](../patches/@deepseek-ai__dsh-compaction-tool-result-pruner@0.3.0-rc.4.patch)**
+- **[DSH 裁剪器的指定结果替换](../patches/@deepseek-ai__dsh-compaction-tool-result-pruner@0.4.0-alpha.1.patch)**
   - 在角色聊天开始新回合时，为已有会话的旧工具结果生成可读回的占位，沿用官方结果配对与计量事件。
   - **退役条件**　上游提供按指定结果写入替换且保留配对、计量和原日志的公开接口，并通过同回合与跨回合回归后。
   - **清理范围**　移除补丁、依赖锁定补丁值和本项，切换同一调用点到上游接口，保留角色预设的回合规则与业务回归。
 
-- **[Android 输入框退格补丁](../patches/@deepseek-ai__dsh-client-ui-conversation@0.3.0-rc.4.patch)**
+- **[Android 输入框退格补丁](../patches/@deepseek-ai__dsh-client-ui-conversation@0.4.0-alpha.1.patch)**
   - 只修正会话输入框收到普通 Chromium Android 退格时的事件处理，不转换存档。
   - **退役条件**　锁定的官方输入组件可在文字中间和全角括号内各删除一字并保留正确光标后。
   - **清理范围**　移除对应补丁段、登记说明和专项回归，再刷新锁文件哈希。符号节点、选区与输入法组字仍沿官方路径。
 
-- **[PC 侧栏入口固定适配](../patches/@deepseek-ai__dsh-client-ui-sidebar@0.3.0-rc.4.patch)**
+- **[PC 侧栏入口固定适配](../patches/@deepseek-ai__dsh-client-ui-sidebar@0.4.0-alpha.1.patch)**
   - 在创作工作区的官方侧栏固定「自动化任务」。插件入口的固定状态只在当前侧栏生命周期内保留。
   - **退役条件**　锁定上游可指定固定项，并通过工作区入口及「更多」的操作回归后。
   - **清理范围**　移除 `fixedPanelIds` 适配、专项固定断言、补丁和锁文件登记。保留原生菜单操作回归。
 
-- **[插件页头测量适配](../patches/@deepseek-ai__dsh-client-ui-plugin-manager@0.3.0-rc.4.patch)**
-  - 在插件页从隐藏恢复或官方样式到达时，按滚动容器的完整宽度测量页头，避免滚动条挤偏工具栏或让按钮换行、裁切。只影响当前页面布局，不写入存档。
-  - **退役条件**　锁定上游通过隐藏重开、样式延迟及 Windows 带滚动条时的窄屏页头对齐回归。
-  - **清理范围**　删除新增的尺寸检查、测量宽度适配、样式观察与登记，更新锁文件，保留页面回归。
+- **[客户端状态库运行依赖](../pnpm-workspace.yaml)**
+  - DSH 0.4.0-alpha.1 的客户端状态库运行时导入 immer 和 zustand，两者仅列在开发依赖里。安装时用 packageExtensions 补齐。
+  - **退役条件**　上游将两者列入运行依赖，全新冻结安装后桌面和安卓均可加载状态库。
+  - **清理范围**　删除对应 packageExtensions 配置，更新锁文件，保留两端启动检查。
 
-- **[会话关闭时的附件引用清理补丁](../patches/@deepseek-ai__dsh-file-reference-local@0.3.0-rc.4.patch)**
+- **[角色和工作室预设整段替换](../patches/@deepseek-ai__dsh-system-prompt@0.4.0-alpha.1.patch)**
+  - 当 EK 预设变化或旧会话切换到完整提示词时，使用官方重建路径替换系统消息，避免旧指令继续参与请求。相同预设不重复写入。
+  - **退役条件**　上游原生支持整段替换，角色和工作室改预设、冷启动及压缩后请求均只包含生效指令。
+  - **清理范围**　移除登记和补丁，保留预设顺序与冷启动测试。
+
+- **[会话关闭时的附件引用清理补丁](../patches/@deepseek-ai__dsh-file-reference-local@0.4.0-alpha.1.patch)**
   - 在 Agent 释放时处理已经释放的提示词作用域，继续记录真实的清理异常，不改写会话日志。
   - **退役条件**　锁定上游能在同一 PC／Android profile 关闭回归中正常清理后。
   - **清理范围**　移除补丁及锁文件登记。
 
-- **[JSONL 并发刷盘和关闭补丁](../patches/@deepseek-ai__dsh-session-persistence-jsonl@0.3.0-rc.4.patch)**
+- **[JSONL 并发刷盘和关闭补丁](../patches/@deepseek-ai__dsh-session-persistence-jsonl@0.4.0-alpha.1.patch)**
   - 让正在刷盘的会话和全局保存等待同一写入句柄的关闭结果，保留真实的写入及关闭失败。缓存仍在会话日志写入后更新。
   - **退役条件**　上游通过并发关闭、关闭失败及两端 profile 回归后。
   - **清理范围**　移除这段适配及两个调用，删除针对适配的并发故障注入用例，并刷新锁文件哈希。保留两端关停缓存回归。写入租约导出沿其独立条件退役。

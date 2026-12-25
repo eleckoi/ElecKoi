@@ -1,3 +1,4 @@
+import { inputContinuationsProjection } from './input-continuations-projection.mjs'
 /** Restores roleplay Sessions against the single global preset. */
 
 import { installConversationContext } from './conversation-context.mjs'
@@ -21,10 +22,12 @@ import { installRoleplayReply, roleplayReplyEnabled } from './roleplay-reply-too
 
 export const name = 'eleckoi-agent-preset-bridge'
 const legacyPresetId = id => /^agent-preset-[a-z0-9-]+-[0-9a-f]{16}$/.test(id ?? '')
-export const inject = ['systemPrompt', 'agents', 'agentPresets', 'agentDefaultModel', 'llm', 'settings', 'sessionController', 'sessionQuery', 'sessionData', 'sessionPersistence', 'sessions', 'eleckoiConversationLifecycle', 'eleckoiProductData']
+export const inject = ['systemPrompt', 'agents', 'agentPresets', 'agentDefaultModel', 'llm', 'settings', 'sessionController', 'sessionQuery', 'sessionData', 'sessionProjections', 'sessionPersistence', 'sessions', 'eleckoiConversationLifecycle', 'eleckoiProductData']
 
 export async function apply(ctx) {
   const runtimeContexts = new RuntimeContexts(id => ctx.eleckoiProductData.readConversationVariableContext(id))
+  // A model step reads this handle. The bridge owns one registration across turns and agents.
+  const inputContinuations = await ctx.sessionProjections.register(inputContinuationsProjection)
   const readHistory = createRoleplayHistoryReader(ctx)
   ctx.provide('eleckoiRuntimeContexts', runtimeContexts)
   const snapshotRoot = process.env.ELECKOI_SESSION_SNAPSHOT_ROOT
@@ -232,7 +235,7 @@ export async function apply(ctx) {
         }, { prepend: true })
         installRequestConfig(agent.ctx, snapshotRoot, agent.id)
       }
-      installConversationContext(agent, snapshotRoot, ctx.eleckoiRequestPreviews, runtimeContexts, readHistory)
+      installConversationContext(agent, inputContinuations, snapshotRoot, ctx.eleckoiRequestPreviews, runtimeContexts, readHistory)
       applyDisabledPolicy(agent.ctx, snapshot.disabledToolGroupIds, ctx.get('tools'))
       configuredAgents.add(agent)
     } catch (error) {
@@ -249,6 +252,7 @@ export async function apply(ctx) {
     owner => installRoleplaySessionRuntime(owner, presetRegistrar, readHistory))
   return async () => {
     await disposeRuntime.dispose()
+    await inputContinuations.dispose()
     runtimeContexts.close()
     disposeHandleTracking()
     await registrationQueue

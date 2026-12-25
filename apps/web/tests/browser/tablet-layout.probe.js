@@ -60,7 +60,7 @@ async (page) => {
   check(Math.max(...widths)-Math.min(...widths)<.1,'Sidebar keeps resizing after its animation');
   report.settledWidth=widths[0];
   report.rotations=[];
-  await page.getByRole('button',{name:'收起侧边栏',exact:true}).click();
+  await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
   for(const [width,height] of [[800,1280],[390,844],[844,390],[1280,800]]) {
     await page.setViewportSize({width,height});

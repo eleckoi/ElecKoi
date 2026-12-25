@@ -55,9 +55,9 @@ describe('regex EJS actual request computation', () => {
         eleckoiRuntimeContexts: contexts, on: () => () => {},
         logger: { warn },
         get: name => name === 'eleckoiAuthorScriptsApi' ? scripts : undefined,
-        sessionProjections: { stateOf: () => ({ inputs: [{ turn: 1, messageId: original.id }] }) }
+        eleckoiInputContinuations: { stateOf: () => ({ inputs: [{ turn: 1, messageId: original.id }] }) }
       } };
-      dispose = installConversationContext(agent, directory, { capture: (_session, options) => { captured = options; } });
+      dispose = installConversationContext(agent, agent.ctx.eleckoiInputContinuations, directory, { capture: (_session, options) => { captured = options; } });
       const request = { sessionId, messages, signal: new AbortController().signal };
       const projected = await agent.projectModelRequest(request, { turn: 1, step: 1 });
       const sent = { ...request, messages: projected.messages };

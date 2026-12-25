@@ -117,6 +117,6 @@ window.__ModuleLoader__.load({
       }, 'eleckoi: user profile')
     }
 
-    return { inject: ['remote', 'remote.eleckoiPersona'], apply }
+    return { inject: ['remote', 'remote:eleckoiPersona'], apply }
   }
 })

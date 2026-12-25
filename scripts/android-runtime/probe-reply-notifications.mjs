@@ -111,7 +111,7 @@ try {
   await waitFor(value=>value.type==='running'&&!value.active && observed.some(item=>item.type==='completed'));
   const completedProjection=await call('session/projections',{request:{sessionId:prepared.runtimeSessionId}});
   console.log('First completion cursor: '+completedProjection.asOfSeq);
-  const firstPage=await call('session/page',{request:{address:{kind:'session',sessionId:prepared.runtimeSessionId},throughSeq:completedProjection.asOfSeq}});
+  const firstPage=await call('session/events',{request:{address:{kind:'session',sessionId:prepared.runtimeSessionId},throughSeq:completedProjection.asOfSeq}});
   const input=firstPage.records.find(record=>record.event.type==='user/message').event;
   await call('eleckoiConversations/regenerateMessage',{conversationId,eventSeq:input.seq,requestId:'notification-regenerate'});
   await call('eleckoiConversations/startRegeneration',{conversationId,requestId:'notification-regenerate',cancelled:false});

@@ -1,7 +1,7 @@
 diff --git a/lib/index.js b/lib/index.js
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -352,7 +352,7 @@
+@@ -398,7 +398,7 @@
  			const fiber = this.promptFibers.get(agent);
  			if (fiber === void 0) return;
  			this.promptFibers.delete(agent);
@@ -13,7 +13,7 @@ diff --git a/lib/index.js b/lib/index.js
 diff --git a/src/index.ts b/src/index.ts
 --- a/src/index.ts
 +++ b/src/index.ts
-@@ -73,7 +73,7 @@
+@@ -92,7 +92,7 @@
        const fiber = this.promptFibers.get(agent)
        if (fiber === undefined) return
        this.promptFibers.delete(agent)

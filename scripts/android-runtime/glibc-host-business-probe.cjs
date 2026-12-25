@@ -121,7 +121,7 @@ async function main() {
   }
   const events = async () => {
     const projection = await client('session/projections', { request: { sessionId: conversationId } })
-    const page = await client('session/page', { request: { address: { kind: 'session', sessionId: conversationId }, throughSeq: projection.asOfSeq, maxMessages: 100 } })
+    const page = await client('session/events', { request: { address: { kind: 'session', sessionId: conversationId }, throughSeq: projection.asOfSeq, maxMessages: 100 } })
     return page.records.map(record => record.event)
   }
   const settled = async count => {

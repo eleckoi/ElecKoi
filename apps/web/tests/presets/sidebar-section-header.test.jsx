@@ -32,6 +32,17 @@ function Harness({ onCreate, onSearchFocus, initialValue = '' }) {
     onCreate={onCreate} onSearchFocus={onSearchFocus} />;
 }
 
+it('keeps the create tooltip outside the clipped sidebar and dismisses it on blur', async () => {
+  const node = await mount(<Harness />);
+  const button = node.querySelector('.sidebar-create-button');
+  await act(async () => button.focus());
+  const tooltip = document.querySelector('[role="tooltip"]');
+  expect(tooltip?.textContent).toBe('新建对话');
+  expect(node.contains(tooltip)).toBe(false);
+  await act(async () => button.blur());
+  expect(tooltip.isConnected).toBe(false);
+});
+
 it('keeps search and creation available together and preserves the filter on outside clicks', async () => {
   const onCreate = vi.fn(), onSearchFocus = vi.fn();
   const node = await mount(<Harness onCreate={onCreate} onSearchFocus={onSearchFocus} />);

@@ -219,7 +219,7 @@ describe('native author script Host', () => {
       throw new Error(`Unexpected native dependency: ${name}`)
     }))
     await client.remote.$mount(TYPERT_REMOTE)
-    await client.plugin({ inject: ['remote', 'remote.eleckoiAuthorScripts', 'remote.eleckoiAuthorVariables', 'remote.eleckoiConversations', 'remote.eleckoiCharacterConfiguration', 'remote.eleckoiAgentPresets'],
+    await client.plugin({ inject: ['remote', 'remote:eleckoiAuthorScripts', 'remote:eleckoiAuthorVariables', 'remote:eleckoiConversations', 'remote:eleckoiCharacterConfiguration', 'remote:eleckoiAgentPresets'],
       async apply(consumer: Cordis.Context) {
         native = new NativeAuthorClient({ window: page.window, remote: consumer.remote,
           conversations: { getDetailsSnapshot: () => ({ id: 'synthetic-chat', status: 'ready', details: { metadata: { characterId: 'synthetic-character' } } }),
