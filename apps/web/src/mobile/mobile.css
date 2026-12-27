@@ -238,7 +238,7 @@
 .mobile-conversation-page .chat-conversation-body { --dsh-composer-side-clearance: 12px; }
 .mobile-conversation-page .message-area,
 .creator-studio-session-body [data-conversation-scroll] { margin-right: 0; scrollbar-gutter: auto; scrollbar-width: none; overscroll-behavior: none; }
-.mobile-conversation-page .chat-panel.layout-roleplay.view-chat .message-area [data-chat-scroll] { padding-bottom: 0; }
+.mobile-conversation-page .chat-panel:is(.layout-roleplay, .layout-agent).view-chat .message-area [data-chat-scroll] { padding-bottom: 0; }
 .mobile-conversation-page .message-agent { --agent-action-glyph-size: var(--agent-action-icon-size); }
 .mobile-conversation-page .agent-user-actions { opacity: 1; pointer-events: auto; }
 .mobile-conversation-page [data-input-scroll] { overscroll-behavior: none; }

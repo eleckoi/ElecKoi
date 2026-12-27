@@ -30,6 +30,7 @@ app.whenReady().then(async () => {
   try {
     const reports = [];
     for (const [width, height, query] of [[1200, 800, 'layout=agent'], [1200, 800, ''], [1200, 800, 'running'],
+      [400, 760, 'mobile'], [400, 760, 'mobile&layout=agent'],
       [400, 760, 'mobile&running'], [1200, 800, 'layout=agent&running'], [400, 760, 'mobile&layout=agent&running']]) {
       win.setContentSize(width, height);
       await win.loadURL(pathToFileURL(htmlPath).href + '?' + query);
@@ -48,6 +49,7 @@ app.whenReady().then(async () => {
       await evaluate('document.querySelector("[data-chat-to-bottom] button").click()');
       await waitFor('Boolean(document.querySelector("[data-chat-following-tail]"))');
       const returned = await measure();
+      returned.tailGap = returned.composerTop - await evaluate(`[...document.querySelectorAll('.synthetic-message')].at(-1).getBoundingClientRect().bottom`);
       reports.push({ width, height, query, long, shortened, restored, returned });
     }
     const alignment = [];

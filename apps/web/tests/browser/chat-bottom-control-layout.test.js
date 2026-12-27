@@ -59,7 +59,7 @@ it('keeps official chat controls and extension content on their shared layout tr
     await promisify(execFile)(require('electron'), [resolve('apps/web/tests/browser/chat-bottom-control.probe.cjs'), htmlPath, reportPath],
       { env, timeout: 45000, windowsHide: true });
     const { scroll: reports, alignment } = JSON.parse(await readFile(reportPath, 'utf8'));
-    expect(reports).toHaveLength(6);
+    expect(reports).toHaveLength(8);
     const expectedGap = reports[0].long.composerTop - reports[0].long.buttonBottom;
     expect(expectedGap).toBe(16);
     for (const report of reports) {
@@ -77,6 +77,10 @@ it('keeps official chat controls and extension content on their shared layout tr
       expect(report.restored.scrollTop, evidence).toBe(0);
       expect(report.returned.following, evidence).toBe(true);
       expect(report.returned.scrollTop, evidence).toBe(report.returned.floor);
+      if (report.query.includes('mobile')) {
+        // Both layouts reserve just the status line, even when it is idle.
+        expect(report.returned.tailGap, report.query).toBeCloseTo(24, 0);
+      }
     }
     expect(alignment).toHaveLength(12);
     for (const report of alignment) {
