@@ -54,7 +54,7 @@ export function CreatorStudioConversation({ model, editing = false, presetCatalo
     </header>}
     <div className="creator-native-content">
       {renderFactorySlot('eleckoi.conversation.frame', { presentation: { header: null, variant: 'embedded', widthControls: false, hero, phase: hero ? 'hero' : 'active',
-        views: !hero && <div className={`creator-simple-transcript${active?.id !== 'chat' ? ' is-panel-view' : ''}${active?.id === 'trajectory' ? ' is-trajectory' : ''}`}>{active && renderSlot('eleckoi.creator-studio.view', owner, { only: active.id })}</div>,
+        views: !hero && <div className={`creator-simple-transcript${active?.id !== 'chat' ? ' is-panel-view' : ''}${active?.id === 'trajectory' ? ' trajectory-host' : ''}`}>{active && renderSlot('eleckoi.creator-studio.view', owner, { only: active.id })}</div>,
         composer: <div className="chat-composer-region creator-simple-composer" inert={editing ? true : undefined} aria-busy={editing || undefined}>
           {hero && <CreatorStudioHero model={model} sessionId={sessionId} presetCatalog={presetCatalog} useWorkspaces={useWorkspaces} renderSlot={renderSlot} onError={onError} />}
           {renderSlot('eleckoi.creator-studio.input.dock', { session, input })}{inputSeat}

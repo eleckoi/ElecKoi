@@ -294,6 +294,13 @@
   width: 100%;
 }
 
+/* DSH marks the open turn-process seat empty until the turn closes. Roleplay
+   streams its reply into that same seat. Let the column's existing resize
+   observer see line wraps without measuring or forcing scroll on each chunk. */
+.native-roleplay-content [data-chat-flow-kind="turn-process"][data-chat-empty] {
+  height: auto;
+}
+
 /* The official frame and turn rail stay full-bleed. Only the reading column
    receives product clearance; the scroll owner must not inset floating controls. */
 .message-area [data-chat-scroll] {

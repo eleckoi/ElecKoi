@@ -170,6 +170,10 @@ Vitest 默认最多两个工作进程，并保留文件隔离。一次只运行�
 
 ## 热路径人工复查
 
+- **轨迹滚动**。基线为 DSH `0.4.0-rc.1`。在隔离桌面探针 `scripts/probe-eleckoi-desktop-client.cjs` 中分别运行 `--chat-only --core-actions-check` 和 `--studio-rightbar-check`。缩短窗口后检查官方轨迹表能从顶部滚到末行，表底与输入框顶部对齐，切回对话后继续操作。用 `mobile-studio-layout-browser.test.js` 检查移动布局。升级时复查官方视图的伸缩方向、输入框占位和滚动节点，避免外层裁切或重复留空。无需给回复片段或滚轮事件追加测量。
+
+- **角色回复跟随滚动**。基线为 DSH `0.4.0-rc.1`。在角色对话底部发送和重新生成多屏回复，检查生成中的 `turn-process` 行随正文换行撑高，末行位于输入框状态行上方。沿用官方消息列的尺寸观察，等高片段不额外测量或写滚动位置。上翻阅读时不强制回底。用 `composer-scroll-popovers` 的开合回合核对行高与状态行位置。
+
 - **Android 运行时解压**。复查基线为 `21a4325b` 工作区修订。准备运行资源后执行 `python apps/android/tests/runtime-archive/probe.py --serial 设备序列号`。对照四包叠加后的文件内容、权限与链接，检查解压进度只在约 1% 的步长和起止时跨 JNI 上报，不随文件数或写入块数线性增加。再次安装同一清单只读清单，不重读压缩包。用失败样本和中断回调检查未完成目录清理，保留旧版本和数据目录。
 
 - **冷启动恢复聊天**。DSH `0.4.0-alpha.1`（`e018ed8b`）。让会话列表迟于详情返回，打开聊天时同时刷新目录。用 `shares one cold session binding` 验证同一会话只刷新、保留、订阅各一次，切走后释放一次。用 `probe-eleckoi-desktop-client.cjs --chat-only --rich-regeneration-check` 复查冷启动正文及重新生成。

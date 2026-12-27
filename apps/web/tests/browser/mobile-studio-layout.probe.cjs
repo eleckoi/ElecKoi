@@ -63,6 +63,7 @@ app.whenReady().then(async () => {
           utilities:!!page.querySelector('[aria-label="下载 Session 日志"]'),tabButtons:[...tabs.querySelectorAll('button')].map(rect),body:rect(body),native:native?rect(native):null,
           bodyWidth:body.scrollWidth,composer:rect(composer),draft:composer.querySelector('[data-composer-input]').textContent,dialog:!!page.querySelector('.creator-studio-native-detail'),
           inputButtons:[...composer.querySelectorAll('[data-composer-card] button')].map(rect),menu:rect(composer.querySelector('[aria-label="工作室菜单"]')),
+          table:native?rect(native.querySelector('[data-trajectory-scroll]')):null,
           clearance:native?getComputedStyle(native).getPropertyValue('--dsh-composer-height'):null,view:body.querySelector('[data-view]').dataset.view}})()`);
         reports.push({ width, height, theme, tab, ...report });
         if (width === 390 && height === 844 && theme === 'light') writeFileSync(join(dirname(reportPath), `${report.view}.png`), (await win.webContents.capturePage()).toPNG());

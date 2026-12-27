@@ -273,6 +273,36 @@ async function main() {
       .map(row => row.id).join(', ')`)
     throw new Error(`${label}: ${(await window.webContents.executeJavaScript('document.body.innerText')).slice(0, 1600)}\n${errors.join('\n')}\nClient entries: ${rows}`)
   }
+  async function checkTrajectory(header) {
+    const selectTab = label => executeJavaScript(`[...document.querySelectorAll('${header} [role=tab]')].find(tab => tab.textContent === '${label}').click()`)
+    const size = window.getSize()
+    try {
+      window.setSize(1320, 480)
+      await selectTab('轨迹')
+      await waitFor(`document.querySelector('.trajectory-host [data-trajectory-scroll] [data-trajectory-row-key]')`, 'Trajectory rows missing')
+      const result = await executeJavaScript(`(async () => {
+        const settle = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        await settle()
+        const pane = document.querySelector('.trajectory-host [data-trajectory-scroll]')
+        const seat = pane.closest('[data-conversation-frame]').querySelector('[data-composer-seat]')
+        pane.scrollTop = 0
+        await settle()
+        const start = pane.scrollTop
+        pane.scrollTop = pane.scrollHeight
+        await settle()
+        const last = [...pane.querySelectorAll('[data-trajectory-row-key]')].at(-1)
+        return { start, end: pane.scrollTop, height: pane.clientHeight, bottom: pane.getBoundingClientRect().bottom,
+          last: last.getBoundingClientRect().bottom, input: seat.getBoundingClientRect().top }
+      })()`)
+      if (!result.height || Math.abs(result.bottom - result.input) > 1 || result.last > result.input + 1 ||
+          result.end <= result.start) throw new Error('Trajectory clipped: ' + JSON.stringify(result))
+      process.stdout.write('Trajectory above composer: ' + JSON.stringify(result) + '\n')
+      await selectTab('对话')
+      await waitFor(`!document.querySelector('.trajectory-host') && document.querySelector('[data-composer-input]')`, 'Chat did not resume')
+    } finally {
+      window.setSize(...size)
+    }
+  }
   if (studioRightbarMode) {
     const run = source => window.webContents.executeJavaScript(source)
     const openStudio = () => run(`document.querySelector('[data-navigation-id="creatorStudio"]').click()`)
@@ -288,6 +318,7 @@ async function main() {
     await openStudio()
     await startConversation(0)
     await waitFor(`Boolean(document.querySelector('.creator-simple-chat-header [role="tab"]'))`, 'Studio view row did not render')
+    await checkTrajectory('.creator-simple-chat-header')
     const tabFrames = []
     for (const theme of ['light', 'dark']) for (const width of [1440, 900, 700]) {
       nativeTheme.themeSource = theme
@@ -1173,6 +1204,7 @@ async function main() {
     process.stdout.write('Regeneration kept the conversation and composer continuously mounted.\n');
   }
   if (chatOnlyMode && process.argv.includes('--core-actions-check')) {
+    await checkTrajectory('.chat-header-tabs')
     const openChatMenu = () => window.webContents.executeJavaScript(`document.querySelector('button[aria-label="扮演菜单"]').click()`)
     const clickAction = (scope, label) => window.webContents.executeJavaScript(`Array.from(document.querySelectorAll(${JSON.stringify(scope + ' button')})).find(button => button.innerText.trim() === ${JSON.stringify(label)}).click()`)
     await openChatMenu()

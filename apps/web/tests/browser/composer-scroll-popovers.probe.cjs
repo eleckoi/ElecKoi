@@ -37,6 +37,8 @@ app.whenReady().then(async () => {
       const parts = [...reply.querySelectorAll('.message-roleplay')];
       const [first, second] = parts.map(part => part.getBoundingClientRect());
       return { replyBottom: reply.getBoundingClientRect().bottom, scrollTop: scroll.scrollTop,
+        processTop: seat.querySelector('.chat-composer-process')?.getBoundingClientRect().top,
+        flowHeight: reply.closest('[data-chat-flow-kind="turn-process"]').offsetHeight,
         composerHeight: seat.offsetHeight, clearance: document.querySelector('[data-composer-clearance]').offsetHeight,
         inputTop: seat.querySelector('[data-composer-card]').getBoundingClientRect().top,
         turnBubble: background(reply), speakerBubbles: parts.filter(background).length,

@@ -5,7 +5,7 @@ const require = createRequire(import.meta.url);
 const ts = createRequire(require.resolve('@deepseek-ai/dsh-typert-generator/package.json'))('typescript');
 
 /** Static CSS from the official Client registration metadata. */
-function clientStylesheets(source) {
+export function clientStylesheets(source) {
   const parsed = ts.createSourceFile('client.js', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const staticText = node => {
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;

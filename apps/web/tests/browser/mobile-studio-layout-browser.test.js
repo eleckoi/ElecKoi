@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
-import { browserThemeCss } from '../helpers/browserTheme.js';
+import { browserThemeCss, clientStylesheets, primitiveClientStyles } from '../helpers/browserTheme.js';
 import { dshBrowserClientModules } from '../../../../tests/helpers/dshTestClientModules.mjs';
 
 const require = createRequire(import.meta.url), { build } = createRequire(require.resolve('vite/package.json'))('esbuild');
@@ -26,7 +26,7 @@ async function runStudioBrowserProbe(mode) {
           import * as store from '@deepseek-ai/dsh-client-store'; import * as slots from '@deepseek-ai/dsh-client-ui-slots'; import * as primitives from '@deepseek-ai/dsh-client-ui-primitives';
           let registration; const captureModule=value=>{registration=value;};
           ${composerSource.replace('window.__ModuleLoader__.load(', 'captureModule(').replace('return module.exports', 'return {InputBar,QueueDock,DraftEditorRuntime,registerPlainText: O$1,conversationZh: zh};')}
-          const modules={react:React,'react/jsx-runtime':jsxRuntime,'react-dom':ReactDOM,zod,'@deepseek-ai/cordis':Cordis,'@deepseek-ai/dsh-client-store':store,'@deepseek-ai/dsh-client-ui-slots':slots,'@deepseek-ai/dsh-client-ui-primitives':primitives};
+          const modules={react:React,'react/jsx-runtime':jsxRuntime,'react-dom':ReactDOM,zod,'@deepseek-ai/cordis':Cordis,'@deepseek-ai/dsh-client-store':store,'@deepseek-ai/dsh-client-ui-slots/client':slots,'@deepseek-ai/dsh-client-ui-primitives/client':primitives};
           export const {InputBar,QueueDock,DraftEditorRuntime,registerPlainText,conversationZh}=registration.factory(name=>{if(!(name in modules))throw new Error(name);return modules[name];});
         ` }));
       } }, { name: 'official-trajectory-fixture', setup(build) {
@@ -36,13 +36,14 @@ async function runStudioBrowserProbe(mode) {
           import * as virtual from '@tanstack/react-virtual'; import * as store from '@deepseek-ai/dsh-client-store'; import * as primitives from '@deepseek-ai/dsh-client-ui-primitives';
           let registration;const captureModule=value=>{registration=value;};
           ${source.replace('window.__ModuleLoader__.load(', 'captureModule(').replace('return module.exports', 'return { ...module.exports, TrajectoryView, trajectoryZh: zh };')}
-          const modules={'@tanstack/react-virtual':virtual,react:React,'react/jsx-runtime':jsxRuntime,'react-dom':ReactDOM,'@deepseek-ai/dsh-client-store':store,'@deepseek-ai/dsh-client-ui-primitives':primitives};
+          const modules={'@tanstack/react-virtual':virtual,react:React,'react/jsx-runtime':jsxRuntime,'react-dom':ReactDOM,'@deepseek-ai/dsh-client-store':store,'@deepseek-ai/dsh-client-ui-primitives/client':primitives};
           export const {TrajectoryView,trajectoryZh}=registration.factory(name=>{if(!(name in modules))throw new Error(name);return modules[name];});
         ` }));
       } }],
     });
     const htmlPath = resolve(directory, 'fixture.html'), reportPath = resolve(directory, 'report.json');
-    await writeFile(resolve(directory, 'theme.css'), browserThemeCss());
+    await writeFile(resolve(directory, 'theme.css'), [browserThemeCss(), primitiveClientStyles(),
+      ...clientStylesheets(source).values(), ...clientStylesheets(composerSource).values()].join('\n'));
     await writeFile(htmlPath, '<!doctype html><html data-eleckoi-mobile="true"><head><meta charset="utf-8"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="fixture.css"><style>html,body,#root{height:100%;margin:0}*{box-sizing:border-box}</style></head><body><div id="root"></div><script src="fixture.js"></script></body></html>');
     const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
     await promisify(execFile)(require('electron'), [resolve('apps/web/tests/browser/mobile-studio-layout.probe.cjs'), htmlPath, reportPath, mode], { env, timeout: 90000, windowsHide: true });
@@ -123,6 +124,8 @@ it('matches the roleplay header height and gives the official Studio trajectory 
       expect(report.native.y, evidence).toBe(report.body.y);
       expect(report.native.height, evidence).toBeGreaterThan(0);
       expect(report.native.bottom, evidence).toBeCloseTo(report.composer.y, 0);
+      expect(report.table.height, evidence).toBeGreaterThan(0);
+      expect(report.table.bottom, evidence).toBeCloseTo(report.composer.y, 0);
       expect(report.clearance.trim(), evidence).toBe('0px');
     }
   }

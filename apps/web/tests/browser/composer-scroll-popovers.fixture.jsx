@@ -43,8 +43,7 @@ const studioModel = { subscribe: () => noop, getSnapshot: () => studioPage, rest
 const characterCatalog = { collection: { items: [], groups: [] } };
 const presetCatalog = { catalog: { presets: [], activePresetIds: { roleplay: '', creator: '' } } };
 const sidebarSnapshot = { shown: false };
-const replyNode = { key: 'roleplay-process-reply', kind: 'turn-process', anchorSeq: 1001,
-  location: { kind: 'turn', turn: { turn: 81, status: 'closed', data: { get: noop } } }, data: { turn: 81 } };
+const replyNode = { key: 'roleplay-process-reply', kind: 'turn-process', anchorSeq: 1001, data: { turn: 81 } };
 const reply = { id: replyNode.key, role: 'assistant', content: '正文已经显示。', messageIndex: 6, createdAt: '2026-11-25T17:20:00+08:00',
   renderKey: 'dsh-reply-synthetic-scroll-session-81', runtimeSessionId: 'synthetic-scroll-session', dshTurn: 81,
   roleplayBlocks: [
@@ -96,9 +95,12 @@ function Fixture() {
     setBubbles(bubblesEnabled);
     setRoleplayReply({ ...reply, status: running ? 'streaming' : 'complete', pending: running,
       process: [{ id: 'read-setting', kind: 'tool', toolName: 'eleckoi_read_setting_files', status: running ? 'running' : 'complete' }] });
+    // A closed turn skips the official empty-seat rule that applies while roleplay streams.
+    const node = { ...replyNode, location: { kind: 'turn',
+      turn: { turn: 81, status: running ? 'open' : 'closed', data: { get: noop } } } };
     state = { ...state, session: { ...session, running },
       order: state.order.includes(replyNode.key) ? state.order : [...state.order, replyNode.key],
-      nodes: new Map(state.nodes).set(replyNode.key, replyNode) };
+      nodes: new Map(state.nodes).set(replyNode.key, node) };
     listeners.forEach(listener => listener());
   }, live(text) {
     const key = 'synthetic-streaming-step';

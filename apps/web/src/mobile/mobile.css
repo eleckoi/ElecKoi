@@ -236,12 +236,14 @@
 .mobile-conversation-page .chat-header-tabs button { flex: none; min-width: 0; min-height: 28px; padding: 0 0 4px; font-size: 13px; line-height: 18px; }
 .mobile-conversation-page .chat-header-tabs button::after { bottom: 0; }
 .mobile-conversation-page .chat-conversation-body { --dsh-composer-side-clearance: 12px; }
-.mobile-conversation-page .message-area { margin-right: 0; scrollbar-gutter: auto; scrollbar-width: none; overscroll-behavior: none; }
+.mobile-conversation-page .message-area,
+.creator-studio-session-body [data-conversation-scroll] { margin-right: 0; scrollbar-gutter: auto; scrollbar-width: none; overscroll-behavior: none; }
 .mobile-conversation-page .chat-panel.layout-roleplay.view-chat .message-area [data-chat-scroll] { padding-bottom: 0; }
 .mobile-conversation-page .message-agent { --agent-action-glyph-size: var(--agent-action-icon-size); }
 .mobile-conversation-page .agent-user-actions { opacity: 1; pointer-events: auto; }
 .mobile-conversation-page [data-input-scroll] { overscroll-behavior: none; }
-.mobile-conversation-page .message-area::-webkit-scrollbar { display: none; }
+.mobile-conversation-page .message-area::-webkit-scrollbar,
+.creator-studio-session-body [data-conversation-scroll]::-webkit-scrollbar { display: none; }
 .mobile-conversation-page .markdown-message .md-table-wide { overflow-x: auto; }
 .mobile-conversation-page .message-area.layout-roleplay [data-chat-column] > :is([data-slot="conversation.chat.flow"], [data-slot="eleckoi.roleplay.chat.flow"]) > [data-chat-flow-key]:not(:has(.message-flow)) {
   width: 100%;

@@ -14,6 +14,7 @@ import '../../src/app/windows/styles/tokens.css';
 import '../../src/app/windows/styles/base.css';
 import '../../src/modules/chat/styles/chat-panel.css';
 import '../../src/modules/chat/styles/trajectory.css';
+import '../../src/modules/creatorStudio/styles/creator-studio-simple.css';
 import '../../src/mobile/mobile.css';
 
 const renderNativeContent = createNativeConversationPresentation(ConversationContent, ConversationWidthControls, ConversationRoot);
@@ -40,7 +41,7 @@ const keyboard = { editor: runtime.editor, arbitrate: () => 'pass', space: () =>
 const hook = value => select => select(value);
 const composerTranslate = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), conversationZh[key] ?? key);
 function NativeComposer(owner) {
-  return <InputBar {...owner} useSession={select => select(session)} useInput={hook({ phase: 'plain', draft: '合成草稿', attachmentIds: [], queue: [] })}
+  return <InputBar {...owner} useMobile={() => true} useDocumentPortal={() => React.Fragment} useSession={select => select(session)} useInput={hook({ phase: 'plain', draft: '合成草稿', attachmentIds: [], queue: [] })}
     useAccess={() => true} useNotices={hook(null)} useBusyEnter={hook('queue')} useStopShortcut={hook([])} useMenuLauncher={hook(null)} useFileUploads={hook({})} useLexicon={hook([])} useProjection={() => undefined}
     inputActions={{}} keyboard={keyboard} registerFileIntake={() => () => {}} sessionId={sessionId} t={composerTranslate}
     renderSlot={name => name === 'conversation.composer.dock' ? <span data-synthetic-stats="">合成统计</span> : null} />;
@@ -86,7 +87,7 @@ const view = { presets: { subscribe: () => () => {}, getSnapshot: () => presetSn
     openView={openView} actions={{ completeViewRequest }} renderSlotChain={(_name, _owner, options) => options.fallback}
     renderFactorySlot={(_name, owner) => renderNativeContent(owner.presentation)}
     renderSlot={(name, owner, options) => {
-      if (name === 'eleckoi.creator-studio.view') return <div data-slot={name} data-view={options.only}>
+      if (name === 'eleckoi.creator-studio.view') return <div data-slot={name} data-view={options.only} style={{ display: 'contents' }}>
         {options.only === 'trajectory' ? <TrajectoryView {...trajectoryProps} viewRequest={owner.viewRequest} completeViewRequest={owner.completeViewRequest} />
           : <p>合成对话正文</p>}</div>;
       if (name === 'eleckoi.creator-studio.composer.bar') return <NativeComposer {...owner} />;

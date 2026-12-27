@@ -72,6 +72,8 @@ it('keeps official composer popovers attached through long roleplay scrolling, r
         expect(phase.timestampCount).toBe(2);
       }
       expect(sample.before.scrollBottom).toBeGreaterThan(1000);
+      expect(sample.before.flowHeight).toBeGreaterThan(0);
+      expect(sample.before.replyBottom).toBeLessThanOrEqual(sample.before.processTop + 1);
       expect(sample.before.scrollTop).toBeCloseTo(sample.before.scrollBottom, 0);
       for (const key of ['composerHeight', 'clearance', 'inputTop']) {
         expect(sample.after[key], JSON.stringify(sample)).toBeCloseTo(sample.before[key], 0);
