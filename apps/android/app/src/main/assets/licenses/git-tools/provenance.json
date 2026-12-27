@@ -55,7 +55,7 @@
       "name": "libcurl3t64-gnutls",
       "version": "8.5.0-2ubuntu10.16",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/c/curl/libcurl3t64-gnutls_8.5.0-2ubuntu10.16_arm64.deb",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261210T000000Z/pool/main/c/curl/libcurl3t64-gnutls_8.5.0-2ubuntu10.16_arm64.deb",
       "file": "libcurl3t64-gnutls_8.5.0-2ubuntu10.16_arm64.deb",
       "sha256": "057490ffc9901df7fe09913e381442fc7615bb972a1dc4198e38bcf840447e77"
     },
@@ -79,7 +79,7 @@
       "name": "libexpat1",
       "version": "2.6.1-2ubuntu0.9",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/e/expat/libexpat1_2.6.1-2ubuntu0.9_arm64.deb",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261210T000000Z/pool/main/e/expat/libexpat1_2.6.1-2ubuntu0.9_arm64.deb",
       "file": "libexpat1_2.6.1-2ubuntu0.9_arm64.deb",
       "sha256": "347e373112ef9d55394e8cc260a2a0c10e869d85e213373e86e652e37f3fb39d"
     },
@@ -111,7 +111,7 @@
       "name": "libgssapi-krb5-2",
       "version": "1.20.1-6ubuntu2.12",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/k/krb5/libgssapi-krb5-2_1.20.1-6ubuntu2.12_arm64.deb",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261210T000000Z/pool/main/k/krb5/libgssapi-krb5-2_1.20.1-6ubuntu2.12_arm64.deb",
       "file": "libgssapi-krb5-2_1.20.1-6ubuntu2.12_arm64.deb",
       "sha256": "5e44d0198cac575e4b21bc95a43a91194749ae5717d4934b64f6e3aa1695dd16"
     },
@@ -119,7 +119,7 @@
       "name": "libk5crypto3",
       "version": "1.20.1-6ubuntu2.12",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/k/krb5/libk5crypto3_1.20.1-6ubuntu2.12_arm64.deb",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261210T000000Z/pool/main/k/krb5/libk5crypto3_1.20.1-6ubuntu2.12_arm64.deb",
       "file": "libk5crypto3_1.20.1-6ubuntu2.12_arm64.deb",
       "sha256": "f2ef096f8df6923b140d20d480a34d1727c1afe85b735cec51e2a8b1900d85a8"
     },
@@ -135,7 +135,7 @@
       "name": "libkrb5-3",
       "version": "1.20.1-6ubuntu2.12",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/k/krb5/libkrb5-3_1.20.1-6ubuntu2.12_arm64.deb",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261210T000000Z/pool/main/k/krb5/libkrb5-3_1.20.1-6ubuntu2.12_arm64.deb",
       "file": "libkrb5-3_1.20.1-6ubuntu2.12_arm64.deb",
       "sha256": "606a14a1ae216d02c4e1bdb326547ed3f2742a035fbed3924a23e89125f1cfdc"
     },
@@ -143,7 +143,7 @@
       "name": "libkrb5support0",
       "version": "1.20.1-6ubuntu2.12",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/k/krb5/libkrb5support0_1.20.1-6ubuntu2.12_arm64.deb",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261210T000000Z/pool/main/k/krb5/libkrb5support0_1.20.1-6ubuntu2.12_arm64.deb",
       "file": "libkrb5support0_1.20.1-6ubuntu2.12_arm64.deb",
       "sha256": "8baf4d50b3777b44d8d29124850893110dcabe33574e747d51dc17d48b01c478"
     },
@@ -167,7 +167,7 @@
       "name": "libperl5.38t64",
       "version": "5.38.2-3.2ubuntu0.7",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/p/perl/libperl5.38t64_5.38.2-3.2ubuntu0.7_arm64.deb",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261210T000000Z/pool/main/p/perl/libperl5.38t64_5.38.2-3.2ubuntu0.7_arm64.deb",
       "file": "libperl5.38t64_5.38.2-3.2ubuntu0.7_arm64.deb",
       "sha256": "1fa28b3dfa9936d4689285737eada693e04263e78d9ce12814aa4cb0f2c54259"
     },
@@ -231,7 +231,7 @@
       "name": "perl",
       "version": "5.38.2-3.2ubuntu0.7",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/p/perl/perl_5.38.2-3.2ubuntu0.7_arm64.deb",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261210T000000Z/pool/main/p/perl/perl_5.38.2-3.2ubuntu0.7_arm64.deb",
       "file": "perl_5.38.2-3.2ubuntu0.7_arm64.deb",
       "sha256": "4dabac4e1ae4b7a42f501cb447cd19af678687d820c216c5a3c9a7edf3221df7"
     },
@@ -239,7 +239,7 @@
       "name": "perl-base",
       "version": "5.38.2-3.2ubuntu0.7",
       "architecture": "arm64",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/p/perl/perl-base_5.38.2-3.2ubuntu0.7_arm64.deb",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261210T000000Z/pool/main/p/perl/perl-base_5.38.2-3.2ubuntu0.7_arm64.deb",
       "file": "perl-base_5.38.2-3.2ubuntu0.7_arm64.deb",
       "sha256": "d47a8ae46f4bc0c81281b613fe6d6a7f334e6491ba1e8b563d35dd8e62442766"
     },
@@ -247,7 +247,7 @@
       "name": "perl-modules-5.38",
       "version": "5.38.2-3.2ubuntu0.7",
       "architecture": "all",
-      "url": "https://ports.ubuntu.com/ubuntu-ports/pool/main/p/perl/perl-modules-5.38_5.38.2-3.2ubuntu0.7_all.deb",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20261210T000000Z/pool/main/p/perl/perl-modules-5.38_5.38.2-3.2ubuntu0.7_all.deb",
       "file": "perl-modules-5.38_5.38.2-3.2ubuntu0.7_all.deb",
       "sha256": "8d2652aa897458aa2482be38d1d0fb26745e87450ab5b620b33180ab0078190c"
     }
