@@ -1,3 +1,4 @@
+import type { SessionSearchFrame, SessionSearchStreamRequest } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type { CreatorProjectCollection, CreateCreatorProjectInput } from '@eleckoi/dsh-product-api/types'
 import type { CreatorStudioSession, CreatorStudioSessionSummary, CreatorStudioMessage, ConversationModelSelection } from '@eleckoi/dsh-product-api/types'
@@ -39,7 +40,7 @@ export interface CreatorStudioSessions {
   rename(sessionId: string, title: string): Promise<void>
   pin(sessionId: string, pinned: boolean): Promise<void>
   delete(sessionId: string): Promise<void>
-  search(query: string, signal: AbortSignal): Promise<{ items: import('@deepseek-ai/dsh-api-session-controller/client').SessionSearchResultItem[]; hasMore: boolean }>
+  searchStream(request: SessionSearchStreamRequest, signal: AbortSignal): AsyncIterable<SessionSearchFrame>
   readDefaultModel(): Promise<ConversationModelSelection>
   selectModel(selection: ConversationModelSelection): Promise<ConversationModelSelection>
   messages(): Promise<CreatorStudioMessage[]>

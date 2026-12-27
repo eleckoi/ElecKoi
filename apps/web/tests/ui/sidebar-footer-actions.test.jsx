@@ -17,6 +17,11 @@ describe('sidebar footer actions', () => {
     const html = renderToStaticMarkup(<MainPageContext.Provider value={view}>
       <OfficialFrameSidebar width={328} renderSidebarSlot={renderSidebarSlot} />
     </MainPageContext.Provider>);
+    if (activeSection === 'plugins') {
+      expect(html).toBe('');
+      expect(renderSidebarSlot).not.toHaveBeenCalled();
+      return;
+    }
     expect(html).toContain('official-product-sidebar-target');
     expect(renderSidebarSlot.mock.calls.map(([name]) => name)).toEqual(['sidebar.brand.name', 'sidebar.update']);
   });

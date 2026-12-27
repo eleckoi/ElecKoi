@@ -42,7 +42,7 @@ it('uses native width geometry and gestures while preserving the existing saved 
   };
   try {
     await act(() => root.render(<DisplayPreferencesProvider model={preferences}><Controls /></DisplayPreferencesProvider>));
-    expect(node.style.getPropertyValue('--dsh-chat-user-width')).toBe('900px');
+    expect(container.style.getPropertyValue('--dsh-chat-user-width')).toBe('900px');
     const handle = container.querySelector('[data-width-handle=right]');
     handle.setPointerCapture = () => {}; handle.releasePointerCapture = () => {}; handle.hasPointerCapture = () => true;
     await act(() => { emit(handle, 'pointerdown', 100); emit(handle, 'pointerup', 140); });
@@ -50,9 +50,9 @@ it('uses native width geometry and gestures while preserving the existing saved 
     expect(localStorage.getItem('dsh.conversation.contentWidth')).toBe('700');
     snapshot = { ui: { conversation_content_width: 1100 } };
     await act(() => listeners.forEach(f => f()));
-    expect(node.style.getPropertyValue('--dsh-chat-user-width')).toBe('1100px');
+    expect(container.style.getPropertyValue('--dsh-chat-user-width')).toBe('1100px');
     await act(() => { emit(handle, 'pointerdown', 100); emit(handle, 'pointercancel', 160); });
     expect(updateUi).toHaveBeenCalledTimes(1);
-    expect(node.style.getPropertyValue('--dsh-chat-user-width')).toBe('1100px');
+    expect(container.style.getPropertyValue('--dsh-chat-user-width')).toBe('1100px');
   } finally { await act(() => root.unmount()); node.remove(); localStorage.clear(); vi.unstubAllGlobals(); }
 });

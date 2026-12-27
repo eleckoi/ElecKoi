@@ -31,7 +31,8 @@ new Function('captureModule', client.replace('window.__ModuleLoader__.load(', 'c
   .replace('return module.exports', `return { DraftEditorRuntime, InputBar, enter: cn$1, paragraph: He$2,
     registerPlainText: O$1, readRoot: nl, readText: () => nl().getTextContent(), readSelection: () => Kr() };`))(entry => { registration = entry; });
 const { DraftEditorRuntime, InputBar, enter, paragraph, registerPlainText, readRoot, readText, readSelection } = registration.factory(name => {
-  if (!(name in dependencies)) throw new Error(`Unexpected composer dependency: ${name}`);
+  if (name.endsWith('/client')) name = name.slice(0, -7);
+    if (!(name in dependencies)) throw new Error(`Unexpected composer dependency: ${name}`);
   return dependencies[name];
 });
 const disposers = [];
@@ -63,7 +64,7 @@ async function composer(submitOnEnter, running = false, mobile = false, beforeMo
   const root = createRoot(container);
   disposers.push(async () => { await act(async () => root.unmount()); off(); editor.setRootElement(null); container.remove(); });
   let sessionId = 'synthetic-session';
-  const bar = () => <InputBar useSession={hook({ running, openState: 'open', pendingSubmissions: [] })} useInput={hook(input)}
+  const bar = () => <InputBar useMobile={() => nativeMobile} useDocumentPortal={() => Children} renderSlotChain={() => null} useSession={hook({ running, openState: 'open', pendingSubmissions: [] })} useInput={hook(input)}
     useNotices={hook(null)} useBusyEnter={hook('queue')} useStopShortcut={hook([])}
     useMenuLauncher={hook(null)} useFileUploads={hook({})} useLexicon={hook([])}
     useProjection={() => undefined} useAccess={() => true} inputActions={{}} keyboard={keyboard} t={key => key}

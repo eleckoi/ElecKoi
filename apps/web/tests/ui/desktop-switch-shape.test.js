@@ -27,7 +27,7 @@ describe('desktop switch shape', () => {
     expect(source).toContain('import { Switch } from \'@deepseek-ai/dsh-client-ui-primitives\'');
     expect(source).toContain('<Switch className={');
     const sheet = postcss.parse(readFileSync(
-      new URL('../../../../node_modules/@deepseek-ai/dsh-client-ui-primitives/src/Switch.module.css', import.meta.url), 'utf8'));
+      new URL('../../../../node_modules/@deepseek-ai/dsh-client-ui-primitives/src/client/Switch.module.css', import.meta.url), 'utf8'));
     expect(declarations(sheet, '.switch')).toMatchObject({ 'border-radius': '999px', 'corner-shape': 'round' });
     expect(declarations(sheet, '.thumb')).toMatchObject({ 'border-radius': '50%', 'corner-shape': 'round' });
   });

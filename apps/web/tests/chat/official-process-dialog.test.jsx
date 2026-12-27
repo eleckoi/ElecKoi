@@ -125,7 +125,7 @@ it('uses the native call inspection action with the exact call identity after cl
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
   } finally { await act(async () => root.unmount()); }
 });
-it('renders the native landed compaction checkpoint and its complete summary', async () => {
+it('opens the complete summary event from the native compaction checkpoint', async () => {
   const fixture = officialChatFixture();
   const event = (type, seq, data) => ({ type, seq, time: seq * 100, data });
   const prefix = [event('turn/start', 1, { turn: 1 }), event('step/start', 2, { turn: 1, step: 1 }),
@@ -141,10 +141,12 @@ it('renders the native landed compaction checkpoint and its complete summary', a
   expect(officialProcessPart({ node, turnProcess: { spec: process.spec } })).toBe('all');
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   try {
-    await act(async () => root.render(<OfficialCompactionNodeView node={node} t={t} />));
+    const openCompaction = vi.fn(async () => null);
+    await act(async () => root.render(<OfficialCompactionNodeView node={node} t={t}
+      useCompactionPreview={select => select(true)} openCompaction={openCompaction} />));
     expect(host.textContent).toContain('message.compaction');
-    await act(async () => host.querySelector('button[aria-expanded]').click());
-    expect(host.textContent).toContain('Synthetic complete compaction summary');
+    await act(async () => host.querySelector('button[data-compaction-seq]').click());
+    expect(openCompaction).toHaveBeenCalledWith(5, expect.anything());
   } finally { await act(async () => root.unmount()); }
 });
 it('keeps the official terminal failure readable even when no assistant step was produced', async () => {

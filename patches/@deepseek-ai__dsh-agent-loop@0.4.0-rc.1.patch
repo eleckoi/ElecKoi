@@ -10,11 +10,10 @@ diff --git a/lib/index.js b/lib/index.js
  	/** Identities fully frozen by this loop; weak references do not retain replaced history. */
  	frozenMessages = /* @__PURE__ */ new WeakSet();
  	constructor(loopCtx, id, options, session, projections, lastTurn, lifetimeSignal) {
-@@ -604,6 +606,19 @@
- 	}
+@@ -605,6 +607,19 @@
  	followup(input) {
  		this.send(input, "next-turn", true);
-+	}
+ 	}
 +	// RETIRE WHEN: the official loop can continue one selected durable input without writing it again.
 +	continueFromInput(messageId) {
 +		if (this.phase.kind !== "idle" || this.inbox.hasPending) throw new Error(`agent "${this.id}" must be idle with an empty inbox`);
@@ -27,9 +26,10 @@ diff --git a/lib/index.js b/lib/index.js
 +		this.existingInput = input;
 +		this.wakeDriver();
 +		return turn;
- 	}
++	}
  	steer(input) {
  		this.send(input, "next-step", true);
+ 	}
 @@ -695,6 +710,7 @@
  		try {
  			while (await this.turn());

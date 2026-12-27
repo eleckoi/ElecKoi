@@ -3387,5 +3387,11 @@
   "复制到这里": "Copy here",
   "移动到这里": "Move here",
   "确定删除所选项目及文件夹内的内容？": "Delete the selected items and any folder contents?",
-  "内置": "Built-in"
+  "内置": "Built-in",
+  "已连接电脑，管理远程连接": "Connected to computer, manage remote connection",
+  "安装更新": "Install update",
+  "请在系统弹窗确认安装。": "Confirm installation in the system dialog.",
+  "下载并校验后，由系统确认安装。": "After download and verification, the system will ask you to confirm installation.",
+  "下载和校验已完成，可以安装更新。": "Download and verification complete. The update is ready to install.",
+  "下载期间仍可继续使用 ElecKoi。": "You can keep using ElecKoi during the download."
 }

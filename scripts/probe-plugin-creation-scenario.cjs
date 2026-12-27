@@ -1,6 +1,6 @@
 const { mkdirSync, writeFileSync } = require('node:fs')
 
-exports.runPluginCreationScenario = async ({ window, nativeTheme, hostOptions, remoteCall, waitFor, requests, modelBodies, errors, isolationSetup }) => {
+exports.runPluginCreationScenario = async ({ ready, cookie, window, nativeTheme, hostOptions, remoteCall, waitFor, requests, modelBodies, errors, isolationSetup }) => {
   const run = source => window.webContents.executeJavaScript(source)
   isolationSetup(true)
   const marker = 'Synthetic workspace visibility marker'
@@ -24,7 +24,25 @@ exports.runPluginCreationScenario = async ({ window, nativeTheme, hostOptions, r
     }
     if (!settled) throw new Error('Isolation fixture did not become a settled nonblank Session: ' + sessionId)
   }
-  const globalMatches = await remoteCall('session/search', { request: { query: marker } })
+  const { withProbeRemote } = await import('./probe-remote-client.mjs')
+  const { default: sessionRemote } = await import('@deepseek-ai/dsh-api-session-controller/remote')
+  const globalMatches = await withProbeRemote(ready, cookie, sessionRemote, async remote => {
+    const stream = remote.session.searchStream({ query: marker, archived: 'include' }, AbortSignal.timeout(15000))
+    const items = []
+    let done
+    try {
+      for await (const frame of stream) {
+        if (frame.type === 'matches') items.push(...frame.items)
+        if (frame.type === 'done') done = frame
+      }
+    } finally {
+      stream.dispose()
+    }
+    if (!done?.available || !done.complete || done.hasMore) {
+      throw new Error('Incomplete search of isolated sessions: ' + JSON.stringify(done))
+    }
+    return { items }
+  })
   if (![roleSession, studio.sessionId, loose.sessionId].every(id => globalMatches.items.some(item => item.sessionId === id))) {
     throw new Error('Isolation fixtures were not searchable in the shared catalog: ' + JSON.stringify(globalMatches))
   }

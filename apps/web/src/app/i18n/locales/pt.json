@@ -3385,5 +3385,13 @@
   "复制到": "Copiar para",
   "复制到这里": "Copiar aqui",
   "移动到这里": "Mover para cá",
-  "确定删除所选项目及文件夹内的内容？": "Excluir os itens selecionados e o conteúdo das pastas?"
+  "确定删除所选项目及文件夹内的内容？": "Excluir os itens selecionados e o conteúdo das pastas?",
+  "内置": "Integrado",
+  "独立前端": "Interface independente",
+  "已连接电脑，管理远程连接": "Conectado ao computador, gerenciar conexão remota",
+  "安装更新": "Instalar atualização",
+  "请在系统弹窗确认安装。": "Confirme a instalação na caixa de diálogo do sistema.",
+  "下载并校验后，由系统确认安装。": "Após o download e a verificação, o sistema pedirá que você confirme a instalação.",
+  "下载和校验已完成，可以安装更新。": "Download e verificação concluídos. A atualização está pronta para instalar.",
+  "下载期间仍可继续使用 ElecKoi。": "Você pode continuar usando o ElecKoi durante o download."
 }

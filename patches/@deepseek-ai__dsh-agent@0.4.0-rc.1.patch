@@ -1,7 +1,7 @@
 diff --git a/lib/index.js b/lib/index.js
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -587,6 +587,17 @@
+@@ -589,6 +589,17 @@
  			};
  		}, "agents.setFactory()");
  	}
@@ -19,7 +19,7 @@ diff --git a/lib/index.js b/lib/index.js
  	requireFactory() {
  		if (this.factory === void 0) throw new Error(NO_FACTORY_MESSAGE);
  		return this.factory;
-@@ -606,12 +617,12 @@
+@@ -608,12 +619,12 @@
  	async create(options = {}) {
  		const meta = freshSessionMeta(options);
  		const sessionId = options.sessionId ?? brandString(randomUUID());
@@ -34,7 +34,7 @@ diff --git a/lib/index.js b/lib/index.js
  	}
  	/**
  	* Open a persisted Session for writing and announce `resume`.
-@@ -619,11 +630,11 @@
+@@ -621,11 +632,11 @@
  	* @returns the caller-owned Agent handle after publication.
  	*/
  	async resume(options) {
@@ -48,7 +48,7 @@ diff --git a/lib/index.js b/lib/index.js
  	}
  	/**
  	* Start an Agent on new, imported or forked data and announce `startup`.
-@@ -634,15 +645,20 @@
+@@ -636,15 +647,20 @@
  	* @throws `AGENT_INVALID_OPTIONS` for the former `restore` mode. Use {@link resume} for stored Sessions.
  	*/
  	async createFromData(data, options = {}) {
@@ -74,7 +74,7 @@ diff --git a/lib/index.js b/lib/index.js
  			try {
  				await data.close();
  			} catch (closeError) {
-@@ -650,7 +666,6 @@
+@@ -652,7 +668,6 @@
  			}
  			throw error;
  		}

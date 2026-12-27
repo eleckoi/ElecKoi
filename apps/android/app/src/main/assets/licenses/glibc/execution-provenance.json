@@ -26,8 +26,8 @@
     },
     {
       "path": "native/android-runtime/session-publication-lock.json",
-      "size": 619,
-      "sha256": "ee740e1b1512cc68c3bb7c6fb20e416f64ae7ee12f33714cb8ee9fc0d2dcecfd"
+      "size": 616,
+      "sha256": "482f6377e369ec2779cea860de055e0bb47d0bd85c94179ec873815bdb088164"
     }
   ],
   "outputs": [

@@ -1,3 +1,5 @@
+import { detachedSession } from '../helpers/dshSessionData.js'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
 import { readSessionInspection } from '@eleckoi/dsh-product-api'
 import TypertGateway from '@deepseek-ai/dsh-api-gateway'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
@@ -9,7 +11,8 @@ import Loader, { Group } from '@deepseek-ai/cordis-plugin-loader'
 import AgentPresetRegistry from '@deepseek-ai/dsh-agent-preset-registry'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import SessionStore, { Session, SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SessionQuery from '@deepseek-ai/dsh-session-query-sqlite'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
@@ -83,7 +86,7 @@ async function fixture(existing, { productionTemplate = false, stream, legacy = 
   ctx.provide('agentDefaultModel', { currentSelection: () => ({ ...defaultSelection }), saveSelection: async selection => { defaultSelection = { ...selection } } })
   ctx.provide('workspaceRegistry', { pinnedSessionIds: [], archivedSessionIds: [] })
   ctx.provide('connection', { fetch: { register: () => () => {} } })
-  for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry, Commands, TypertRegistry, TokenMeter]) await ctx.plugin(plugin)
+  for (const plugin of [LlmRuntime, SessionStore, PersistedSessionData, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry, Commands, TypertRegistry, TokenMeter]) await ctx.plugin(plugin)
   await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'sessions'), compression: 'none' })
   await ctx.plugin(SessionQuery, { path: join(root, 'query.sqlite') })
   await ctx.plugin(LocalAttachmentStore, { dshHome: root })
@@ -103,14 +106,14 @@ async function fixture(existing, { productionTemplate = false, stream, legacy = 
   await ctx.plugin(productDataPlugin)
   ctx.provide('eleckoiCharacterConfigurationChanges', new CharacterConfigurationChangeFeed())
   ctx.provide('eleckoiProductRecordChanges', new ProductRecordChangeFeed())
-  await ctx.sessionProjections.register(creatorStudioProjection)
+  const studioProjection = await ctx.sessionProjections.register(creatorStudioProjection)
   await ctx.plugin(Loader)
   ctx.loader.builtins.group = Group
   await ctx.plugin(AgentPresetRegistry, { default: 'synthetic-unused-preset' })
   await ctx.agentPresets.register({ id: 'cordis', name: 'Synthetic baseline', plugins: [] })
   await ctx.plugin(TypertGateway)
   await ctx.plugin(RemoteAccessService)
-  await ctx.plugin(SessionController, { nativeOpen: false })
+  await ctx.plugin(SessionController)
   await ctx.plugin(ElecKoiConversationModelsApi)
   if (roleplay) {
     await ctx.plugin(Storage)
@@ -163,8 +166,10 @@ async function fixture(existing, { productionTemplate = false, stream, legacy = 
       materializeAgentPreset(join(root, 'presets', 'creator-studio'), template, { ...preset, versionId: preset.activeVersionId },
         { disabledGroupIds: preset.toolGroups.filter(group => !group.included || !group.enabled).map(group => group.id) }, {},
         { id, plugins: [{ id: 'creator-studio-agent', name: '@eleckoi/dsh-client-creator-studio/agent', config: { presetId: preset.id, creatorTools: true } }] })
-      const prepared = ctx.sessions.prepare(SessionId(`synthetic-legacy-studio-${index}`), { meta: { cwd: root, agentPreset: id } })
-      const session = Session.create(prepared.id, [], prepared.header)
+      const sessionId = SessionId(`synthetic-legacy-studio-${index}`)
+      const session = detachedSession(ctx, sessionId, [], {
+        ...detachedSession(ctx, sessionId).header, cwd: root, agentPreset: id,
+      })
       session.append(CREATOR_STUDIO_EVENT, { presetId: preset.id, characterId: '' }, { ignorable: true })
       session.append('turn/start', { turn: 1 })
       session.append('step/start', { turn: 1, step: 1 })
@@ -179,8 +184,8 @@ async function fixture(existing, { productionTemplate = false, stream, legacy = 
     }
   }
   const runtimePlugin = { name: 'synthetic-studio-file-runtime',
-    inject: ['agents', 'agentPresets', 'agentDefaultModel', 'llm', 'settings', 'sessionController', 'sessionQuery', 'sessionPersistence', 'sessions', 'sessionProjections', 'eleckoiProductData', 'workspaceRegistry'],
-    apply: installCreatorStudioRuntime }
+    inject: ['agents', 'agentPresets', 'agentDefaultModel', 'llm', 'settings', 'sessionController', 'sessionQuery', 'sessionPersistence', 'sessions', 'sessionData', 'sessionProjections', 'eleckoiProductData', 'workspaceRegistry'],
+    apply: owner => installCreatorStudioRuntime(owner, studioProjection) }
   await ctx.plugin(runtimePlugin)
   const service = ctx.eleckoiCreatorStudioRuntime
   const opened = existing ? await service.open(existing.sessionId) : legacy ? await service.open(legacySessions[0].id) : await service.create()
@@ -194,7 +199,7 @@ async function fixture(existing, { productionTemplate = false, stream, legacy = 
     await agent.whenIdle()
     return { agent, receipt }
   }
-  return { ctx, root, opened, requests, expectedContent, sendFile, service, legacySessions, async restart() {
+  return { ctx, studioProjection, root, opened, requests, expectedContent, sendFile, service, legacySessions, async restart() {
     await ctx.fiber.dispose()
     return fixture({ root, sessionId: opened.sessionId }, { productionTemplate, stream })
   } }
@@ -369,7 +374,7 @@ describe('Creator studio uploaded-file composition', { timeout: 30_000 }, () => 
       await f.ctx.sessionController.prompt({ sessionId: id, requestId: 'authoring-disabled', mode: 'queue', content: [{ type: 'text', text: 'Disabled now' }] }, new AbortController().signal)
       await f.ctx.agents.get(id).whenIdle()
       expect(f.requests.at(-1).tools.map(tool => tool.name)).not.toEqual(expect.arrayContaining(['eleckoi_call_capability']))
-    } else expect(f.ctx.sessionProjections.stateOf(f.ctx.agents.get(id).session, creatorStudioProjection.key).characterId).toBe('')
+    } else expect(f.studioProjection.stateOf(f.ctx.agents.get(id).session).characterId).toBe('')
   })
   it('reads desktop paths and Android-style uploads in actual roleplay with Workspace tools disabled', async () => {
     const external = mkdtempSync(join(tmpdir(), 'eleckoi-official-read-'))
@@ -532,7 +537,7 @@ describe('Creator studio uploaded-file composition', { timeout: 30_000 }, () => 
       expect(JSON.stringify(request.messages)).toContain(marker)
       expect(request.tools.map(tool => tool.name)).not.toContain('eleckoi_call_capability')
       expect(f.ctx.agentPresets.composedPreset(agent.ctx)).toBe(CREATOR_RUNTIME_PRESET_ID)
-      expect(f.ctx.sessionProjections.stateOf(agent.session, creatorStudioProjection.key).presetId).toBe(changed.id)
+      expect(f.studioProjection.stateOf(agent.session).presetId).toBe(changed.id)
     }
     data.setActiveAgentPreset(current.id)
     const { agent } = await f.ctx.sessionController.resolveAgent(first.sessionId)

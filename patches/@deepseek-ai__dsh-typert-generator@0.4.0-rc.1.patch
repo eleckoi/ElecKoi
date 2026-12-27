@@ -1,7 +1,7 @@
 diff --git a/lib/index.js b/lib/index.js
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -1644,6 +1644,8 @@
+@@ -3059,6 +3059,8 @@
  		if (resolved.name !== name) return false;
  		const declaration = preferredDeclaration(resolved);
  		if (declaration === void 0) return false;
@@ -10,7 +10,7 @@ diff --git a/lib/index.js b/lib/index.js
  		if (this.registrationForFile(declaration.getSourceFile().fileName)?.name === "@deepseek-ai/dsh-typert-protocol") return true;
  		for (let current = declaration; current !== void 0; current = optionalParent(current)) if (ts.isModuleDeclaration(current) && ts.isStringLiteral(current.name) && current.name.text === "@deepseek-ai/dsh-typert-protocol") return true;
  		return false;
-@@ -4177,8 +4179,8 @@
+@@ -5657,8 +5659,8 @@
  		const chosen = /* @__PURE__ */ new Map();
  		for (const packageModel of this.face.packages) for (const service of packageModel.services) {
  			const declaration = this.renderer.declaration(service.symbol);
@@ -21,7 +21,7 @@ diff --git a/lib/index.js b/lib/index.js
  			const current = chosen.get(service.key);
  			if (current !== void 0 && this.renderer.declaration(current.symbol).kind === "class") continue;
  			chosen.set(service.key, service);
-@@ -4250,7 +4252,8 @@
+@@ -5730,7 +5732,8 @@
  	*/
  	runtimeTypes(services, events) {
  		const methods = services.flatMap((service) => service.methods);

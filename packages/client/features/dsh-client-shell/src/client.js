@@ -209,10 +209,35 @@ window.__ModuleLoader__.load({
         startSession: (workspaceId, options) => {
           void ctx.get('eleckoiCreatorStudio').sessions.startWorkspace(workspaceId, options).then(() => ctx.get('layout').selectPanel('creatorStudio')).catch(failureAlreadyPublished)
         },
-        searchSessions: async (query, signal) => {
-          const result = unwrapOrFail(await sessions.search(query, signal), '工作区搜索失败。')
-          const visible = getSnapshot().sessions.byId
-          return { ...result, items: result.items.filter(item => Object.hasOwn(visible, item.sessionId)) }
+        async *searchSessions(request, signal) {
+          // Each batch sees the current ownership snapshot. The browser stops paging on
+          // an empty window, so advance past fully hidden pages without exposing their IDs.
+          let page = request
+          while (!signal.aborted) {
+            const hidden = []
+            let matched = false
+            let next
+            for await (const frame of sessions.searchStream(page, signal)) {
+              if (signal.aborted) return
+              if (frame.type === 'matches') {
+                const visible = getSnapshot().sessions.byId
+                const items = frame.items.filter(item => Object.hasOwn(visible, item.sessionId))
+                if (items.length) {
+                  matched = true
+                  yield { ...frame, items }
+                } else if (!matched) {
+                  for (const item of frame.items) hidden.push(item.sessionId)
+                }
+              } else if (!matched && frame.hasMore && hidden.length) {
+                next = { ...request, expanded: true, continuation: true, seen: [...(page.seen ?? []), ...hidden] }
+              } else {
+                yield frame
+                return
+              }
+            }
+            if (!next) return
+            page = next
+          }
         }
       }
     }

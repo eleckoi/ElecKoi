@@ -181,7 +181,6 @@ async function main() {
       !nativeAuthorMode || name !== '@eleckoi/dsh-client-html-resources'))
     writeFileSync(join(profile, 'cordis.patch.yml'), JSON.stringify([
       ...modelSettings,
-      ...(pluginCreationMode ? [{ id: 'session-query-sqlite', config: { path: ':memory:', openAt: 'first-search' } }] : []),
     ]))
     process.env.ELECKOI_SYNTHETIC_PROBE_KEY = 'synthetic-probe-key'
   }
@@ -514,7 +513,7 @@ async function main() {
   }
   if (pluginCreationMode) {
     const { runPluginCreationScenario } = require('./probe-plugin-creation-scenario.cjs')
-    await runPluginCreationScenario({ window, nativeTheme, hostOptions, remoteCall, waitFor,
+    await runPluginCreationScenario({ ready, cookie, window, nativeTheme, hostOptions, remoteCall, waitFor,
       requests: () => modelRequests, modelBodies, errors,
       isolationSetup: active => { workspaceIsolationSetup = active; if (!active) { modelRequests = 0; modelBodies.length = 0 } } })
     return

@@ -22,7 +22,7 @@ diff --git a/lib/client.node.js b/lib/client.node.js
 diff --git a/src/client/index.ts b/src/client/index.ts
 --- a/src/client/index.ts
 +++ b/src/client/index.ts
-@@ -328,7 +328,7 @@
+@@ -332,7 +332,7 @@
        }, { ...recovery, ...config })
        const current = {
          token, source, controller,

@@ -475,7 +475,7 @@ export interface CreatorStudioConversationSnapshot {
 }
 ```
 
-源码：[packages/client/features/dsh-client-creator-studio/src/client/types.ts:18](../../packages/client/features/dsh-client-creator-studio/src/client/types.ts#L18)
+源码：[packages/client/features/dsh-client-creator-studio/src/client/types.ts:19](../../packages/client/features/dsh-client-creator-studio/src/client/types.ts#L19)
 
 ## CreatorStudioSessions
 
@@ -495,7 +495,7 @@ export interface CreatorStudioSessions {
     rename(sessionId: string, title: string): Promise<void>;
     pin(sessionId: string, pinned: boolean): Promise<void>;
     delete(sessionId: string): Promise<void>;
-    search(query: string, signal: AbortSignal): Promise<{ items: import('@deepseek-ai/dsh-api-session-controller/client').SessionSearchResultItem[]; hasMore: boolean; }>;
+    searchStream(request: SessionSearchStreamRequest, signal: AbortSignal): AsyncIterable<SessionSearchFrame>;
     readDefaultModel(): Promise<ConversationModelSelection>;
     selectModel(selection: ConversationModelSelection): Promise<ConversationModelSelection>;
     messages(): Promise<CreatorStudioMessage[]>;
@@ -507,7 +507,7 @@ export interface CreatorStudioSessions {
 }
 ```
 
-源码：[packages/client/features/dsh-client-creator-studio/src/client/types.ts:27](../../packages/client/features/dsh-client-creator-studio/src/client/types.ts#L27)
+源码：[packages/client/features/dsh-client-creator-studio/src/client/types.ts:28](../../packages/client/features/dsh-client-creator-studio/src/client/types.ts#L28)
 
 ## CreatorStudioSnapshot
 
@@ -519,7 +519,7 @@ export interface CreatorStudioSnapshot {
 }
 ```
 
-源码：[packages/client/features/dsh-client-creator-studio/src/client/types.ts:62](../../packages/client/features/dsh-client-creator-studio/src/client/types.ts#L62)
+源码：[packages/client/features/dsh-client-creator-studio/src/client/types.ts:63](../../packages/client/features/dsh-client-creator-studio/src/client/types.ts#L63)
 
 ## EditorLibraryVersionModel
 
@@ -697,6 +697,6 @@ export interface WebSearchSnapshot {
 
 官方类型从其对应的 DSH 公开包入口导入；平台类型使用 TypeScript 标准库。
 
-[锁定版本的官方接口目录](https://github.com/deepseek-ai/deepseek-harness/blob/e018ed8b99eca2bef24dcd5299146e4e9ab002c4/docs/subsystems/README.zh.md)
+[锁定版本的官方接口目录](https://github.com/deepseek-ai/deepseek-harness/blob/a27af8b2726eccfcbdbffc1c79b5100248bb81bc/docs/subsystems/README.zh.md)
 
 `GenerateOptions`、`RemoteStream`、`Session`

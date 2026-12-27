@@ -1,3 +1,5 @@
+import { detachedSession } from '../helpers/dshSessionData.js'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { runtimeContextsFor } from '../helpers/runtime-contexts.js'
 import { streamRoleplayReply } from '../helpers/tool-call.js'
@@ -12,13 +14,13 @@ import Loader from '@deepseek-ai/cordis-plugin-loader'
 import { AgentRegistry } from '@deepseek-ai/dsh-agent'
 import AgentPresetRegistry from '@deepseek-ai/dsh-agent-preset-registry'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import SessionQuery from '@deepseek-ai/dsh-session-query-sqlite'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import LlmRuntime, { LlmAdapter } from '@deepseek-ai/dsh-llm'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import SessionStore from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SessionProjectionCache, { projectionCacheDomainSpec } from '@deepseek-ai/dsh-session-projection-cache'
 import Storage from '@deepseek-ai/dsh-storage'
@@ -68,7 +70,7 @@ describe('DSH subagent runtime context inheritance', () => {
     const cast = [{ id: 'speaker-a', name: '合成角色甲' }, { id: 'speaker-b', name: '合成角色乙' }]
     const replySchema = request => request.tools.find(tool => tool.name === ROLEPLAY_REPLY_TOOL)
     try {
-      for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry]) await ctx.plugin(plugin)
+      for (const plugin of [LlmRuntime, SessionStore, PersistedSessionData, SessionProjectionRegistry, SystemPrompt, ToolRuntime, NativeToolExecutor, AgentRegistry]) await ctx.plugin(plugin)
       const directory = mkdtempSync(join(tmpdir(), 'eleckoi-subagent-turn-'))
       directories.push(directory)
       await ctx.plugin(JsonlSessionPersistence, { root: directory, compression: 'none' })
@@ -308,6 +310,7 @@ describe('DSH subagent runtime context inheritance', () => {
     const entered = Promise.withResolvers(), released = Promise.withResolvers()
     let activeAgent, resumeStarted = false, rewriteStarted = false, writer
     const ctx = {
+      sessionProjections: { register: async () => ({ read: () => undefined, dispose() {} }) },
       get(name) { return this[name] },
       inject: vi.fn(() => ({ dispose: vi.fn() })),
       provide: vi.fn(), on: vi.fn(() => () => {}),
@@ -326,16 +329,16 @@ describe('DSH subagent runtime context inheritance', () => {
     }
     let resume, rewrite, dispose
     try {
+      await persistence.plugin(PersistedSessionData)
       await persistence.plugin(SessionProjectionRegistry)
       await persistence.plugin(AgentRegistry)
       const factory = ctx.agents
       persistence.agents.setFactory({
-        createAgent: (_owner, options) => factory.create(options),
-        resume: (_owner, options) => factory.resume(options),
+        start: (_owner, request) => request.kind === 'create' ? factory.create(request) : factory.resume({ resumeSessionId: request.sessionId }),
       })
       ctx.agents = persistence.agents
       await persistence.plugin(JsonlSessionPersistence, { root: join(fixture.directory, 'sessions'), compression: 'none' })
-      const session = Session.create(id)
+      const session = detachedSession(persistence, id)
       session.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'Synthetic input' }], source: { kind: 'user' } }), { surfaceOp: 'append' })
       const seed = await persistence.sessionPersistence.create(session.header)
       await seed.append(session.snapshotEvents())
@@ -383,6 +386,7 @@ describe('DSH subagent runtime context inheritance', () => {
 
   it('tracks handles through the concrete Cordis service for every caller context', async () => {
     const ctx = new Context()
+    await ctx.plugin(PersistedSessionData)
     await ctx.plugin(SessionProjectionRegistry)
     const registry = ctx.plugin(AgentRegistry)
     await registry
@@ -391,12 +395,11 @@ describe('DSH subagent runtime context inheritance', () => {
       dispose: vi.fn()
     }))
     const resumeHandle = vi.fn(async (_ownerCtx, options) => ({
-      agent: { id: options.resumeSessionId },
+      agent: { id: options.sessionId },
       dispose: vi.fn()
     }))
     const disposeFactory = ctx.agents.setFactory({
-      createAgent: createHandle,
-      resume: resumeHandle
+      start: (owner, request) => request.kind === 'create' ? createHandle(owner, request) : resumeHandle(owner, request)
     })
     const tracked = []
     const disposeTracking = installAgentHandleTracking(ctx.agents, handle => tracked.push(handle), (_id, action) => action())
@@ -438,6 +441,7 @@ describe('DSH subagent runtime context inheritance', () => {
     const originalCreate = vi.fn(async options => ({ agent: { id: options.sessionId }, dispose: vi.fn() }))
     const originalResume = vi.fn(async () => ({ agent, dispose: vi.fn() }))
     const ctx = {
+      sessionProjections: { register: async () => ({ read: () => undefined, dispose() {} }) },
       get(name) { return this[name] },
       inject: vi.fn(() => ({ dispose: vi.fn() })),
       provide: vi.fn(),
@@ -501,6 +505,7 @@ describe('DSH subagent runtime context inheritance', () => {
     const originalCreate = vi.fn()
     const originalResume = vi.fn()
     const ctx = {
+      sessionProjections: { register: async () => ({ read: () => undefined, dispose() {} }) },
       eleckoiProductData: { readConversationVariableContext() {
         const value = fixture.contexts.get('root-session').variables
         return { versionId: value.config.versionId, identityJson: JSON.stringify(value.identities), defaultStateJson: JSON.stringify(value.config.defaultState), stateJson: JSON.stringify(value.state),
@@ -523,9 +528,9 @@ describe('DSH subagent runtime context inheritance', () => {
 
     const childA = runtimeAgent('child-a', { origin: 'subagent', parentSession: 'root-session' })
     await created({ agent: childA })
-    const [definition, activation] = childA.ctx.tools.register.mock.calls[0]
+    const [definition] = childA.ctx.tools.register.mock.calls[0]
     expect(definition.name).toBe(ROLEPLAY_REPLY_TOOL)
-    expect(activation.when()).toBe(true)
+    expect(childA.ctx.tools.register.mock.results[0].value).not.toHaveBeenCalled()
     await expect(toolResultFor(ctx.eleckoiRuntimeContexts, 'child-a', 'eleckoi_glob_setting_files', { pattern: '**' }))
       .resolves.toMatchObject({ files: [{ path: '世界/港口', title: '港口' }] })
     await expect(toolResultFor(ctx.eleckoiRuntimeContexts, 'child-a', 'eleckoi_grep_setting_files', {
@@ -549,8 +554,11 @@ describe('DSH subagent runtime context inheritance', () => {
     const rootSnapshot = snapshotPath(fixture.snapshotRoot, 'root-session')
     writeFileSync(rootSnapshot, JSON.stringify({ ...JSON.parse(readFileSync(rootSnapshot, 'utf8')),
       disabledToolGroupIds: [ROLEPLAY_REPLY_GROUP_ID] }))
-    expect(activation.when()).toBe(false)
-    expect(childB.ctx.tools.register.mock.calls[0][1].when()).toBe(false)
+    for (const child of [childA, childB]) {
+      const prepare = child.ctx.on.mock.calls.find(([event]) => event === 'agent/prepare-step')[1]
+      prepare({ agent: child })
+      expect(child.ctx.tools.register.mock.results[0].value).toHaveBeenCalledTimes(1)
+    }
     await expect(toolResultFor(ctx.eleckoiRuntimeContexts, 'child-b', 'eleckoi_read_setting_files', { paths: ['世界/港口'] }))
       .resolves.toMatchObject({ files: [{ content: '港口终年晴朗。' }] })
     await expect(toolResultFor(ctx.eleckoiRuntimeContexts, 'child-b', 'eleckoi_read_variables', { paths: ['/状态/好感度'] }))
@@ -558,7 +566,7 @@ describe('DSH subagent runtime context inheritance', () => {
 
     const resumedChild = runtimeAgent('child-resumed', { origin: 'subagent', parentSession: 'root-session' })
     await created({ agent: resumedChild })
-    expect(resumedChild.ctx.tools.register.mock.calls[0][1].when()).toBe(false)
+    expect(resumedChild.ctx.tools.register).not.toHaveBeenCalled()
     expect(JSON.parse(readFileSync(join(fixture.snapshotRoot, 'child-resumed.json'), 'utf8')))
       .toMatchObject({ inheritedFromSessionId: 'root-session', rootRuntimeThreadId: 'root-session' })
     const inherited = JSON.parse(readFileSync(join(fixture.snapshotRoot, 'child-resumed.json'), 'utf8'))
@@ -579,6 +587,7 @@ describe('DSH subagent runtime context inheritance', () => {
       disabledToolGroupIds: ['builtin:web']
     }))
     const ctx = {
+      sessionProjections: { register: async () => ({ read: () => undefined, dispose() {} }) },
       get(name) { return this[name] },
       inject: vi.fn(() => ({ dispose: vi.fn() })),
       provide: vi.fn(),
@@ -621,7 +630,7 @@ function runtimeAgent(id, header = {}, session = {}) {
       on: vi.fn(() => () => undefined),
       llm: { stream: vi.fn() },
       sessions: { get: vi.fn() },
-      tools: { register: vi.fn(), schemas: vi.fn(() => []), restrict: vi.fn(() => () => undefined) }
+      tools: { register: vi.fn(() => vi.fn()), schemas: vi.fn(() => []), restrict: vi.fn(() => () => undefined) }
     },
     session: {
       id,

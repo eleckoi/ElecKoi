@@ -85,7 +85,9 @@ describe('chat layout width alignment', () => {
     expect(rootStyles).toMatch(/\[data-conversation-frame\]>\.[\w]+_composerSeat\{[^}]*align-self:end/);
     expect(rootStyles).toMatch(/\[data-conversation-frame=hero\]>\.[\w]+_composerSeat\{align-self:center\}/);
     expect(rootStyles).not.toMatch(/_scrollBody\{[^}]*justify-content:center/);
-    expect(rootStyles).toMatch(/_scrollBody:has\(\[data-conversation-composer-overlay\]\)>\[data-composer-clearance\]\{display:none\}/);
+    expect(rootStyles).not.toContain('data-conversation-composer-overlay');
+    expect(rootStyles).toContain('_scrollBody[data-conversation-scroll-anchor=none]{overflow-anchor:none');
+    expect(rootStyles).toContain('_scrollBody[data-conversation-overscroll=none]{overscroll-behavior-y:none');
     expect(chatStyles).not.toMatch(/^\.message-area\s*\{/m);
     expect(chatStyles).not.toMatch(/^\.chat-composer-region\s*\{[^}]*(position|bottom):/m);
     expect(chatStyles).not.toContain('.message-area [data-chat-to-bottom]');

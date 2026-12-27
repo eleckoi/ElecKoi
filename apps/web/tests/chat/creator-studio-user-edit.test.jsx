@@ -11,7 +11,7 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   state = { active: { sessionId: 'studio-a' }, editingSessionId: '' }; listeners = new Set();
   model = { subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn); }, getSnapshot: () => state, editUserMessage: vi.fn(async () => {}) };
-  original = { kind: 'user', key: 'user-7', anchorSeq: 7, data: { kind: 'user', seq: 7, time: 0, source: { kind: 'user' }, content: [{ type: 'text', text: '第一段' }, { type: 'image', attachment: { id: 'image-a' } }, { type: 'text', text: '最后一段' }] } };
+  original = { kind: 'user', key: 'user-7', anchorSeq: 7, data: { kind: 'user', seq: 7, messageId: 'user-message-7', time: 0, source: { kind: 'user' }, content: [{ type: 'text', text: '第一段' }, { type: 'image', attachment: { id: 'image-a' } }, { type: 'text', text: '最后一段' }] } };
 });
 afterEach(async () => { if (root) await act(() => root.unmount()); root = null; document.body.replaceChildren(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 async function mount({ running = false, node = original } = {}) {
@@ -19,7 +19,7 @@ async function mount({ running = false, node = original } = {}) {
     const [snapshot, setSnapshot] = useState({ running, node }); renderState = setSnapshot;
     return <UserMessageNodeView node={snapshot.node} loadImage={vi.fn()} t={key => ({ copy: '复制', copied: '已复制' }[key] || key)} renderSlotChain={() => null}
       renderFactorySlot={(_name, owner) => <div data-native-user-content>{owner.content.text}</div>}
-      renderSlot={(name, owner) => name === 'conversation.chat.user-actions' ? <CreatorStudioUserMessageEditAction {...owner} sessionId="studio-a" model={model} useSession={select => select({ running: snapshot.running })} /> : null} />;
+      renderSlot={(name, owner) => name === 'conversation.chat.user-actions' ? <CreatorStudioUserMessageEditAction message={owner.messageId === snapshot.node.data.messageId ? snapshot.node.data : undefined} sessionId="studio-a" model={model} useSession={select => select({ running: snapshot.running })} /> : null} />;
   }
   const nodeRoot = document.createElement('main'); document.body.append(nodeRoot); root = createRoot(nodeRoot); await act(() => root.render(<Harness />));
 }

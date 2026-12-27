@@ -31,7 +31,7 @@ async function fixture({ reasoning = true, modelId = 'synthetic-a', modelName = 
     readSessionModelParameters: vi.fn(async () => parameters),
     saveSessionModelParameters: vi.fn(async (_session, id, model, patch) => { const key=JSON.stringify([id,model]); parameters={revision:parameters.revision+1,entries:{...parameters.entries,[key]:{...parameters.entries[key],...patch}}};notify();return parameters; }) };
   const select = vi.fn(async selection => { snapshot = { ...snapshot, current: selection }; notify(); return { ok: true }; });
-  await act(async () => root.render(<OfficialModelMenu available locked={false} directory={{ subscribe: catalog.subscribe, getSnapshot: () => snapshot }} load={() => {}} select={select} t={modelMenuText} resolveText={value => value}
+  await act(async () => root.render(<OfficialModelMenu useProjection={(_key, select) => select(undefined)} available locked={false} directory={{ subscribe: catalog.subscribe, getSnapshot: () => snapshot }} load={() => {}} select={select} t={modelMenuText} resolveText={value => value}
     useMobile={() => false} useDocumentPortal={() => DocumentPortal}
     renderSlot={(name, owner, options) => name === 'conversation.input.model.label' ? <ModelLabel {...owner} catalog={catalog} resolveText={text => typeof text === 'string' ? text : text['zh-CN']} /> : name.endsWith('.parameters') ? <ModelMenuParametersTrigger {...owner} catalog={catalog} /> : name.endsWith('.pane') && options?.entryKey === 'eleckoi-parameters' ? <ModelMenuParameters {...owner} sessionId={sessionId} catalog={catalog} /> : name.endsWith('.provider.label') ? <ModelProviderLabel {...owner} catalog={catalog} /> : options?.fallback} />));
   await click(host.querySelector('button'));

@@ -170,7 +170,7 @@ describe('model request parameters', () => {
     const contextWindow = 1_048_576
     const maxOutputTokens = 256_000
     const oldResult = 'Old scene result. ' + 'o'.repeat(400_000)
-    const currentResult = 'Current scene result. ' + 'c'.repeat(2_500_000)
+    const currentResult = 'Current scene result. ' + 'c'.repeat(3_000_000)
     const speeches = { speaker_1: 'Raven', content_1: 'The silver key is under the bridge.',
       speaker_2: 'Finch', content_2: 'I will meet you there at dawn.' }
     const delegatedText = 'Owl: I will guard the trail.'
@@ -227,7 +227,8 @@ describe('model request parameters', () => {
       ctx.llm.registerAdapter(['synthetic'], new Adapter())
       const thresholdRatio = 0.8
       const headroomTokens = 65_536
-      const threshold = Math.min(contextWindow * thresholdRatio, contextWindow - maxOutputTokens - headroomTokens)
+      // DSH only deducts output reservations from retained history, not the pressure threshold.
+      const threshold = Math.floor(Math.min(contextWindow * thresholdRatio, contextWindow - headroomTokens))
       await ctx.plugin(BasicCompactionEngine, { thresholdRatio, headroomTokens, quoteTokens: 0, maxTokens: 8192 })
       const scriptMarker = 'Synthetic author request marker.'
       ctx.provide('eleckoiAuthorScriptsApi', { hasPromptTransforms: () => true, async transformPrompt(_, json) {

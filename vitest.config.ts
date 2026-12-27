@@ -7,13 +7,15 @@ import { clientLibraries, dshTestClientSource } from './tests/helpers/dshTestCli
 const clientPrefix = '\0dsh-test-client:'
 
 export default defineConfig({
+  esbuild: { jsx: 'automatic' },
   plugins: [{
     name: 'dsh-test-client-libraries',
     enforce: 'pre',
     resolveId(id) {
       // These package roots now expose Host stubs. UI tests use the same
       // registered Client implementations as the browser.
-      return clientLibraries.has(id) ? clientPrefix + id : null
+      const library = id.replace(/\/client$/, '')
+      return clientLibraries.has(library) ? clientPrefix + library : null
     },
     load(id) {
       if (!id.startsWith(clientPrefix)) return null

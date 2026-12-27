@@ -34,6 +34,7 @@ function load(file, platform = 'android') {
     '@deepseek-ai/dsh-client-ui-sidebar': officialSidebar,
     '@eleckoi/dsh-product-api': { unwrapOrFail, failureOrInvalidResponse, invalidResponseFailure, internalFailure, INTERNAL_FAILURE_CODE } };
   return registration.factory(name => {
+    if (name.endsWith('/client')) name = name.slice(0, -7);
     if (!(name in dependencies)) throw new Error(`Unknown test dependency ${name}`);
     return dependencies[name];
   });
@@ -102,6 +103,9 @@ describe('Android composition with the shared PC sidebar and locked DSH slots', 
       await vi.waitFor(() => expect(ctx.slots.spec('main')).toMatchObject({ kind: 'keyed' }));
       const original = await ctx.plugin({ name: 'synthetic-page', inject: ['slots'], apply(owner) {
         owner.slots.register({ name: 'main', key: 'messages' }, () => null);
+        owner.slots.registerFactory({ name: 'settings.section.view', scope: 'root', children: {
+          'settings.section': { kind: 'list', scope: 'root' },
+        } }, () => null);
       } });
       const mobile = await ctx.plugin(load(mobilePath));
       const sidebarEntry = ctx.slots.entriesOfSlot('sidebar')[0];
@@ -147,10 +151,7 @@ describe('Android composition with the shared PC sidebar and locked DSH slots', 
       inject: (_name, effect) => effect(),
       register: (options, component) => { contributions.push({ options, component }); return () => {}; },
     } });
-    const windowEntry = contributions.find(entry => entry.options.name === 'eleckoi.shell.window');
-    expect(windowEntry.options.select({ fallback: 'desktop' })).toBeNull();
-    expect(contributions.find(entry => entry.options.name === 'conversation.header.leading').options.select({})).toBeNull();
-    expect(contributions.find(entry => entry.options.name === 'plugins.header.leading').options.select({})).toBeNull();
+    expect(contributions).toEqual([]);
   });
   it('registers and releases Android navigation in the public native Conversation header', async () => {
     const ctx = new Cordis.Context();

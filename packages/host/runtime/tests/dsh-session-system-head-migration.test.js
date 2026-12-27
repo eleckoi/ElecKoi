@@ -1,8 +1,10 @@
+import { detachedSession } from '../../../../tests/helpers/dshSessionData.js'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { createAssistantMessage, createSystemMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { SessionAlreadyOwnedError } from '@deepseek-ai/dsh-session-persistence'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
@@ -64,10 +66,11 @@ async function fixture(events = historicalEvents(), headerOverrides = {}) {
     rmSync(root, { recursive: true, force: true })
   })
   const ctx = new Context()
+  await ctx.plugin(PersistedSessionData)
   await ctx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
   cleanups.push(() => ctx.fiber.dispose())
   const id = SessionId('synthetic-old-session')
-  const handle = await ctx.sessionPersistence.create(Session.create(id).header)
+  const handle = await ctx.sessionPersistence.create(detachedSession(ctx, id).header)
   await handle.flush()
   await handle.close()
   const current = readDshSessionLog(root, id)
@@ -118,7 +121,7 @@ describe('V3 system head adjacent migration', { timeout: 30_000 }, () => {
       .toEqual(f.events.filter(event => event.type === 'request/header').map(({ type, time, data }) => ({ type, time, data })))
     const title = migrated.events.find(event => event.type === 'session/title')
     expect(migrated.events[title.data.messageSeqs[0]].data.id).toBe('synthetic-user')
-    const session = Session.create(f.id, migrated.events, migrated.header, migrated.inheritedEventCount)
+    const session = detachedSession(f.ctx, f.id, migrated.events, migrated.header, migrated.inheritedEventCount)
     expect(session.deriveMessages().map(({ id, role, content }) => ({ id, role, content }))).toEqual(originalMessages)
     expect(readFileSync(f.path, 'utf8')).toBe(f.source)
     expect(readdirSync(dirname(f.path))).not.toContain(sessionFormatLogFilename(4))
@@ -132,7 +135,7 @@ describe('V3 system head adjacent migration', { timeout: 30_000 }, () => {
     expect(stored.events).toEqual(migrated.events)
     expect(readFileSync(f.currentPath, 'utf8')).toBe(successor)
     expect(readFileSync(f.path, 'utf8')).toBe(f.source)
-    const resumed = Session.create(f.id, stored.events, stored.header, stored.inheritedEventCount)
+    const resumed = detachedSession(f.ctx, f.id, stored.events, stored.header, stored.inheritedEventCount)
     resumed.append('turn/start', { turn: 3 })
     resumed.append('step/start', { turn: 3, step: 1 })
     resumed.append('system/message', { turn: 3, step: 1, message: createSystemMessage('合成当前配置') }, { surfaceOp: 'append' })
@@ -150,7 +153,7 @@ describe('V3 system head adjacent migration', { timeout: 30_000 }, () => {
     const continued = await read(reopened, f.id)
     expect(continued.header.id).toBe(f.id)
     expect(continued.events).toEqual(resumed.snapshotEvents())
-    expect(Session.create(f.id, continued.events, continued.header, continued.inheritedEventCount)
+    expect(detachedSession(f.ctx, f.id, continued.events, continued.header, continued.inheritedEventCount)
       .deriveMessages().filter(message => message.role !== 'system').map(message => message.id))
       .toEqual([...originalMessages.filter(message => message.role !== 'system').map(message => message.id), nextInput.id, nextReply.id])
     expect(readFileSync(f.path, 'utf8')).toBe(f.source)
@@ -179,7 +182,7 @@ describe('V3 system head adjacent migration', { timeout: 30_000 }, () => {
     const edited = migrated.events.find(event => event.data.id === 'synthetic-edited-input')
     expect(edited.surfaceOp).toEqual({ op: 'replace', startSeq: input.seq, endSeq: input.seq })
     expect(edited.sourceEventSeqs).toEqual([input.seq])
-    const current = Session.create(f.id, migrated.events, migrated.header, migrated.inheritedEventCount).deriveMessages()
+    const current = detachedSession(f.ctx, f.id, migrated.events, migrated.header, migrated.inheritedEventCount).deriveMessages()
     expect(current.some(message => message.id === input.data.id)).toBe(false)
     expect(current.find(message => message.id === edited.data.id).content).toEqual(edited.data.content)
     expect(readFileSync(f.path, 'utf8')).toBe(f.source)

@@ -12,7 +12,7 @@ const start = (seq, commandId) => event('compaction/start', seq, {
 })
 const manual = (snapshot, commandId) => [...snapshot.nodes.values()]
   .find(node => node.kind === 'manual-compaction' && node.data.command.commandId === commandId)
-const render = node => renderToStaticMarkup(<ManualCompactionNodeView node={node} t={key => key} />)
+const render = node => renderToStaticMarkup(<ManualCompactionNodeView useCompactionPreview={select => select(false)} node={node} t={key => key} />)
 
 describe('manual compaction across Session restore boundaries', () => {
   it('settles the incomplete command when a resume boundary arrives and when history is reopened', () => {

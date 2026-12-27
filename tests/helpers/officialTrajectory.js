@@ -30,7 +30,7 @@ function loadClient(name, exposed = '') {
   let registration
   const environment = {
     window: { __ModuleLoader__: { load: value => { registration = value } } },
-    console, setTimeout, clearTimeout, setInterval, clearInterval,
+    console, AbortController, setTimeout, clearTimeout, setInterval, clearInterval,
   }
   for (const name of ['document', 'HTMLElement', 'ResizeObserver', 'localStorage', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame']) {
     Object.defineProperty(environment, name, { get: () => globalThis[name] })

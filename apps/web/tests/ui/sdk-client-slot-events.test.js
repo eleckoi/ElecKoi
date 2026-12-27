@@ -25,10 +25,11 @@ function load(file, react = React) {
   runInNewContext(readFileSync(file, 'utf8'), {
     window: { __ModuleLoader__: { load: value => { registration = value; } },
       addEventListener: window.addEventListener.bind(window), removeEventListener: window.removeEventListener.bind(window) },
-    AbortController, document, getComputedStyle, CustomEvent,
+    AbortController, document, getComputedStyle, MutationObserver, CustomEvent,
   });
   return registration.factory(name => {
     if (name === 'react') return react;
+    if (name.endsWith('/client')) name = name.slice(0, -7);
     if (!(name in dependencies)) throw new Error(`Unknown test dependency ${name}`);
     return dependencies[name];
   });

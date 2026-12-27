@@ -226,10 +226,8 @@ window.__ModuleLoader__.load({
         this.publish({ items: this.snapshot.items.filter(item => !deleted.has(item.sessionId)) })
         await this.refreshCatalogs(true)
       }
-      async search(query, signal) {
-        const result = await this.sessions.search(query, signal)
-        unwrapOrFail(result, '创作工作室操作失败。')
-        return result.value
+      searchStream(request, signal) {
+        return this.sessions.searchStream(request, signal)
       }
       async readDefaultModel() {
         const result = await this.remote.eleckoiConversationModels.current('')

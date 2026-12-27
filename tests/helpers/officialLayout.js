@@ -11,6 +11,7 @@ export function loadOfficialLayout(globals = {}) {
   const source = readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-layout/client'), 'utf8');
   let registration;
   runInNewContext(source, {
+    MutationObserver: globals.window?.MutationObserver ?? globalThis.MutationObserver,
     ...globals,
     window: Object.assign(Object.create(globals.window ?? null), { innerWidth: 1280, __ModuleLoader__: { load: value => { registration = value; } } }),
     AbortController, console, setTimeout, clearTimeout,

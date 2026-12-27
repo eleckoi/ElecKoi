@@ -206,7 +206,7 @@ describe("通道顺序与可见性", () => {
     installBridge();
     await mountDialog();
     expect(actionLabels()).toEqual(["提交到飞书", "用邮件发送", "复制报告", "导出文件", "关闭"]);
-    expect(buttonByText("提交到飞书").className).toContain("_primary_");
+    expect(buttonByText("提交到飞书").className).toMatch(/_primary(?:\s|$)/);
   });
 
   it("配了代发也不抢主位：表单是主按钮，代发排在邮件之后（决定 11）", async () => {
@@ -225,7 +225,7 @@ describe("通道顺序与可见性", () => {
       "导出文件",
       "关闭",
     ]);
-    expect(buttonByText("提交到飞书").className).toContain("_primary_");
+    expect(buttonByText("提交到飞书").className).toMatch(/_primary(?:\s|$)/);
     expect(actionLabels().indexOf("直接发送")).toBeGreaterThan(actionLabels().indexOf("用邮件发送"));
   });
 
@@ -386,7 +386,7 @@ describe("投递动作：先复制，再打开", () => {
     });
 
     expect(actionLabels().indexOf("直接发送")).toBeGreaterThan(actionLabels().indexOf("导出文件"));
-    expect(buttonByText("直接发送").className).not.toContain("_primary_");
+    expect(buttonByText("直接发送").className).not.toMatch(/_primary(?:\s|$)/);
   });
 
   it("降级后重试成功，通道回到主位", async () => {
@@ -403,13 +403,13 @@ describe("投递动作：先复制，再打开", () => {
       buttonByText("提交到飞书").click();
     });
     expect(actionLabels().indexOf("提交到飞书")).toBeGreaterThan(actionLabels().indexOf("导出文件"));
-    expect(buttonByText("提交到飞书").className).not.toContain("_primary_");
+    expect(buttonByText("提交到飞书").className).not.toMatch(/_primary(?:\s|$)/);
 
     await act(async () => {
       buttonByText("提交到飞书").click();
     });
     expect(actionLabels()).toEqual(["提交到飞书", "用邮件发送", "复制报告", "导出文件", "关闭"]);
-    expect(buttonByText("提交到飞书").className).toContain("_primary_");
+    expect(buttonByText("提交到飞书").className).toMatch(/_primary(?:\s|$)/);
   });
 });
 
@@ -426,7 +426,7 @@ describe("会话内降级跨「关掉再打开」", () => {
       buttonByText("提交到飞书").click();
     });
     expect(actionLabels().indexOf("提交到飞书")).toBeGreaterThan(actionLabels().indexOf("复制报告"));
-    expect(buttonByText("提交到飞书").className).not.toContain("_primary_");
+    expect(buttonByText("提交到飞书").className).not.toMatch(/_primary(?:\s|$)/);
 
     await renderDialog(false);
     await renderDialog(true);
@@ -435,7 +435,7 @@ describe("会话内降级跨「关掉再打开」", () => {
 
     expect(buttonByText("提交到飞书")).toBeDefined();
     expect(actionLabels().indexOf("提交到飞书")).toBeGreaterThan(actionLabels().indexOf("复制报告"));
-    expect(buttonByText("提交到飞书").className).not.toContain("_primary_");
+    expect(buttonByText("提交到飞书").className).not.toMatch(/_primary(?:\s|$)/);
     expect(bodyText()).toContain("飞书表单：没能打开浏览器");
   });
 });

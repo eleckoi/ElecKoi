@@ -22,7 +22,12 @@ function fixture(platform = 'desktop', runtimeContext?: any) {
     { id: 'unknown', retainedBy: {} },
   ].map(item => [item.id, item]))
   const sessions = Object.assign(source({ ids: Object.keys(byId), byId, projectionsBySession: {}, phase: 'ready' }), {
-    search: vi.fn(async () => ({ ok: true, value: { items: ['role', 'studio', 'child', 'native'].map(sessionId => ({ sessionId, snippet: 'shared search text' })), hasMore: true } })),
+    searchStream: vi.fn(async function* () {
+      for (const ids of [['role', 'studio'], ['child', 'native']]) {
+        yield { type: 'matches', items: ids.map(sessionId => ({ sessionId, snippet: 'shared search text' })) }
+      }
+      yield { type: 'done', available: true, complete: true, hasMore: true }
+    }),
   })
   const conversations = source({ status: 'ready', items: [{ id: 'conversation', runtimeSessionId: 'role' }] })
   const registry = source({ phase: 'ready', items: [{ workspaceId: 'workspace', sessionIds: ['role', 'native'] }],
@@ -44,7 +49,7 @@ function fixture(platform = 'desktop', runtimeContext?: any) {
     slots.register({ name, id: 'entry-customization', locale: 'entryCustomization',
       registrant: '@deepseek-ai/dsh-client-ui-entry-customization', inject: () => ({ browsePlugins }) }, () => null)
   }
-  const services: any = { layout, sessions: { list: sessions, search: sessions.search }, workspaces: { list: registry }, eleckoiConversations: conversations, uiWorkspace, eleckoiCreatorStudio: { sessions: studio } }
+  const services: any = { layout, sessions: { list: sessions, searchStream: sessions.searchStream }, workspaces: { list: registry }, eleckoiConversations: conversations, uiWorkspace, eleckoiCreatorStudio: { sessions: studio } }
   const context: any = { slots, layout, locale: { bind: () => (key: string) => key }, get: (name: string) => services[name], inject: () => {},
     reflect: { provide: () => () => {} }, extend: (values: any) => Object.assign(Object.create(context), values),
     plugin: (plugin: any) => { plugin.apply(context); return { dispose: () => {} } },
@@ -183,8 +188,22 @@ describe.each(['desktop', 'android'])('%s plugin Workspace Session ownership', p
 
   it('filters content search and blocks stale product-row operations while preserving normal workspace actions', async () => {
     const f = fixture(platform), owner = f.render(), signal = new AbortController().signal
-    expect(await owner.searchSessions('shared', signal)).toEqual({ items: [{ sessionId: 'studio', snippet: 'shared search text' }, { sessionId: 'native', snippet: 'shared search text' }], hasMore: true })
-    expect(f.sessions.search).toHaveBeenCalledWith('shared', signal)
+    const request = { query: 'shared', archived: 'include' }
+    expect(await Array.fromAsync(owner.searchSessions(request, signal))).toEqual([
+      { type: 'matches', items: [{ sessionId: 'studio', snippet: 'shared search text' }] },
+      { type: 'matches', items: [{ sessionId: 'native', snippet: 'shared search text' }] },
+      { type: 'done', available: true, complete: true, hasMore: true },
+    ])
+    expect(f.sessions.searchStream).toHaveBeenCalledWith(request, signal)
+    f.sessions.searchStream.mockImplementationOnce(async function* () {
+      yield { type: 'matches', items: [{ sessionId: 'role', snippet: 'private' }] }
+      yield { type: 'done', available: true, complete: true, hasMore: true }
+    })
+    const frames = await Array.fromAsync(owner.searchSessions(request, signal))
+    expect(frames[0]).toMatchObject({ type: 'matches', items: [{ sessionId: 'studio' }] })
+    expect(f.sessions.searchStream).toHaveBeenLastCalledWith({
+      ...request, continuation: true, expanded: true, seen: ['role'],
+    }, signal)
     for (const id of ['role', 'child', 'unknown']) {
       expect(() => owner.open(id)).toThrow()
       expect(() => owner.requestSessionRename(id, 'changed')).toThrow()
