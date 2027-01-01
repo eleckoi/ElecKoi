@@ -425,7 +425,8 @@ function configureWindowNavigation(appLog: Context['appLog'], windows: ElectronW
     }
     else if (isAllowedExternalUrl(url)) {
       void shell.openExternal(url).catch((error: unknown) => {
-        appLog.warn({ error, url }, 'Failed to open external URL')
+        // Browser authorization URLs and shell errors may include a one-time sign-in link.
+        appLog.warn({ origin: new URL(url).origin, reason: error instanceof Error ? error.name : 'unknown' }, 'Failed to open external URL')
       })
     }
     else appLog.warn({ url }, 'Blocked external window request')

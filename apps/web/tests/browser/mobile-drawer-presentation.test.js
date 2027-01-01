@@ -1,3 +1,4 @@
+import { dshBrowserClientModules } from '../../../../tests/helpers/dshTestClientModules.mjs';
 import {execFile} from 'node:child_process';
 import {mkdir,mkdtemp,readFile,writeFile,copyFile,rm} from 'node:fs/promises';
 import {createRequire} from 'node:module';
@@ -12,7 +13,7 @@ it('restores the approved mobile drawer presentation on the retained official fr
  try{
   // The deployed DSH runtime uses React 18's inert="" DOM contract. The
   // workspace harness uses React 19, which requires the equivalent boolean.
-  await build({entryPoints:['apps/web/tests/browser/mobile-drawer-presentation.fixture.jsx'],outfile:resolve(dir,'fixture.js'),bundle:true,format:'iife',jsx:'automatic',jsxImportSource:'eleckoi-native-jsx',alias:{'@shared':resolve('packages/shared/src')},define:{'process.env.NODE_ENV':'"production"','process.env.DSH_CLIENT_TITLE':'"ElecKoi"'},loader:{'.woff2':'file','.woff':'file','.ttf':'file','.png':'dataurl','.svg':'dataurl'},logLevel:'silent',plugins:[{name:'native-inert-dom',setup(builder){
+  await build({entryPoints:['apps/web/tests/browser/mobile-drawer-presentation.fixture.jsx'],outfile:resolve(dir,'fixture.js'),bundle:true,format:'iife',jsx:'automatic',jsxImportSource:'eleckoi-native-jsx',alias:{'@shared':resolve('packages/shared/src')},define:{'process.env.NODE_ENV':'"production"','process.env.DSH_CLIENT_TITLE':'"ElecKoi"'},loader:{'.woff2':'file','.woff':'file','.ttf':'file','.png':'dataurl','.svg':'dataurl'},logLevel:'silent',plugins:[dshBrowserClientModules, {name:'native-inert-dom',setup(builder){
    builder.onResolve({filter:/^eleckoi-native-jsx\/jsx-runtime$/},()=>({path:'runtime',namespace:'native-jsx'}));
    builder.onLoad({filter:/.*/,namespace:'native-jsx'},()=>({loader:'js',resolveDir:process.cwd(),contents:`import {jsx as nativeJsx,jsxs as nativeJsxs,Fragment} from ${JSON.stringify(require.resolve('react/jsx-runtime'))};const bind=render=>(type,props,key)=>render(type,typeof type==='string'&&props?.inert===''?{...props,inert:true}:props,key);export const jsx=bind(nativeJsx),jsxs=bind(nativeJsxs);export {Fragment};`}));
   }}]});

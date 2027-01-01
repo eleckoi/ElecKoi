@@ -28,6 +28,18 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'dsh-app', privileges: {
 const root = mkdtempSync(join(tmpdir(), 'eleckoi-client-probe-'))
 app.setPath('userData', root)
 const errors = []
+const pluginProbe = process.argv.includes('--plugins-only')
+const checkTransport = pluginProbe || process.argv.includes('--core-actions-check')
+const pendingRequests = new Set()
+const droppedRequests = []
+
+// Unload the renderer first, then let requests already sent to this Host get their
+// response headers. Otherwise tearing down the child can look like a transport failure.
+async function unloadClient() {
+  await window.loadURL('about:blank')
+  while (pendingRequests.size) await Promise.allSettled(pendingRequests)
+}
+
 let host
 let window
 let failed = false
@@ -43,7 +55,8 @@ const modelBodies = []
 const nativeAuthorMode = process.argv.includes('--native-author')
 const studioRightbarMode = process.argv.includes('--studio-rightbar-check')
 const pluginCreationMode = process.argv.includes('--plugin-creation-check')
-const chatOnlyMode = process.argv.includes('--chat-only')
+const settingsProbe = process.argv.includes('--account-auxiliary-check') ? require('./probe-account-auxiliary.cjs') : null
+const chatOnlyMode = !!settingsProbe || process.argv.includes('--chat-only')
 const richRegenerationMode = process.argv.includes('--rich-regeneration-check')
 const historyCard = label => '\n\n```html\n<!doctype html><html><body><button>' + label + '</button></body></html>\n```'
 const historyTemplate = label => '\n\n```text\n[' + label + ']\n```'
@@ -63,6 +76,7 @@ async function main() {
   await app.whenReady()
   disposeMedia = mediaProbe?.mediaProtocolPlugin.apply({ appPaths: { media: join(root, 'media') } })
   modelServer = createServer((_request, response) => {
+    if (settingsProbe && settingsProbe.respond(_request, response)) return
     if (nativeAuthorMode || roleplayToolMode || pluginCreationMode) {
       let body = ''
       _request.setEncoding('utf8')
@@ -156,17 +170,21 @@ async function main() {
   await new Promise(resolve => modelServer.listen(0, '127.0.0.1', resolve))
   const endpoint = `http://127.0.0.1:${modelServer.address().port}/v1`
   const modelSettings = [
+    ...(settingsProbe ? settingsProbe.config(new URL(endpoint).origin) : []),
     { id: 'llm-pi-ai', config: { providers: { 'synthetic-native': { api: 'openai-responses', baseURL: endpoint,
       apiKeyEnv: 'ELECKOI_SYNTHETIC_PROBE_KEY', models: [{ id: 'example-model', contextWindow: 65536, maxTokens: 8192 }] } } } },
     { id: 'agent-default-model', config: { provider: 'synthetic-native', model: 'example-model' } },
   ]
-  if (androidBranchMode || androidStartupHandoff) {
+  if (androidBranchMode || androidStartupHandoff || (settingsProbe && process.argv.includes('--android-client'))) {
     const branchProbe = require('./probe-chat-branch.cjs')
     host = await branchProbe.startAndroidHost({ root, modelSettings, initProfile, PROFILE_TEMPLATES })
     window = new BrowserWindow({ show: false, width: 390, height: 840,
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: true, backgroundThrottling: false } })
     window.webContents.on('console-message', ({ level, message }) => { if (level === 'error') errors.push(message) })
-    if (androidStartupHandoff) {
+    if (settingsProbe) {
+      await window.loadURL(host.url)
+      await settingsProbe.verify(window, true, host.remoteCall)
+    } else if (androidStartupHandoff) {
       await require('./probe-startup-handoff.cjs')({ window, url: host.url, android: true })
     } else await branchProbe.verifyAndroidWindow({ host, window })
     if (errors.length) throw new Error(errors.join('\n'))
@@ -207,7 +225,20 @@ async function main() {
     if (document.isDshClientAsset(url.pathname)) return document.serveDshClientAsset(request, resolveDshWebFrontendDirectory())
     if (branchMode && url.pathname === '/api/eleckoiConversations/fork') branched = true
     if (branched && url.pathname === '/api/eleckoiConversations/list') await new Promise(resolve => setTimeout(resolve, 1200))
-    return document.forwardDshClientRequest(request, ready.url, cookie)
+    const forwarding = document.forwardDshClientRequest(request, ready.url, cookie)
+    if (!checkTransport) return forwarding
+    pendingRequests.add(forwarding)
+    try {
+      return await forwarding
+    } catch (error) {
+      // A switch can succeed even though another request queued during reload was dropped.
+      if (!request.signal.aborted) {
+        droppedRequests.push(`${request.method} ${url.pathname} ${error.cause?.code ?? error.message}`)
+      }
+      throw error
+    } finally {
+      pendingRequests.delete(forwarding)
+    }
   })
   ipcMain.handle('eleckoi:dsh-client-boot', () => ({ injections: ready.injections, streamBaseUrl: new URL(ready.url).origin }))
   ipcMain.handle('eleckoi:dsh-client-boot-failed', (_event, error) => errors.push(error))
@@ -272,6 +303,21 @@ async function main() {
       .filter(row => row.id.startsWith('@eleckoi/') || /(?:shortcuts|ui-layout|ui-sidebar)$/.test(row.id))
       .map(row => row.id).join(', ')`)
     throw new Error(`${label}: ${(await window.webContents.executeJavaScript('document.body.innerText')).slice(0, 1600)}\n${errors.join('\n')}\nClient entries: ${rows}`)
+  }
+  const remoteCall = async (method, args) => {
+    const response = await fetch(new URL(`/api/${method}`, ready.url), {
+      method: 'POST', headers: { cookie, origin: new URL(ready.url).origin,
+        'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'client-request', rpcId: 'eleckoi-client-probe', method, payload: { args } }),
+    })
+    const result = (await response.json()).result
+    if (!response.ok || result.ok === false) throw new Error(`${method}: ${JSON.stringify(result)}`)
+    return result.value ?? result
+  }
+  if (settingsProbe) {
+    await settingsProbe.verify(window, false, remoteCall)
+    if (errors.length) throw new Error(errors.join('\n'))
+    return
   }
   async function checkTrajectory(header) {
     const selectTab = label => executeJavaScript(`[...document.querySelectorAll('${header} [role=tab]')].find(tab => tab.textContent === '${label}').click()`)
@@ -410,23 +456,13 @@ async function main() {
   }
   if (updateProbe) {
     await updateProbe.run({ window, waitFor, errors, restart: async () => {
-      await window.loadURL('about:blank')
+      await unloadClient()
       await host.close()
       ready = await host.start()
       cookie = await document.authenticateDshClientHost(ready.url)
       await window.loadURL('dsh-app://app/')
     } })
     return
-  }
-  const remoteCall = async (method, args) => {
-    const response = await fetch(new URL(`/api/${method}`, ready.url), {
-      method: 'POST', headers: { cookie, origin: new URL(ready.url).origin,
-        'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
-      body: JSON.stringify({ type: 'client-request', rpcId: 'eleckoi-client-probe', method, payload: { args } }),
-    })
-    const result = (await response.json()).result
-    if (!response.ok || result.ok === false) throw new Error(`${method}: ${JSON.stringify(result)}`)
-    return result.value ?? result
   }
   if (characterHomeProbe) {
     await require('./probe-eleckoi-character-home.cjs')({ window, remoteCall, waitFor,
@@ -522,7 +558,7 @@ async function main() {
     await remoteCall('workspace/create', { request: { path: hostOptions.workspaceRoot } })
     await new Promise(resolve => setTimeout(resolve, 500))
     if ((await remoteCall('session/list', { _request: {} })).items.length !== 0) throw new Error('Workspace list updates created an unrequested Session')
-    await window.loadURL('about:blank')
+    await unloadClient()
     await host.close()
     host = new DshDesktopPluginHost(hostOptions)
     ready = await host.start()
@@ -571,10 +607,10 @@ async function main() {
     await window.webContents.executeJavaScript(`document.querySelector(${control}).click()`)
     await waitFor(`document.querySelector(${card})?.getAttribute('data-plugin-status') === '${enabled ? 'running' : 'disabled'}'`, 'Official plugin switch did not change ' + name)
   }
-  if (process.argv.includes('--plugins-only')) {
+  if (pluginProbe) {
     const visible = await checkOptionalPluginCards(false)
     for (const name of visible) await togglePlugin(name, true)
-    await window.loadURL('about:blank')
+    await unloadClient()
     await host.close()
     host = new DshDesktopPluginHost(hostOptions)
     ready = await host.start()
@@ -600,13 +636,18 @@ async function main() {
     || JSON.stringify(dedicatedFormat.options) !== JSON.stringify([{ value: 'anthropic_messages', label: 'Messages API' }])) {
     throw new Error(`Dedicated model format contract failed: ${JSON.stringify(dedicatedFormat)}`)
   }
-  await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('button')).find(button => button.innerText.trim() === '添加模型')?.click()`)
-  await window.webContents.executeJavaScript(`(() => {
-    const input = document.querySelector('input[aria-label="模型名"]')
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'example-model')
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  })()`)
-  await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('button')).find(button => button.innerText.trim() === '添加并使用')?.click()`)
+  const addModel = async () => {
+    await window.webContents.executeJavaScript(`document.querySelector('.model-list-actions .model-add-button').click()`)
+    await waitFor(`Boolean(document.querySelector('#model-manual-model-id'))`, 'Manual model input did not open')
+    await window.webContents.executeJavaScript(`(() => {
+      const input = document.querySelector('#model-manual-model-id')
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'example-model')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })()`)
+    await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('#model-manual-add-form button')).find(button => button.innerText.trim() === '添加').click()`)
+    await waitFor(`!document.querySelector('#model-manual-model-id') && document.querySelector('.model-picker-value')?.innerText === 'example-model'`, 'Manual model was not selected')
+  }
+  await addModel()
   await waitFor(`document.querySelector('.model-parameter-grid input[max="1"]')?.disabled === false`, 'Model parameters did not enable')
   await window.webContents.executeJavaScript(`(() => {
     const input = document.querySelector('.model-parameter-grid input[max="1"]')
@@ -616,8 +657,14 @@ async function main() {
   await waitFor(`Array.from(document.querySelectorAll('.model-save-actions button')).some(button => button.innerText === '保存配置' && !button.disabled)`, 'Dedicated parameters did not become savable')
   await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('.model-save-actions button')).find(button => button.innerText === '保存配置').click()`)
   await waitFor(`document.querySelector('.model-parameter-grid input[max="1"]')?.value === '0.96' && Array.from(document.querySelectorAll('.model-save-actions button')).some(button => button.innerText === '保存配置' && button.disabled)`, 'Dedicated parameters did not save through Remote')
-  await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('.model-config-sidebar button')).find(button => button.innerText.includes('自定义模型提供商'))?.click()`)
-  await waitFor(`document.querySelector('.model-hero-copy h3')?.innerText === '自定义模型提供商'`, 'Custom provider did not open')
+  await window.webContents.executeJavaScript(`(() => {
+    const create = document.querySelector('.model-config-sidebar button[aria-label="新建模型配置"]')
+    if (create.innerText.trim() !== '新建模型配置' || create.offsetWidth < create.closest('aside').clientWidth * 0.8) throw Error('Expected a full-width, labeled model creation button')
+    create.click()
+  })()`)
+  await waitFor(`document.querySelector('.model-provider-create-menu [role="menuitem"]')`, 'New provider menu did not open')
+  await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('.model-provider-create-menu [role="menuitem"]')).find(button => button.innerText.trim() === '自定义提供商').click()`)
+  await waitFor(`document.querySelector('.model-hero-copy h3')?.innerText === '自定义提供商'`, 'Custom provider did not open')
   const customFormats = await window.webContents.executeJavaScript(`(() => {
     const select = document.querySelector('.model-api-format-control select')
     return { disabled: select.disabled, values: Array.from(select.options).map(option => option.value) }
@@ -632,16 +679,16 @@ async function main() {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value)
       input.dispatchEvent(new Event('input', { bubbles: true }))
     }
+    // The synthetic model server streams Responses events.
+    const format = document.querySelector('.model-api-format-control select')
+    format.value = 'responses'
+    format.dispatchEvent(new Event('change', { bubbles: true }))
     set('.model-detail-form input[placeholder="待命名"]', 'Example configuration')
     set('.model-detail-form input[placeholder="填写模型提供商 API 地址"]', ${JSON.stringify(endpoint)})
     set('.model-api-key-control input', 'synthetic-probe-value')
   })()`)
   await waitFor(`document.querySelector('.model-detail-form input[placeholder="填写模型提供商 API 地址"]')?.value === ${JSON.stringify(endpoint)}`, 'Model endpoint draft was not updated')
-  await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('button')).find(button => button.innerText.trim() === '添加模型')?.click()`)
-  await waitFor(`document.querySelector('.model-manual-add input') !== null`, 'Manual model input did not open')
-  await window.webContents.executeJavaScript(`(() => { const input = document.querySelector('.model-manual-add input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'example-model'); input.dispatchEvent(new Event('input', { bubbles: true })) })()`)
-  await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('.model-manual-add button')).find(button => button.innerText.trim() === '添加并使用')?.click()`)
-  await waitFor(`document.querySelector('.model-picker-value')?.innerText === 'example-model'`, 'Manual model was not selected')
+  await addModel()
   await window.webContents.executeJavaScript(`(() => {
     const input = document.querySelector('.model-parameter-grid input[max="1"]')
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '0.95')
@@ -654,7 +701,9 @@ async function main() {
   await waitFor(`document.querySelector('.side-panel-brand .eleckoi-wordmark')`, 'Shell did not reload')
   await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === '模型配置')?.click()`)
   await waitFor(`document.body.innerText.includes('基础配置')`, 'Model page did not reload')
-  await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('.model-config-sidebar button')).find(button => button.innerText.includes('自定义模型提供商'))?.click()`)
+  const savedProvider = `Array.from(document.querySelectorAll('.model-config-provider')).find(button => button.innerText.includes('Example configuration'))`
+  await waitFor(`Boolean(${savedProvider})`, 'Saved model configuration was missing from the list')
+  await window.webContents.executeJavaScript(`${savedProvider}.click()`)
   await waitFor(`document.querySelector('.model-detail-form input[placeholder="待命名"]')?.value === 'Example configuration' && document.querySelector('.model-api-key-control input')?.placeholder === '已保存，留空保留' && document.querySelector('.model-detail-form input[placeholder="填写模型提供商 API 地址"]')?.value === ${JSON.stringify(endpoint)}`, 'Saved model configuration was not restored through Remote')
   await waitFor(`document.querySelector('.model-parameter-grid input[max="1"]')?.value === '0.95'`, 'Saved Top P was not restored through Remote')
   if (errors.length) throw new Error(errors.join('\n'))
@@ -671,7 +720,8 @@ async function main() {
   const provider = Object.keys(providers).find(id => providers[id].baseURL === endpoint)
   if (!provider) throw new Error('Synthetic model profile is missing')
   const characterId = 'synthetic-chat-character'
-  if (chatOnlyMode) await remoteCall('eleckoiCharacters/create', { character: { id: characterId, name: 'Synthetic character' } })
+  // Both entry points verify the failed turn through a character-owned chat archive.
+  await remoteCall('eleckoiCharacters/create', { character: { id: characterId, name: 'Synthetic character' } })
   if (richRegenerationMode) {
     await remoteCall('eleckoiCharacterConfiguration/saveCharacterOpenings', { characterId, value: {
       characterId, enabled: true, defaultOpeningMessageId: 'rich-opening', openingMessages: [
@@ -690,11 +740,11 @@ async function main() {
   }
   if (roleplayToolMode) await toolScenario.configure(remoteCall, characterId)
   const created = await remoteCall('eleckoiConversations/create', { input: { title: 'Example chat',
-    ...(chatOnlyMode ? { metadata: { characterId } } : {}) } })
+    metadata: { characterId } } })
   await remoteCall('eleckoiConversationModels/select', { conversationId: created.conversation.id,
     selection: { provider, model: 'example-model' } })
   await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === '消息')?.click()`)
-  const conversationLabel = chatOnlyMode ? 'Synthetic character' : 'Example chat'
+  const conversationLabel = 'Synthetic character'
   await waitFor(`Array.from(document.querySelectorAll('.conversation-main b')).some(node => node.innerText === ${JSON.stringify(conversationLabel)})`, 'Synthetic conversation did not appear')
   await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('.conversation-main b')).find(node => node.innerText === ${JSON.stringify(conversationLabel)}).click()`)
   await waitFor(`document.querySelector('[data-composer-input][contenteditable="true"]') !== null`, 'Synthetic conversation did not open')
@@ -772,7 +822,7 @@ async function main() {
       await window.webContents.executeJavaScript(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`)
       writeFileSync(join(directory, `${theme}.png`), (await window.webContents.capturePage()).toPNG())
     }
-    await window.loadURL('about:blank')
+    await unloadClient()
     await host.close()
     host = new DshDesktopPluginHost(hostOptions)
     ready = await host.start()
@@ -1026,6 +1076,13 @@ async function main() {
   }
   const checkRightbar = async label => {
     const clickControl = async selector => {
+      // A mounted button may still be sliding in with the conversation. Wait for its actual hit target.
+      await waitFor(`(() => {
+        const button = document.querySelector(${JSON.stringify(selector)})
+        if (!button) return false
+        const box = button.getBoundingClientRect()
+        return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+      })()`, 'Right sidebar control did not enter the viewport: ' + label)
       const point = await window.webContents.executeJavaScript(`(() => {
         const button = document.querySelector(${JSON.stringify(selector)}), box = button.getBoundingClientRect();
         const x = box.x + box.width / 2, y = box.y + box.height / 2, hit = document.elementFromPoint(x, y);
@@ -1085,7 +1142,7 @@ async function main() {
     await window.webContents.executeJavaScript(`document.querySelector('button[aria-label="发送消息"]').click()`)
     await waitFor(`document.body.innerText.includes('Synthetic regenerated reply 3') && !document.querySelector('button[aria-label="停止生成"]')`, 'Third input did not settle')
   }
-  await window.loadURL('about:blank')
+  await unloadClient()
   await host.close()
   host = new DshDesktopPluginHost(hostOptions)
   ready = await host.start()
@@ -1269,7 +1326,11 @@ main().catch(error => { process.stderr.write(`${error.stack || error}\n`); faile
   try {
     updateProbe?.dispose()
     await disposeNative?.()
-    if (window && !window.isDestroyed()) await window.loadURL('about:blank')
+    if (window && !window.isDestroyed()) await unloadClient()
+    if (droppedRequests.length) {
+      failed = true
+      process.stderr.write('Dropped Host requests:\n' + droppedRequests.join('\n') + '\n')
+    }
     window?.destroy()
     await host?.close()
     disposeMedia?.()

@@ -211,7 +211,7 @@ describe('preset list consistency', () => {
       expect(html).toContain(entry.title);
       expect(html).toContain(label);
       expect(html).toContain(`${entry.content.length} 字符`);
-      expect(html).toMatch(/<\/header><div class="setting-writing-board">/);
+      expect(html).toContain('</header><div class="setting-writing-board editor-input-surface">');
       expect(html).not.toContain('setting-editor-tools');
     }
     const [hiddenNode, compactionNode] = treeNodes({ ...preset, entries: [hidden, compaction] });

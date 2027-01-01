@@ -81,7 +81,7 @@ export function loadNodeHostConfiguration(configPath: string): NodeHostConfigura
   const runtime = JSON.parse(readFileSync(join(resourceRoot, 'runtime-manifest.json'), 'utf8'))
   const installed = require('@deepseek-ai/dsh/package.json') as { version: string }
   if (runtime.schemaVersion !== 1 || runtime.upstream?.version !== installed.version
-    || runtime.upstream?.commit !== 'a27af8b2726eccfcbdbffc1c79b5100248bb81bc') {
+    || runtime.upstream?.commit !== '29eacede0b60be1d4943f53ab40854d55a207ffd') {
     throw new DesktopError(ELECKOI_FAILURE_CODES.dataLegacyMismatch, 'Android Host resources do not match the locked DSH installation', { what: 'Android Host 资源清单', expected: '与锁定的 DSH 安装一致' })
   }
   return result
@@ -105,7 +105,7 @@ export function preparePluginHost(paths: NodeHostConfiguration): PreparedPluginH
     '- id: workspace-controller', '  config:', `    documentsDirectory: ${JSON.stringify(paths.workspaceRoot)}`,
     // General owns settings.general.item, including the mobile locale and font controls.
     ...['desktop-product-telemetry', 'product-analytics', 'ui-layout', 'ui-sidebar',
-      'ui-settings-models', 'directory-picker'].flatMap(id => [`- id: ${id}`, '  disabled: true']),
+      'directory-picker'].flatMap(id => [`- id: ${id}`, '  disabled: true']),
     // Android ships without Office conversion or the packaged Office skill.
     '- id: office-kit', '  disabled: true',
     '- id: skill-office', '  disabled: true',

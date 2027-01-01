@@ -2,7 +2,7 @@ import { localizeUiCopy } from "../../../app/i18n/productCopy.js";
 import { useProductTranslation } from "../../../app/i18n/ProductLocaleContext.jsx";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRightIcon, TrashIcon } from "../../../ui/icons/index.jsx";
+import { ChevronRightIcon, PlusIcon, TrashIcon } from "../../../ui/icons/index.jsx";
 import { SidebarSectionHeader } from "../../../ui/ui/SidebarSectionHeader.jsx";
 import { SidebarScrollArea } from "../../../ui/ui/SidebarScrollArea.jsx";
 import { useCatalogSlots } from "../../../ui/ui/CatalogSlotsContext.jsx";
@@ -77,46 +77,51 @@ export function ModelProviderSidebar({
 
   const fallback = (
     <aside className="model-config-sidebar">
-      <div className="model-sidebar-tools" ref={createMenuRef}>
-        <SidebarSectionHeader title={tUi("模型")} value={query} onValueChange={setQuery}
-          placeholder={tUi("搜索模型配置名称")} searchLabel={tUi("搜索模型配置")} createLabel={tUi("新建模型配置")}
-          createExpanded={createMenuOpen} onCreatePointerDown={(event) => event.stopPropagation()}
-          onCreate={(event) => { event.stopPropagation(); setCreateMenuOpen((current) => !current); }}
-          onSearchFocus={() => setCreateMenuOpen(false)} />
-        {createMenuOpen ? (
-          <div className="model-provider-create-menu" role="menu" aria-label={tUi("新建模型配置")}>
-            <button type="button" role="menuitem" onClick={() => { setCreateMenuOpen(false); onCreate('custom'); }}>
-              <ProviderLogo provider={createProviderItems.find(item => item.id === 'custom')} className="model-create-provider-icon" />
-              <b>{tUi("自定义提供商")}</b>
-            </button>
-            <div className="model-provider-create-group">
-              <span>{tUi("内置提供商")}</span>
-              <select aria-label={tUi("从 DSH 目录选择")} value="" onChange={event => { if (event.target.value) { onCreate(event.target.value); setCreateMenuOpen(false); } }}>
-                <option value="" disabled>{tUi("从 DSH 目录选择")}</option>
-                {builtinProviderItems(builtinProviders).map(route => <option key={route.provider} value={route.provider}>{route.displayName || route.provider}</option>)}
-              </select>
-            </div>
-            {createGroups.filter(section => section.id === 'image').map((section) => (
-              <div className="model-provider-create-group" key={section.id}>
-                <span>{section.label}</span>
-                {section.items.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setCreateMenuOpen(false);
-                      onCreate(item.id);
-                    }}
-                  >
-                    <ProviderLogo provider={item} className="model-create-provider-icon" />
-                    <b>{item.label}</b>
-                  </button>
-                ))}
+      <div className="model-sidebar-tools">
+        <div className="sidebar-library-create" ref={createMenuRef}>
+          <button type="button" data-dsh-control aria-label={tUi("新建模型配置")} aria-haspopup="menu" aria-expanded={createMenuOpen}
+            onPointerDown={event => event.stopPropagation()}
+            onClick={event => { event.stopPropagation(); setCreateMenuOpen(current => !current); }}>
+            <PlusIcon /><span>{tUi("新建模型配置")}</span>
+          </button>
+          {createMenuOpen ? (
+            <div className="model-provider-create-menu" role="menu" aria-label={tUi("新建模型配置")}>
+              <button type="button" role="menuitem" onClick={() => { setCreateMenuOpen(false); onCreate('custom'); }}>
+                <ProviderLogo provider={createProviderItems.find(item => item.id === 'custom')} className="model-create-provider-icon" />
+                <b>{tUi("自定义提供商")}</b>
+              </button>
+              <div className="model-provider-create-group">
+                <span>{tUi("内置提供商")}</span>
+                <select aria-label={tUi("从 DSH 目录选择")} value="" onChange={event => { if (event.target.value) { onCreate(event.target.value); setCreateMenuOpen(false); } }}>
+                  <option value="" disabled>{tUi("从 DSH 目录选择")}</option>
+                  {builtinProviderItems(builtinProviders).map(route => <option key={route.provider} value={route.provider}>{route.displayName || route.provider}</option>)}
+                </select>
               </div>
-            ))}
-          </div>
-        ) : null}
+              {createGroups.filter(section => section.id === 'image').map((section) => (
+                <div className="model-provider-create-group" key={section.id}>
+                  <span>{section.label}</span>
+                  {section.items.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setCreateMenuOpen(false);
+                        onCreate(item.id);
+                      }}
+                    >
+                      <ProviderLogo provider={item} className="model-create-provider-icon" />
+                      <b>{item.label}</b>
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        <SidebarSectionHeader compact title={tUi("模型")} value={query} onValueChange={setQuery}
+          placeholder={tUi("搜索模型配置名称")} searchLabel={tUi("搜索模型配置")}
+          onSearchFocus={() => setCreateMenuOpen(false)} />
         <FailureAlert failure={sortError} context={tUi("保存显示偏好失败。")} className="model-parameter-error" />
       </div>
       <SidebarScrollArea className="model-config-list">

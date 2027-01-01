@@ -18,9 +18,8 @@
 
 .model-provider-create-menu {
   position: absolute;
-  top: calc(100% - 2px);
-  right: 10px;
-  left: 10px;
+  top: calc(100% + 4px);
+  inset-inline: 0;
   z-index: 92;
   display: grid;
   gap: 2px;
@@ -130,7 +129,7 @@
 }
 
 .model-group-block:first-child {
-  margin-top: 8px;
+  margin-top: 1px;
 }
 
 .model-group-block.future {
@@ -188,8 +187,8 @@ button.model-group-row:hover {
 }
 
 .model-group-toggle {
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
   width: 18px;
   height: 18px;
   flex: none;

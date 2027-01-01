@@ -87,7 +87,9 @@ it('drags saved configurations within a group, keeps the selection, and restores
   expect(names()).toEqual(['Second', 'First', 'Image']);
   expect(row('First').classList.contains('active')).toBe(true);
 
-  const search = container.querySelector('[aria-label="搜索模型配置"]');
+  await act(async () => container.querySelector('button[aria-label="搜索模型配置"]').click());
+  const search = container.querySelector('input[aria-label="搜索模型配置"]');
+  expect(document.activeElement).toBe(search);
   await change(search, 'First');
   expect(row('First').draggable).toBe(false);
   await act(async () => root.unmount()); container.remove();
@@ -203,7 +205,9 @@ describe('model configuration form', () => {
   it('creates separate custom and drawing configurations from the menu', async () => {
     const config = draft();
     await mount({ config, configs: [config] });
-    await act(async () => container.querySelector('[aria-label="新建模型配置"]').click());
+    const create = container.querySelector('button[aria-label="新建模型配置"]');
+    expect(create.textContent.trim()).toBe('新建模型配置');
+    await act(async () => create.click());
     const menu = container.querySelector('.model-provider-create-menu');
     expect([...menu.querySelectorAll('[role="menuitem"]')].map(item => item.textContent.trim())).toEqual(['自定义提供商', 'OpenAI Images', 'NovelAI']);
     await act(async () => menu.querySelector('[role="menuitem"]').click());

@@ -2,7 +2,7 @@
 
 # ElecKoi 插件开发接口总表
 
-本表从桌面运行清单与各 bundle 的 `package.json.eleckoi.developerInterfaces` 生成。DSH 基准为 `0.4.0-rc.1`，提交 `a27af8b2726eccfcbdbffc1c79b5100248bb81bc`。
+本表从桌面运行清单与各 bundle 的 `package.json.eleckoi.developerInterfaces` 生成。DSH 基准为 `0.4.0-rc.2`，提交 `29eacede0b60be1d4943f53ab40854d55a207ffd`。
 
 当前共 **17 个 bundle、142 个开发接口**：90 个界面插槽、24 个服务、0 个事件、6 个贡献点、22 个 Remote 合同。
 

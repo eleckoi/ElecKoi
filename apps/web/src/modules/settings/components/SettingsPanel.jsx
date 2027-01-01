@@ -1,7 +1,7 @@
 import { localizeUiCopy } from "../../../app/i18n/productCopy.js";
 import { useProductTranslation } from "../../../app/i18n/ProductLocaleContext.jsx";
 import { useEffect, useState } from "react";
-import { ChatText, Info, Monitor, Palette, SlidersHorizontal } from "../../../ui/icons/interfaceIcons.jsx";
+import { ChatText, Info, Monitor, Palette, SlidersHorizontal, Stack } from "../../../ui/icons/interfaceIcons.jsx";
 import { ProfileIcon } from "../../../ui/icons/index.jsx";
 import { avatarSetFromPersona, AvatarManagerEditor } from "../../../ui/ui/AvatarSlotsEditor.jsx";
 import { ProfileSettingsView } from './ProfileSettingsView.jsx';
@@ -21,7 +21,7 @@ const pages = [
   { id: "about", label: "关于 ElecKoi", icon: Info },
 ];
 
-export function UserProfileSettings({ persona, onUpdateUserProfile, renderUserProfileEditor, renderProfile, renderAvatarManager, autoSave = false }) {
+export function UserProfileSettings({ persona, onUpdateUserProfile, renderUserProfileEditor, renderProfile, renderAvatarManager, account, autoSave = false }) {
   const tUi = useProductTranslation();
   const displayName = persona?.user_name || tUi("你");
   const [name, setName] = useState(displayName);
@@ -100,7 +100,7 @@ export function UserProfileSettings({ persona, onUpdateUserProfile, renderUserPr
   }
 
   const fallback = (
-    <ProfileSettingsView name={name} avatars={avatars} saving={autoSave ? autosave.saving : saving} message={message}
+    <ProfileSettingsView account={account} name={name} avatars={avatars} saving={autoSave ? autosave.saving : saving} message={message}
       onSave={saveProfile} onManageAvatars={setEditingAvatars}
       onRetry={() => autosave.flush()} onNameBlur={() => autoSave && autosave.flush()}
       onNameChange={(next, composing = false) => { setName(next); setMessage(''); autosave.stage({ name: next }, { composing }); }} />
@@ -158,7 +158,7 @@ export function SettingsPanel({
     ...localizeUiCopy(pages, tUi),
     ...settingsSections.map((section) => ({
       id: `dsh:${section.id}`, label: section.label,
-      icon: section.id === "remote-connection" ? Monitor : SlidersHorizontal,
+      icon: section.id === "auxiliary-model" ? Stack : section.id === "remote-connection" ? Monitor : SlidersHorizontal,
     })),
   ];
 
@@ -182,7 +182,7 @@ export function SettingsPanel({
   const mainPanel = (
     <section className="app-settings-content">
       {page === "profile" ? (
-        <UserProfileSettings autoSave persona={persona} onUpdateUserProfile={onUpdateUserProfile} renderUserProfileEditor={renderUserProfileEditor} />
+        <UserProfileSettings autoSave account={renderSettingsSection?.({ id: 'account' })} persona={persona} onUpdateUserProfile={onUpdateUserProfile} renderUserProfileEditor={renderUserProfileEditor} />
       ) : page === "chat" ? (
         <ChatDisplaySettings
           renderLanguageSettings={renderLanguageSettings}

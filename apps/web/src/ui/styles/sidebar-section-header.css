@@ -1,3 +1,38 @@
+:is(.character-home-create, .sidebar-library-create) {
+  position: relative;
+  margin: 4px 12px 0;
+}
+
+/* Match the expanded DSH sidebar New Session button. */
+:is(.character-home-create, .sidebar-library-create) > button {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 38px;
+  padding: 8px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-button-elevated-fill);
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+}
+
+:is(.character-home-create, .sidebar-library-create) > button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+@media (hover: hover) {
+  :is(.character-home-create, .sidebar-library-create) > button:hover:not(:disabled) {
+    background: var(--dsw-alias-button-floating-hover);
+  }
+}
+
 .sidebar-section-header { flex: none; min-width: 0; margin: 12px; }
 .sidebar-section-controls { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .sidebar-section-search { position: relative; flex: 1; min-width: 0; }
@@ -6,8 +41,9 @@
 .sidebar-section-search-field input::-webkit-search-cancel-button { display: none; }
 .sidebar-section-search-clear { position: absolute; right: 2px; top: 2px; }
 
+/* Match the preset tabs, including while the compact search field is open. */
 .sidebar-section-header.is-compact .sidebar-section-controls {
-  min-height: 32px;
+  min-height: 36px;
   gap: 4px;
 }
 

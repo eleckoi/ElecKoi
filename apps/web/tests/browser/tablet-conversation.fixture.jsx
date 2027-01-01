@@ -9,8 +9,6 @@ import { createNativeConversationPresentation } from '../helpers/NativeConversat
 import { agentNamePreview, messages, previewActions } from './tablet-layout-model.fixture.jsx';
 import { TabletRightbarExpand } from './tablet-rightbar.fixture.jsx';
 import { AgentPresetLabel } from '@deepseek-ai/dsh-client-ui-agent-preset/src/client/AgentPresetLabel.tsx';
-import { SubagentCatalogAction } from '@deepseek-ai/dsh-client-ui-subagent/src/client/SubagentHeaderLineage.tsx';
-import { zh as subagentZh } from '@deepseek-ai/dsh-client-ui-subagent/src/client/locales.ts';
 import { ModelSelect } from '@deepseek-ai/dsh-client-ui-model-selection/src/client/ModelSelect.tsx';
 import { zh as modelZh } from '@deepseek-ai/dsh-client-ui-model-selection/src/client/locales.ts';
 import { TrajectoryView } from '@deepseek-ai/dsh-client-ui-trajectory/src/client/TrajectoryView.tsx';
@@ -70,11 +68,8 @@ function Conversation({ component: Component, props }) {
     dshConversation={{ activeView, selectView, tabs: [{ id: 'chat', label: '对话' }, { id: 'trajectory', label: '轨迹' }], renderView: noop,
       renderEntryActions: onDismiss => <EntryMenuContent region="conversation" entries={empty} onOpen={selectView} onPinnedChange={noop} onDismiss={onDismiss}
         usePluginNavigation={hook(true)} browsePlugins={()=>previewActions.push({action:'plugins.browse'})} createPlugin={()=>previewActions.push({action:'plugins.create'})} t={dictionary(entryZh)} renderFactorySlot={()=>null} />,
-      renderHeaderActions: () => <><AgentPresetLabel sessionId="tablet-runtime" useSessions={hook(sessions)}
-        useAgentPresets={hook({ options: [{ id: 'synthetic-preset', name: '合成扮演预设' }] })} load={async()=>{}} t={key=>key} />
-        <SubagentCatalogAction sessionId="tablet-runtime" useSession={hook(session)} useSessions={hook(sessions)} useSessionStatus={hook(new Map())}
-          useProjection={(_key, select) => select?.(undefined)} useFooterAvailable={hook(false)} prepareCatalog={async()=>{}} refreshProjection={noop}
-          openChild={noop} openChildAside={noop} renderSlot={()=>null} t={dictionary(subagentZh)} /></> }}
+      renderHeaderActions: () => <AgentPresetLabel sessionId="tablet-runtime" useSessions={hook(sessions)}
+        useAgentPresets={hook({ options: [{ id: 'synthetic-preset', name: '合成扮演预设' }] })} load={async()=>{}} t={key=>key} /> }}
     renderRoleplaySlot={(name, owner) => name === 'eleckoi.roleplay.conversation.composer.bar' ? <NativeComposer {...owner} />
       : name === 'eleckoi.roleplay.conversation.header.corner' ? <TabletRightbarExpand />
       : name === 'eleckoi.roleplay.header.menu' ? <button type="button" role="menuitem" onClick={owner.onOpen}>自定义背景</button>

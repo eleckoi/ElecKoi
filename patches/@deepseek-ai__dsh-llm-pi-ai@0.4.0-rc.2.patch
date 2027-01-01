@@ -1,13 +1,17 @@
 diff --git a/lib/index.js b/lib/index.js
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -657,1 +657,5 @@
+@@ -655,6 +655,10 @@
+ 		}
+ 		configured[field] = value;
+ 	}
 +	// RETIRE WHEN: DSH/pi-ai emits strict:false for ordinary Responses tools by default.
 +	// Permit the wire flag, not strict sampling. Preserve explicit endpoint and catalog exclusions.
 +	if (api === "openai-responses" && configured.supportsStrictMode === void 0 && (base?.api !== api || base.compat?.supportsStrictMode === void 0))
 +		configured.supportsStrictMode = true;
--	if (Object.keys(configured).length === 0) return {};
-+	if (Object.keys(configured).length === 0) return {};
+ 	if (Object.keys(configured).length === 0) return {};
+ 	return { compat: {
+ 		...base?.api === api ? base.compat : void 0,
 @@ -2205,6 +2209,7 @@
  						lastResponse = response;
  					},

@@ -76,7 +76,7 @@ function NativeFrame() {
     const title = items.find(item => item.id === view.navigation.selectedPanelId)?.label || '设置';
     return <div className="mobile-root-page"><MobileHeader title={title} /><div className="mobile-scroll" /></div>;
   }, [view.navigation.selectedPanelId]);
-  return <AppFrame actions={layout.actions} useStore={useStore} usePanelInfo={usePanelInfo}
+  return <AppFrame useSidebarOccupied={select => select(true)} actions={layout.actions} useStore={useStore} usePanelInfo={usePanelInfo}
     useSessions={select => select({ byId: {} })} useFoldedLandscape={select => select(false)} t={key => key} renderSlot={renderSlot} />;
 }
 function Fixture() {

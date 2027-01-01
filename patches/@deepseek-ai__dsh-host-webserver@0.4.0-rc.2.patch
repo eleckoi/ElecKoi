@@ -1,0 +1,19 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -525,7 +525,14 @@
+ 		};
+ 		const tls = this.tlsConfig;
+ 		await this.ctx.effect(async () => {
+-			if (tls === void 0) this.server = createServer(listener);
++			if (tls === void 0) {
++				// RETIRE WHEN: upstream protects loopback requests queued during plugin reload.
++				// Drop this patch and its stall test once the desktop plugin probe passes under load.
++				// Node checks expired idle timers before polling queued data after a long sync scan.
++				// Only extend the internal grace period. The advertised idle timeout stays unchanged.
++				const desktop = process.versions.electron && isLoopbackHost(this.config.host);
++				this.server = desktop ? createServer({ keepAliveTimeoutBuffer: 30_000 }, listener) : createServer(listener);
++			}
+ 			else {
+ 				const certFile = resolve(tls.certFile);
+ 				const keyFile = resolve(tls.keyFile);

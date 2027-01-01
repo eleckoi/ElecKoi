@@ -131,8 +131,6 @@ export class DshDesktopPluginHost {
       '- insert:',
       '    - id: eleckoi-client-mobile',
       '      name: "@eleckoi/dsh-client-mobile"',
-      '- id: ui-settings-models',
-      '  disabled: true',
       ''
     ].join('\n'))
     const child = spawn(this.options.executablePath, [

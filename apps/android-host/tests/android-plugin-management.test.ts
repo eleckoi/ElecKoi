@@ -24,7 +24,7 @@ describe('Android required surface and optional bundle management', () => {
       const bundles = await ctx.pluginManager.listBundles({ names: [connectors, ...other] })
       const byName = new Map(bundles.map(bundle => [bundle.name, bundle]))
       for (const name of [connectors, ...other]) {
-        expect(byName.get(name)).toMatchObject({ availability: 'installation', version: '0.4.0-rc.1',
+        expect(byName.get(name)).toMatchObject({ availability: 'installation', version: '0.4.0-rc.2',
           official: true, enabled: false })
         expect(byName.get(name)?.error).toBeUndefined()
       }

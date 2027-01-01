@@ -1,3 +1,4 @@
+import { dshBrowserClientModules } from '../../../../tests/helpers/dshTestClientModules.mjs';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -13,7 +14,7 @@ const { build } = createRequire(require.resolve('vite/package.json'))('esbuild')
 it('separates the brand from caption controls and keeps the same menu when collapsing', async () => {
   const directory = await mkdtemp(resolve(tmpdir(), 'eleckoi-caption-layout-'));
   try {
-    await build({entryPoints:['apps/web/tests/browser/window-caption.fixture.jsx'],outfile:resolve(directory,'fixture.js'),
+    await build({plugins:[dshBrowserClientModules],entryPoints:['apps/web/tests/browser/window-caption.fixture.jsx'],outfile:resolve(directory,'fixture.js'),
       bundle:true,format:'iife',jsx:'automatic',alias:{'@shared':resolve('packages/shared/src')},
       loader:{'.woff2':'file','.woff':'file','.ttf':'file','.png':'file'},logLevel:'silent'});
     await build({stdin:{contents:'import { installWindowsMenu } from "./apps/desktop/src/preload/windowsMenu.ts"; import { installWindowsAppearance } from "./apps/desktop/src/preload/windowsAppearance.ts"; installWindowsMenu(); installWindowsAppearance();',resolveDir:process.cwd()},

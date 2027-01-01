@@ -90,6 +90,6 @@
   },
   "description": "ElecKoi 产品数据的 DSH Host Cordis 服务。",
   "engines": {
-    "dsh": "0.4.0-rc.1"
+    "dsh": "0.4.0-rc.2"
   }
 }

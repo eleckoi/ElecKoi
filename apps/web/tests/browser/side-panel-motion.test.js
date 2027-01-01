@@ -1,3 +1,4 @@
+import { dshBrowserClientModules } from '../../../../tests/helpers/dshTestClientModules.mjs';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -11,7 +12,7 @@ const { build } = createRequire(require.resolve('vite/package.json'))('esbuild')
 it('slides sidebar tracks natively and keeps interruption, resizing and reduced motion predictable', async () => {
   const directory = await mkdtemp(resolve(tmpdir(), 'eleckoi-sidebar-motion-'));
   try {
-    await build({entryPoints:['apps/web/tests/browser/window-caption.fixture.jsx'],outfile:resolve(directory,'fixture.js'),
+    await build({plugins:[dshBrowserClientModules],entryPoints:['apps/web/tests/browser/window-caption.fixture.jsx'],outfile:resolve(directory,'fixture.js'),
       bundle:true,format:'iife',jsx:'automatic',alias:{'@shared':resolve('packages/shared/src')},define:{'process.env.DSH_CLIENT_TITLE':'"ElecKoi"'},
       loader:{'.woff2':'file','.woff':'file','.ttf':'file','.png':'file'},logLevel:'silent'});
     const htmlPath=resolve(directory,'fixture.html'),reportPath=resolve(directory,'report.json');

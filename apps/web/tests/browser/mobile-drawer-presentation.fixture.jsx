@@ -18,7 +18,7 @@ function Fixture(){
   const change=next=>{setPanel(next);if(layout.getSnapshot().layoutInfo.narrowExpanded)layout.actions.toggleSidebar();};
   return <MainPageContext.Provider value={{registerBackHandler:()=>noop}}>
     <main className="mobile-shell" data-drawer-present={shown} style={{height:'100dvh'}}>
-      <section className="mobile-page-seat"><AppFrame actions={layout.actions} useStore={useStore} usePanelInfo={select=>select({activePanelId:panel})}
+      <section className="mobile-page-seat"><AppFrame useSidebarOccupied={select => select(true)} actions={layout.actions} useStore={useStore} usePanelInfo={select=>select({activePanelId:panel})}
         useSessions={select=>select({byId:{}})} useFoldedLandscape={select=>select(false)} t={key=>key} renderSlot={(name,owner)=>name==='sidebar'?
           <aside className="mobile-drawer official-mobile-sidebar" aria-label="侧边导航"><SidebarContent expanded compactAccount activeSection={panel}
             navigationItems={[{id:'extension-panel',label:'合成插件',icon:'extension'}]} onSectionChange={change} onNavigationAction={change}

@@ -1,42 +1,25 @@
+import { dshBrowserClientModules } from '../../../../tests/helpers/dshTestClientModules.mjs';
 import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createHash } from 'node:crypto';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { browserThemeCss } from '../helpers/browserTheme.js';
 const require = createRequire(import.meta.url);
 const { context } = createRequire(require.resolve('vite/package.json'))('esbuild');
-async function dockkitSource() {
-  const version = require('@deepseek-ai/dsh-client-ui-sidebar-right/package.json').version;
-  const directory = resolve(`build/tablet-layout-check/support/dockkit-${version}`);
-  const source = resolve(directory, 'package/src/index.ts');
-  try { await readFile(source); return source; } catch {}
-  const metadata = await (await fetch(`https://registry.npmjs.org/@deepseek-ai%2fdsh-client-ui-dockkit/${version}`)).json();
-  const bytes = Buffer.from(await (await fetch(metadata.dist.tarball)).arrayBuffer());
-  if (metadata.dist.integrity !== `sha512-${createHash('sha512').update(bytes).digest('base64')}`) throw Error('Pinned dockkit integrity mismatch');
-  await mkdir(directory, { recursive: true });
-  const archive = resolve(directory, 'dockkit.tgz'); await writeFile(archive, bytes);
-  await promisify(execFile)('tar', ['-xzf', archive, '-C', directory], { windowsHide: true });
-  return source;
-}
-
 export async function buildTabletPreview({ watch = false, outdir = resolve('build/tablet-layout-check/preview') } = {}) {
   await mkdir(outdir, { recursive: true });
   const model = resolve('apps/web/tests/browser/tablet-layout-model.fixture.jsx');
-  const dockkit = await dockkitSource();
   const composerSource = await readFile(require.resolve('@deepseek-ai/dsh-client-ui-conversation/client'), 'utf8');
   const chatSource = await readFile(require.resolve('@deepseek-ai/dsh-client-ui-chat/client'), 'utf8');
   for (const source of [composerSource, chatSource]) if (source.split('return module.exports').length !== 2) throw Error('Locked DSH Client factory changed');
   const ctx = await context({ entryPoints: ['apps/web/tests/browser/tablet-layout.fixture.jsx'], outfile: resolve(outdir, 'fixture.js'), bundle: true,
     format: 'esm', jsx: 'automatic', jsxImportSource: 'eleckoi-native-jsx', alias: { '@shared': resolve('packages/shared/src'),
-      '@deepseek-ai/dsh-client-ui-dockkit': dockkit,
+      '@deepseek-ai/dsh-client-ui-dockkit/client': require.resolve('@deepseek-ai/dsh-client-ui-dockkit/src/client/index.ts'),
       clsx: createRequire(require.resolve('@deepseek-ai/dsh-client-ui-primitives/package.json')).resolve('clsx') },
     define: { 'process.env.NODE_ENV': '"production"', 'process.env.DSH_CLIENT_TITLE': '"ElecKoi"',
       'process.env.DSH_CLIENT_VERSION': 'undefined', 'process.env.DSH_CLIENT_COMMIT_HASH': 'undefined', 'process.env.DSH_CLIENT_GIT_DIRTY': '"false"' },
     loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file', '.png': 'file', '.jpg': 'file', '.svg': 'file' }, logLevel: 'warning',
-    plugins: [{ name: 'synthetic-data', setup(builder) {
+    plugins: [dshBrowserClientModules, { name: 'synthetic-data', setup(builder) {
       builder.onResolve({ filter: /^official-tablet-conversation$/ }, () => ({ path: 'conversation', namespace: 'tablet-native' }));
       builder.onLoad({ filter: /.*/, namespace: 'tablet-native' }, () => ({ resolveDir: process.cwd(), contents: `
         import * as React from 'react'; import * as jsxRuntime from 'react/jsx-runtime'; import * as ReactDOM from 'react-dom';

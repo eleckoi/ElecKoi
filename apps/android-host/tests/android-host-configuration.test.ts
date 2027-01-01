@@ -106,7 +106,11 @@ describe('Android Host resource admission', () => {
     expect(section).toHaveLength(1)
     expect(section[0]!.name).toBe('@deepseek-ai/dsh-client-ui-settings-general')
     expect(section[0]!.disabled).not.toBe(true)
-    for (const id of ['ui-layout', 'ui-sidebar', 'ui-settings-models', 'directory-picker']) {
+    for (const id of ['ui-settings-account', 'ui-settings-models']) {
+      expect(entries.find(entry => entry.id === id)?.name).toBe(`@deepseek-ai/dsh-client-${id}`)
+      expect(entries.find(entry => entry.id === id)?.disabled).not.toBe(true)
+    }
+    for (const id of ['ui-layout', 'ui-sidebar', 'directory-picker']) {
       expect(entries.find(entry => entry.id === id)?.disabled).toBe(true)
     }
   })

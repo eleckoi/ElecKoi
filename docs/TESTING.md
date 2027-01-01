@@ -170,9 +170,13 @@ Vitest 默认最多两个工作进程，并保留文件隔离。一次只运行�
 
 ## 热路径人工复查
 
-- **轨迹滚动**。基线为 DSH `0.4.0-rc.1`。在隔离桌面探针 `scripts/probe-eleckoi-desktop-client.cjs` 中分别运行 `--chat-only --core-actions-check` 和 `--studio-rightbar-check`。缩短窗口后检查官方轨迹表能从顶部滚到末行，表底与输入框顶部对齐，切回对话后继续操作。用 `mobile-studio-layout-browser.test.js` 检查移动布局。升级时复查官方视图的伸缩方向、输入框占位和滚动节点，避免外层裁切或重复留空。无需给回复片段或滚轮事件追加测量。
+- **账号与辅助模型**。基线为 DSH `0.4.0-rc.2`。构建 Web 和对应 Host 后，用 Electron 执行 `scripts/probe-eleckoi-desktop-client.cjs --account-auxiliary-check`，加 `--android-client` 走手机页面与 Android Host。隔离服务模拟授权，取消再登录，每次尝试只允许打开一次浏览器，检查登录退出前后的本地头像与昵称。凭据写入与登录完成只查一次余额，校验用量和充值链接、返回时的刷新次数及赠金显隐。桌面以预设为参照核对三页侧栏首组间距和箭头缩进。辅助模型复用官方设置和模型目录订阅，避免为资料输入或页面更新重新列举提供商和凭据。检查窄屏菜单、保存后重进和恢复自动。此测试拦截外部浏览器跳转，不能代替真机系统浏览器授权。
 
-- **角色回复跟随滚动**。基线为 DSH `0.4.0-rc.1`。在角色对话底部发送和重新生成多屏回复，检查生成中的 `turn-process` 行随正文换行撑高，末行位于输入框状态行上方。沿用官方消息列的尺寸观察，等高片段不额外测量或写滚动位置。上翻阅读时不强制回底。用 `composer-scroll-popovers` 的开合回合核对行高与状态行位置。
+- **PC 插件目录与本地连接**。基线为 DSH `0.4.0-rc.2`。在隔离配置下用 `pnpm exec electron scripts/probe-eleckoi-desktop-client.cjs --plugins-only` 逐项启用、冷启动再停用，检查同时发出的模型、凭据等请求有没有断连。`pnpm check:electron-dsh` 中的 `probe-dsh-plugin-reload.mjs` 单独阻塞测试进程 6.7 秒，断言复用连接上的 POST 只执行一次。连续读取同包的两种语言和图标，目录真实路径只计算一次。换包目录并重新加载后应多算一次并读到新内容。检查时保留每代解析表独立的路径映射，不能跨代缓存用户插件的文件内容。
+
+- **轨迹滚动**。基线为 DSH `0.4.0-rc.2`。在隔离桌面探针 `scripts/probe-eleckoi-desktop-client.cjs` 中分别运行 `--chat-only --core-actions-check` 和 `--studio-rightbar-check`。缩短窗口后检查官方轨迹表能从顶部滚到末行，表底与输入框顶部对齐，切回对话后继续操作。用 `mobile-studio-layout-browser.test.js` 检查移动布局。升级时复查官方视图的伸缩方向、输入框占位和滚动节点，避免外层裁切或重复留空。无需给回复片段或滚轮事件追加测量。
+
+- **角色回复跟随滚动**。基线为 DSH `0.4.0-rc.2`。在角色对话底部发送和重新生成多屏回复，检查生成中的 `turn-process` 行随正文换行撑高，末行位于输入框状态行上方。沿用官方消息列的尺寸观察，等高片段不额外测量或写滚动位置。上翻阅读时不强制回底。用 `composer-scroll-popovers` 的开合回合核对行高与状态行位置。
 
 - **Android 运行时解压**。复查基线为 `21a4325b` 工作区修订。准备运行资源后执行 `python apps/android/tests/runtime-archive/probe.py --serial 设备序列号`。对照四包叠加后的文件内容、权限与链接，检查解压进度只在约 1% 的步长和起止时跨 JNI 上报，不随文件数或写入块数线性增加。再次安装同一清单只读清单，不重读压缩包。用失败样本和中断回调检查未完成目录清理，保留旧版本和数据目录。
 

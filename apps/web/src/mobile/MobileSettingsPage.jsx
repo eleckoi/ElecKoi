@@ -3,7 +3,7 @@ import { useProductTranslation } from "../app/i18n/ProductLocaleContext.jsx";
 import { MobileSaveFeedback } from './MobileSaveFeedback.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { useMainPageView } from '../app/windows/MainPageContext.jsx';
-import { ArrowsOutLineVertical, BatteryFull, Bell, Browsers, ChartBar, ChatCenteredText, ChatCircleDots, Check, Clock, Cpu, DownloadSimple, Image, Info, ListNumbers, Microphone, Palette, Shield, SlidersHorizontal, Tabs, TextT, UserCircle } from '../ui/icons/interfaceIcons.jsx';
+import { ArrowsOutLineVertical, BatteryFull, Bell, Browsers, ChartBar, ChatCenteredText, ChatCircleDots, Check, Clock, Cpu, DownloadSimple, Image, Info, ListNumbers, Microphone, Palette, Shield, SlidersHorizontal, Stack, Tabs, TextT, UserCircle } from '../ui/icons/interfaceIcons.jsx';
 import { Avatar } from '../ui/ui/Avatar.jsx';
 import { TunerSliderRow } from '../ui/ui/TunerSliderRow.jsx';
 import { UnsavedChangesDialog } from '../ui/ui/UnsavedChangesDialog.jsx';
@@ -73,6 +73,7 @@ function ProfileEditor({ owner, onBack }) {
         <Avatar src={owner.profile.avatars.circle} name={owner.profile.name || tUi("你")} />
       </button>
       <div className="mobile-settings-card mobile-settings-field"><label><span>{tUi("名字")}</span><input aria-label={tUi("名字")} disabled={owner.saving} value={owner.profile.name} onChange={event => owner.onChange({ name: event.target.value })} /></label></div>
+      {view.renderSettingsSection?.({ id: 'account' })}
     </div>
     <UnsavedChangesDialog open={Boolean(pending)} title={tUi("保存用户资料？")} description={tUi("用户资料尚未保存。")} saving={owner.saving} error={owner.message === "saved" ? '' : owner.message}
       onCancel={() => setPending(null)} onDiscard={() => { const action = pending; setPending(null); action?.(); }}
@@ -271,7 +272,7 @@ export function MobileSettingsPage() {
         {view.renderLanguageSettings && <LanguageSettings renderLanguageSettings={view.renderLanguageSettings} />}
       </SettingsGroup>
       {(settingsSections.length > 0 || replyNotifications || backgroundRun || systemPermissions || exportDiagnostics) && <SettingsGroup title={tUi("应用")}>
-        {settingsSections.map(section => <SettingsRow key={section.id} icon={SlidersHorizontal} label={section.label} onClick={() => open(`dsh:${section.id}`)} />)}
+        {settingsSections.map(section => <SettingsRow key={section.id} icon={section.id === 'auxiliary-model' ? Stack : SlidersHorizontal} label={section.label} onClick={() => open(`dsh:${section.id}`)} />)}
         {replyNotifications && <SettingsRow icon={ChatCircleDots} label={tUi("回复完成通知")} onClick={() => open('notifications')} />}
         {backgroundRun && <SettingsRow icon={Cpu} label={tUi("后台运行")} onClick={() => open('background')} />}
         {systemPermissions && <SettingsRow icon={Shield} label={tUi("系统权限")} onClick={() => open('permissions')} />}

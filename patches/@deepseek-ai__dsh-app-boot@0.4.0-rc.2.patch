@@ -1,0 +1,56 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -1668,23 +1668,32 @@
+ 		return resolve(path);
+ 	}
+ }
+-function prefixes(path) {
++function prefixes(path, real = canonicalPath(path)) {
+ 	const configured = resolve(path) + sep;
+-	const canonical = canonicalPath(path) + sep;
++	const canonical = real + sep;
+ 	return canonical === configured ? [configured] : [configured, canonical];
+ }
+ function compileResolution(resolution) {
++	// RETIRE WHEN: upstream resolves each bundle importer once per generation; remove
++	// this patch and its path-count assertion after rechecking hot reload and plugin switches.
++	// Bundle rows resolve many locales and icons from one importer. Never carry its path across a reload.
++	const installationPaths = new Set();
++	const entries = new Map(resolution.entries.map((entry) => {
++		const realDir = canonicalPath(entry.packageDir);
++		if (entry.scope === "installation") {
++			for (const path of prefixes(entry.packageDir, realDir)) installationPaths.add(path);
++		}
++		return [entry.name, { ...entry, realDir }];
++	}));
+ 	return {
+-		entries: new Map(resolution.entries.map((entry) => [entry.name, {
+-			...entry,
+-			realDir: canonicalPath(entry.packageDir)
+-		}])),
++		entries,
++		bundleImporters: new Map(),
+ 		bundlePlugins: new Map((resolution.bundlePlugins ?? []).map((plugin) => [plugin.name, plugin.bundleDir])),
+ 		profilesDir: resolution.profilesDir,
+ 		profileDir: resolution.profileDir,
+ 		profilePaths: prefixes(resolution.profilesDir),
+ 		profile: resolution.profileDir === void 0 ? [] : prefixes(resolution.profileDir),
+-		installationPaths: [...new Set(resolution.entries.filter((entry) => entry.scope === "installation").flatMap((entry) => prefixes(entry.packageDir)))],
++		installationPaths: [...installationPaths],
+ 		linkedPaths: resolution.linkedRoots.flatMap((root) => prefixes(root.realPath)),
+ 		localPackageNames: new Set(resolution.localPackageNames),
+ 		esmRoutes: /* @__PURE__ */ new Map(),
+@@ -2119,7 +2128,11 @@
+ 		if (name === void 0 || layer.kind !== "profile" || !resolution.profile.includes(parent)) return void 0;
+ 		const bundleDir = resolution.bundlePlugins.get(name);
+ 		if (bundleDir === void 0) return void 0;
+-		const bundle = join(canonicalPath(bundleDir), "package.json");
++		let bundle = resolution.bundleImporters.get(bundleDir);
++		if (bundle === void 0) {
++			bundle = join(canonicalPath(bundleDir), "package.json");
++			resolution.bundleImporters.set(bundleDir, bundle);
++		}
+ 		const imported = this.routeUrl(request, pathToFileURL(bundle).href);
+ 		const state = imported === void 0 || imported.route.kind === "native" ? { route: {
+ 			kind: "native-after-interception",

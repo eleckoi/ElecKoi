@@ -1,6 +1,6 @@
 # ElecKoi 插件归属与接入清单
 
-本清单对照仓库锁定的 DSH `0.4.0-rc.1`（`a27af8b2726eccfcbdbffc1c79b5100248bb81bc`）。架构基准见 [DSH 桌面架构](DSH_DESKTOP_ARCHITECTURE.md)，当前跨端与数据边界决策见 [ADR 0017](adr/0017-dsh-remote-replaces-desktop-gateway.md)。
+本清单对照仓库锁定的 DSH `0.4.0-rc.2`（`29eacede0b60be1d4943f53ab40854d55a207ffd`）。架构基准见 [DSH 桌面架构](DSH_DESKTOP_ARCHITECTURE.md)，当前跨端与数据边界决策见 [ADR 0017](adr/0017-dsh-remote-replaces-desktop-gateway.md)。
 
 ## 只有一个对外插件系统
 

@@ -2,7 +2,7 @@
 
 # Host 完整服务参考
 
-DSH 基准：`0.4.0-rc.1`，提交 `a27af8b2726eccfcbdbffc1c79b5100248bb81bc`。
+DSH 基准：`0.4.0-rc.2`，提交 `29eacede0b60be1d4943f53ab40854d55a207ffd`。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

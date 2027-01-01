@@ -20,6 +20,15 @@ process.stdout.write(result.stdout)
 
 if (process.argv.includes('--startup-only')) process.exit(0)
 
+const reload = spawnSync(executable, [join(process.cwd(), 'scripts', 'probe-dsh-plugin-reload.mjs')], {
+  cwd: process.cwd(), env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', timeout: 30_000,
+})
+if (reload.status !== 0) {
+  process.stderr.write(reload.stderr || reload.stdout || 'Electron DSH plugin reload check failed.\n')
+  process.exit(reload.status ?? 1)
+}
+process.stdout.write(reload.stdout)
+
 const pluginHost = spawnSync(executable, [join(process.cwd(), 'scripts', 'probe-dsh-desktop-plugin-host.mjs')], {
   cwd: process.cwd(),
   env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },

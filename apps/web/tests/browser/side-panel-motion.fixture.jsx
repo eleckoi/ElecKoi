@@ -32,7 +32,7 @@ export function SidePanelMotionFixture() {
   }, []);
   return <main className="qq-shell main-window-shell official-frame-window" style={{ '--rail-column-width': '51px', '--dsh-windows-titlebar-height': '0px', '--ds-transition-duration-slow': '.3s', '--ds-ease-in-out': 'cubic-bezier(.4, 0, .2, 1)' }}>
     <div className="official-product-rail" />
-    <div className="official-native-frame"><AppFrame useStore={useStore} usePanelInfo={usePanelInfo} useSessions={useSessions} useFoldedLandscape={useFoldedLandscape}
+    <div className="official-native-frame"><AppFrame useSidebarOccupied={select => select(true)} useStore={useStore} usePanelInfo={usePanelInfo} useSessions={useSessions} useFoldedLandscape={useFoldedLandscape}
       actions={store.actions} renderSlot={renderSlot} t={key => key} /></div>
     <div className="main-window-controls"><WindowControls /></div>
   </main>;
