@@ -1,3 +1,5 @@
+import { mixesResultWithOperation } from '@eleckoi/dsh-client-roleplay/host/tool-result-access.mjs'
+
 /** Model-visible usage shared by discovery and failed calls; it never dispatches work. */
 export const creatorCallContract = {
   tool: 'eleckoi_call_capability',
@@ -32,10 +34,10 @@ export function creatorCallErrorContent(exec, result, capabilities) {
   if (!result.isError || exec.signal.aborted) return
   const args = exec.arguments && typeof exec.arguments === 'object' && !Array.isArray(exec.arguments) ? exec.arguments : {}
   const operation = capabilities.find(item => item.id === args.capability_id)
-  const mixed = Object.hasOwn(args, 'result') && Object.keys(args).some(key => key !== 'result')
+  const mixed = mixesResultWithOperation(args)
   const missingWriteArguments = operation?.effect === 'write' && args.arguments === undefined && !Object.hasOwn(args, 'result')
   const recovery = mixed
-    ? { reason: 'mixed_call_forms', operation_executed: false, next_step: '选择一种调用形式。普通操作删除 result 并按下列 inputSchema 填写 arguments；续读仅保留 result，使用已有溢出回执。' }
+    ? { reason: 'mixed_call_forms', operation_executed: false, next_step: '普通操作删除整个 result，不用占位值，按下列 inputSchema 填写 arguments；续读仅保留 result，使用已有溢出回执，不重复写入。' }
     : missingWriteArguments
       ? { reason: 'missing_write_arguments', operation_executed: false, next_step: '按下列 inputSchema 明确提供写入参数，不自动补业务内容。' }
       : { next_step: '先核对原错误及下列调用合同。读取可更正参数后重试；写入执行或提交状态不明时先读取实际状态，不自动重做写入。' }

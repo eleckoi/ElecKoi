@@ -1,7 +1,14 @@
 diff --git a/lib/index.js b/lib/index.js
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -2205,6 +2205,7 @@
+@@ -657,1 +657,5 @@
++	// RETIRE WHEN: DSH/pi-ai emits strict:false for ordinary Responses tools by default.
++	// Permit the wire flag, not strict sampling. Preserve explicit endpoint and catalog exclusions.
++	if (api === "openai-responses" && configured.supportsStrictMode === void 0 && (base?.api !== api || base.compat?.supportsStrictMode === void 0))
++		configured.supportsStrictMode = true;
+-	if (Object.keys(configured).length === 0) return {};
++	if (Object.keys(configured).length === 0) return {};
+@@ -2205,6 +2209,7 @@
  						lastResponse = response;
  					},
  					...options.temperature === void 0 ? {} : { temperature: options.temperature },
@@ -9,7 +16,7 @@ diff --git a/lib/index.js b/lib/index.js
  					...options.maxTokens === void 0 ? {} : { maxTokens: options.maxTokens },
  					...options.sessionId === void 0 ? {} : { sessionId: String(options.sessionId) },
  					signal: watchdog.signal,
-@@ -2607,45 +2608,58 @@
+@@ -2607,45 +2612,58 @@
  	if (request.baseURL === void 0 || request.baseURL.length === 0) throw new LlmError(`pi-ai ships no catalog for provider "${request.provider ?? ""}", so its models can only come from its endpoint; set a baseURL, or enter this provider's models by hand`, "DISCOVERY_FAILED");
  	const api = request.api ?? "openai-completions";
  	if (!LISTABLE_PROTOCOLS.has(api)) throw new LlmError(`pi-ai protocol "${api}" has no model listing this build can read; enter this provider's models by hand`, "DISCOVERY_UNSUPPORTED");

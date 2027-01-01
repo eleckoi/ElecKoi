@@ -6,7 +6,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import { requiredSettingCache } from './required-setting-cache.mjs'
 import { selectContextSettings } from './setting-selection-transforms.mjs'
 import { awaitTransform } from './ordered-transforms.mjs'
-import { readToolResult, resultReadParameter } from '@eleckoi/dsh-client-roleplay/host/tool-result-access.mjs'
+import { readerErrorContent, readToolResult, resultReadParameter } from '@eleckoi/dsh-client-roleplay/host/tool-result-access.mjs'
 import {
   ELECKOI_FAILURE_CODES,
   isCodedFailure,
@@ -116,7 +116,8 @@ function grepTool(ctx) {
 function readTool(ctx) {
   return defineTool({
     name: READ_SETTING_FILES,
-    description: '按完整路径读取当前可用的虚拟设定文件。已知准确路径时无需重新搜索。路径没有 .md 后缀，须使用目录给出的真实路径。缓存中的常驻必读返回编号与标题，其余条目返回正文。结果溢出时，只传 result 按提示续读。',
+    description: '按完整路径读取当前可用的虚拟设定文件。普通读取只传 paths，省略 result。已知准确路径时无需重新搜索。路径没有 .md 后缀，须使用目录给出的真实路径。缓存中的常驻必读返回编号与标题，其余条目返回正文。结果溢出时，只传 result 按提示续读。',
+    finalizeContent: readerErrorContent,
     parameters: { paths: { type: 'array', items: { type: 'string' }, description: '普通读取必填，与 result 二选一。读取必读清单时，一次传入 required_entries 中本轮未读或正文已变化的全部 path，含 cached_reference。' }, result: resultReadParameter },
     output: output(),
     async execute(args, exec) {

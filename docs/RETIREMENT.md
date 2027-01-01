@@ -312,6 +312,11 @@ Host 启动不再逐个修复旧请求上下文标记、补写旧角色聊天输
 
 升级依赖时按登记核对各段。移除已退役的段后更新锁文件。补丁全部退役后移除补丁文件及其登记。仍验证产品功能的回归继续使用。构建器依赖收集修正来自 [electron-builder 官方修复 #10323](https://github.com/electron-userland/electron-builder/pull/10323)。
 
+- **[Responses 工具可选字段](../patches/@deepseek-ai__dsh-llm-pi-ai@0.4.0-rc.1.patch)**
+  - 组装 `openai-responses` 模型兼容配置时，若端点、模型和同协议目录都未声明 `supportsStrictMode`，允许 pi-ai 给普通工具发送 `strict: false`。避免服务端按严格模式把普通参数和续读参数一起变为必填。
+  - **退役条件**　锁定的上游默认发送 `strict: false`，且显式禁用该字段的路由仍省略它。用 `tool-result-recovery.test.js` 的实际请求验证两种情况。
+  - **清理范围**　移除 `resolveModelCompat` 中的默认值补丁、工作区对应注释和仅针对该默认值的专项断言，更新锁文件。保留其他协议、业务纠错回归及独立的 topP 和模型分页补丁。
+
 - **[模型参数子页接入](../patches/@deepseek-ai__dsh-client-ui-model-selection@0.4.0-rc.1.patch)**
   - 打开模型菜单时，补丁向参数入口和官方详情子页提供当前选中的模型、进入子页及带草稿检查的返回操作。只影响菜单内的导航与焦点。
   - **退役条件**　锁定的官方模型菜单可直接传递当前模型并在返回或关闭前检查草稿。验证保存、取消、Escape 与焦点回到参数行后改接官方接口。

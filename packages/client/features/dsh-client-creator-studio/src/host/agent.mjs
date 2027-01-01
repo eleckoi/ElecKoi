@@ -70,7 +70,7 @@ export async function apply(ctx, config) {
         if (selected.size && operations.length !== selected.size) throw productFailure(ELECKOI_FAILURE_CODES.inputInvalid, '所选操作不属于这个能力组。', { field: 'operation_ids' })
         return { toolset, call_contract: creatorCallContract, operations: operations.map(operation => describeCreatorOperation(operation, args.include_schema !== false)) }
       } })))
-    disposers.push(ctx.tools.register(defineTool({ name: 'eleckoi_call_capability', description: '两种互斥形式：普通操作传 capability_id、arguments 和可选真实 character_id，业务参数来自 describe_toolset 默认返回的 inputSchema；只读省略 arguments 等同 {}，写操作必须明确提供。无参查询示例 {"capability_id":"character.list","arguments":{}}。续读仅传 result，路径来自已有溢出回执；没有回执先普通查询。两种形式不混用，续读不重复写入。',
+    disposers.push(ctx.tools.register(defineTool({ name: 'eleckoi_call_capability', description: '两种互斥形式：普通操作省略整个 result，传 capability_id、arguments 和可选真实 character_id，业务参数来自 describe_toolset 默认返回的 inputSchema；只读省略 arguments 等同 {}，写操作必须明确提供。无参查询示例 {"capability_id":"character.list","arguments":{}}。续读仅传 result，路径来自已有溢出回执；没有回执先普通查询。两种形式不混用，续读不重复写入。',
       parameters: { capability_id: { type: 'string', description: '普通操作的准确 id，来自 describe_toolset.operations，例如 character.create；续读时省略。' }, character_id: { type: 'string', description: '可选编辑目标。使用 character.list 返回的准确角色编号；省略时使用当前快捷定位角色，不要求预先绑定角色。current-preset／global 等目标种类不是角色编号；预设查询无需本字段。' }, arguments: { type: 'object', additionalProperties: true, description: '只包含所选操作 inputSchema 中的业务字段。只读省略时等同 {}，仍须满足必填字段；写操作必须明确提供。续读时省略。' }, result: resultReadParameter }, output,
       isConcurrencySafe: args => !Object.hasOwn(args, 'result') && parallelReads.has(args.capability_id),
       finalizeContent: (exec, result) => creatorCallErrorContent(exec, result, capabilities),

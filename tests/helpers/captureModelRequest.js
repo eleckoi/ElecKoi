@@ -6,7 +6,7 @@ import * as piAi from '@deepseek-ai/dsh-llm-pi-ai'
 import { createServer } from 'node:http'
 import { expect } from 'vitest'
 
-export async function captureSerializedRequest(api, request) {
+export async function captureSerializedRequest(api, request, compat) {
   const captured = []
   const server = createServer(async (incoming, response) => {
     const chunks = []
@@ -27,7 +27,7 @@ export async function captureSerializedRequest(api, request) {
       await ctx.plugin(DeepSeekAuth)
       await ctx.plugin(deepSeek, { baseURL, apiKeyEnv: 'SYNTHETIC_KEY', retryPolicy, models: [{ id: 'synthetic-wire-model' }] })
     } else {
-      await ctx.plugin(piAi, { providers: { [provider]: { baseURL, api, apiKeyEnv: 'SYNTHETIC_KEY', retryPolicy, models: [{ id: 'synthetic-wire-model' }] } } })
+      await ctx.plugin(piAi, { providers: { [provider]: { baseURL, api, compat, apiKeyEnv: 'SYNTHETIC_KEY', retryPolicy, models: [{ id: 'synthetic-wire-model' }] } } })
     }
     await Array.fromAsync(ctx.llm.stream({ provider, model: 'synthetic-wire-model', messages: request.messages, tools: request.tools,
       maxTokens: 128, signal: AbortSignal.timeout(10_000) }))

@@ -84,6 +84,7 @@ patchedDependencies:
   # RETIRE WHEN: official adapter forwards topP through both supported protocols.
   '@deepseek-ai/dsh-llm-deepseek@0.4.0-rc.1': patches/@deepseek-ai__dsh-llm-deepseek@0.4.0-rc.1.patch
   # RETIRE WHEN: official adapter forwards topP and follows all configured Google model-list pages.
+  # RETIRE WHEN: ordinary Responses tools send strict:false by default and honor explicit compat exclusions.
   '@deepseek-ai/dsh-llm-pi-ai@0.4.0-rc.1': patches/@deepseek-ai__dsh-llm-pi-ai@0.4.0-rc.1.patch
   # RETIRE WHEN: official call controls include topP and compare it in request identity.
   '@deepseek-ai/dsh-llm@0.4.0-rc.1': patches/@deepseek-ai__dsh-llm@0.4.0-rc.1.patch

@@ -1,6 +1,6 @@
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { describeVariableRuleFailure, variableDefaultValue, projectVariableState, reconcileVariableState, createVariableIdentities } from '@eleckoi/dsh-product-data/variables'
-import { readToolResult, resultReadParameter } from '@eleckoi/dsh-client-roleplay/host/tool-result-access.mjs'
+import { readerErrorContent, readToolResult, resultReadParameter } from '@eleckoi/dsh-client-roleplay/host/tool-result-access.mjs'
 import {
   ELECKOI_FAILURE_CODES,
   isCodedFailure,
@@ -131,7 +131,8 @@ function grepTool(ctx) {
 function readTool(ctx) {
   return defineTool({
     name: 'eleckoi_read_variables',
-    description: '按 JSON Pointer 读取当前回合变量，给出当前值、默认值、说明和完整更新规则。默认返回完整值，也可显式按子项或字符分页；大结果按溢出提示通过本入口续读。每轮先用变量 Glob 获取 required_variables 并读取这些必读变量；上轮读取不能代替本轮状态。修改前应先读并遵守作者规则。变量工具结果溢出时，只传 result 按提示续读全文或搜索结果文件。',
+    description: '按 JSON Pointer 读取当前回合变量，给出当前值、默认值、说明和完整更新规则。普通读取传 paths 和可选分页参数，省略 result。默认返回完整值，也可显式按子项或字符分页。每轮先用变量 Glob 获取 required_variables 并读取这些必读变量；上轮读取不能代替本轮状态。修改前应先读并遵守作者规则。变量工具结果溢出时，只传 result 按提示续读全文或搜索结果文件。',
+    finalizeContent: readerErrorContent,
     parameters: {
       paths: { type: 'array', items: { type: 'string' }, description: '普通读取必填：一个或多个完整变量 JSON Pointer 路径；与 result 二选一。可使用分页结果返回的精确子路径继续读取。' },
       result: resultReadParameter,

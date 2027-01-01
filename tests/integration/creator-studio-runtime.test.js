@@ -352,6 +352,13 @@ describe('AI creator studio official Agent integration', { timeout: 30_000 }, ()
     expect(f.projection.stateOf(f.handle.agent.session).characterId).toBe('')
     const preset = await execute({ capability_id: 'presetPrompts.glob' })
     expect(preset.isError, JSON.stringify(preset)).toBe(false)
+    const mixed = await execute({ capability_id: 'character.create', arguments: { name: '不得创建' },
+      result: { file_path: 'undefined', limit: 0, offset: 0, query: '' } })
+    expect(mixed.isError).toBe(true)
+    const { recovery } = JSON.parse(mixed.content.at(-1).text)
+    expect(recovery).toMatchObject({ reason: 'mixed_call_forms', operation_executed: false })
+    expect(recovery).not.toHaveProperty('ordinary_arguments')
+    expect(f.ctx.eleckoiProductData.readCharacters()).toEqual(before)
     for (const args of [{ capability_id: 'presetPrompts.read' }, { capability_id: 'character.list', arguments: null },
       { capability_id: 'character.list', arguments: [] }, { capability_id: 'character.create' }, { capability_id: 'character.create', arguments: {} }]) {
       const result = await execute(args)
@@ -423,7 +430,13 @@ describe('AI creator studio official Agent integration', { timeout: 30_000 }, ()
     expect(data.readSettingLibrary(f.character.id)).toEqual(original)
     expect(data.readSettingLibrary(newId).entries.some(item => item.content === body)).toBe(true)
     for (const api of ['deepseek_messages', 'openai-completions', 'openai-responses']) {
-      const wire = JSON.stringify(await captureSerializedRequest(api, f.requests[1]))
+      const request = await captureSerializedRequest(api, f.requests[1])
+      if (api === 'openai-responses') {
+        const tool = request.tools.find(t => t.name === 'eleckoi_call_capability')
+        expect(tool.strict).toBe(false)
+        expect(tool.parameters.required ?? []).toEqual([])
+      }
+      const wire = JSON.stringify(request)
       expect(wire).toContain('mixed_call_forms')
       expect(wire).toContain('call_example')
       expect(wire).toContain('presetPrompts.glob')

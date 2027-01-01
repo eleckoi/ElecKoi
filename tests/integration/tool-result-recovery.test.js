@@ -1244,6 +1244,67 @@ describe('Complete tool-result access', { timeout: 30_000 }, () => {
     expect(failure.message).toContain('无法解析')
   })
 
+  it.each(['settings', 'variables'])('recovers a placeholder result through the Agent loop for %s', async domain => {
+    const name = RESULT_READERS[domain]
+    const ordinary = domain === 'settings' ? { paths: ['角色基础设定/角色描述'] } : { paths: ['/指标'], offset: 0, limit: 1 }
+    const mixed = { ...ordinary, result: { file_path: 'undefined', limit: 0, offset: 0, query: '' } }
+    const f = await fixture({ stream: async function* (request, step) {
+      const args = step === 1 ? mixed : step === 2 ? JSON.parse(request.messages.at(-1).content.at(-1).text).recovery.ordinary_arguments : undefined
+      yield { type: 'block-start', index: 0, blockType: args ? 'tool-call' : 'text' }
+      yield { type: 'block-end', index: 0, block: args
+        ? { type: 'tool-call', id: 'call_' + step, name, arguments: JSON.stringify(args) }
+        : { type: 'text', text: 'done' } }
+      yield { type: 'finish', reason: { kind: args ? 'tool-calls' : 'stop' } }
+    } })
+    const library = { characterId: 'synthetic-character', groups: [{ id: 'g', name: '角色基础设定', parentId: '', order: 1 }],
+      entries: [{ ...emptyEntry('entry'), groupId: 'g', title: '角色描述', content: '合成设定正文', agentReadStrategy: 'normal' }] }
+    const variables = [{ id: 'v', title: '指标', objectId: '', enabled: true, type: 'number', defaultValue: '0',
+      description: '合成变量说明', updateRule: '', readMode: 'required' }]
+    const id = f.handle.agent.session.id
+    f.ctx.eleckoiRuntimeContexts.set(id, runtimeContextsFor(id, {
+      settings: { enabled: true, library, history: [] }, settingLibraryBaseline: { source: library, projected: library },
+      variables: { enabled: true, config: { defaultState: { 指标: 0 }, schemaCode: '', objects: [], variables }, state: { 指标: 42 } },
+    }).get(id))
+    const read = vi.spyOn(f.ctx.spillStore, 'readResult')
+    f.handle.agent.followup(createUserMessage({ content: [{ type: 'text', text: '合成读取' }], source: { kind: 'user' } }))
+    await f.handle.agent.whenIdle()
+    expect(read).not.toHaveBeenCalled()
+    const rejected = f.requests[1].messages.at(-1)
+    expect(rejected.isError).toBe(true)
+    expect(rejected.content[0].text).toContain('只传 result')
+    const { recovery } = JSON.parse(rejected.content.at(-1).text)
+    expect(recovery).toMatchObject({ reason: 'mixed_call_forms', operation_executed: false })
+    expect(recovery.ordinary_arguments).toEqual(ordinary)
+    expect(f.requests).toHaveLength(3)
+    const success = f.requests[2].messages.at(-1)
+    expect(success.isError).not.toBe(true)
+    expect(success.content[0].text).toContain(domain === 'settings' ? '合成设定正文' : '合成变量说明')
+  })
+
+  it('preserves optional reader fields on the wire and explicitly disables Responses strict normalization', async () => {
+    const f = await fixture({ stream: async function* () {
+      yield { type: 'block-start', index: 0, blockType: 'text' }
+      yield { type: 'block-end', index: 0, block: { type: 'text', text: 'done' } }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    } })
+    f.handle.agent.followup(createUserMessage({ content: [{ type: 'text', text: '合成查询' }], source: { kind: 'user' } }))
+    await f.handle.agent.whenIdle()
+    for (const api of ['deepseek_messages', 'openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai']) {
+      const wire = await captureSerializedRequest(api, f.requests[0])
+      const tools = wire.tools.flatMap(t => t.functionDeclarations ?? [t.function ?? t])
+      for (const name of [RESULT_READERS.settings, RESULT_READERS.variables]) {
+        const tool = tools.find(t => t.name === name)
+        const schema = tool.parameters ?? tool.input_schema ?? tool.parametersJsonSchema
+        expect(schema.required ?? [], api).toEqual([])
+        expect(schema.properties.paths, api).toBeDefined()
+        expect(schema.properties.result.required, api).toEqual(['file_path'])
+        if (api === 'openai-responses') expect(tool.strict).toBe(false)
+      }
+    }
+    const excluded = await captureSerializedRequest('openai-responses', f.requests[0], { supportsStrictMode: false })
+    expect(excluded.tools.find(t => t.name === RESULT_READERS.settings)).not.toHaveProperty('strict')
+  })
+
   it.each(['settings', 'variables'])('continues and searches through the existing %s reader and rejects mixed business arguments', async domain => {
     const f = await fixture(), reader = RESULT_READERS[domain], body = '合成关键词𠮷😀'.repeat(1_501)
     const ref = await f.ctx.spillStore.saveText({ owner: { sessionId: f.handle.agent.session.id },
@@ -1256,6 +1317,14 @@ describe('Complete tool-result access', { timeout: 30_000 }, () => {
     const mixed = await run({ paths: ['synthetic'], result: { file_path: ref.locator } })
     expect(mixed.isError).toBe(true)
     expect(mixed.content[0].text).toContain('只传 result')
+    const paths = domain === 'settings' ? ['合成设定'] : ['/合成指标']
+    for (const result of [null, {}, { file_path: ref.locator }]) {
+      const rejected = await run({ paths, result })
+      expect(rejected.isError).toBe(true)
+      expect(JSON.parse(rejected.content.at(-1).text).recovery.ordinary_arguments).toEqual({ paths })
+    }
+    const invalid = await run({ paths: [], result: { file_path: ref.locator } })
+    expect(JSON.parse(invalid.content.at(-1).text).recovery).not.toHaveProperty('ordinary_arguments')
     expect(f.ctx.tools.schemas().map(tool => tool.name)).not.toContain('eleckoi_read_tool_result')
     expect(filterDeclarations([{ name: reader }], [`builtin:${domain === 'settings' ? 'setting-library' : 'variables'}`])).toEqual([])
     applyDisabledPolicy(f.handle.agent.ctx, [`builtin:${domain === 'settings' ? 'setting-library' : 'variables'}`])
